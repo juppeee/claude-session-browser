@@ -401,8 +401,8 @@ TRANSLATIONS = {
             "Limit notification off",
         "Lädt herunter…":
             "Downloading…",
-        "Meldet sich einmal pro Limit-Fenster, sobald die Auslastung die Schwelle erreicht – zusammen mit der Uhrzeit, wann es wieder freigeht.":
-            "Pings you once per limit window as soon as usage hits the threshold – along with the time it frees up again.",
+        "Meldet sich einmal pro Limit-Fenster, sobald die Auslastung die Schwelle erreicht – zusammen mit der Angabe, wann es wieder freigeht: Uhrzeit beim 5-Stunden-Limit, verbleibende Zeit beim Wochenlimit.":
+            "Pings you once per limit window as soon as usage hits the threshold – along with when it frees up again: the time of day for the 5-hour limit, the time left for the weekly one.",
         "Meldet sich einmal, sobald der Akku des Geräts unter die Schwelle fällt. Erst nach dem Laden wieder.":
             "Pings you once when the device's battery drops below the threshold. Won't again until it's charged.",
         "Mit Windows starten":

@@ -410,27 +410,46 @@ def _looks_like_clawdmeter(name: str) -> bool:
     return "clawd" in (name or "").lower()
 
 
-def discover_address(preferred: str | None = None) -> str | None:
-    """Ermittelt die zu benutzende BLE-Adresse.
+def discover_candidates(preferred: str | None = None) -> list[str]:
+    """All BLE addresses worth trying, in order.
 
-    Reihenfolge:
-      1. ausdruecklich gewaehltes Geraet (Einstellungen)
-      2. CLAWDMETER_BLE_ADDRESS aus der Umgebung
-      3. gekoppeltes Geraet dessen Name nach Clawdmeter aussieht
-      4. wenn genau EIN BLE-Geraet gekoppelt ist: dieses
+    1. the device chosen in the settings - then only that one
+    2. CLAWDMETER_BLE_ADDRESS from the environment - then only that one
+    3. every paired device whose name looks like a Clawdmeter
+    4. if exactly ONE BLE device is paired: that one
+
+    With several matching devices the link tries them in turn, so a board
+    that is switched off cannot keep a reachable one from being used.
     """
     if preferred and preferred.strip():
-        return preferred.strip().upper()
+        return [preferred.strip().upper()]
     if override := os.environ.get("CLAWDMETER_BLE_ADDRESS"):
-        return override.strip().upper()
+        return [override.strip().upper()]
 
     devices = list_paired_devices()
-    for d in devices:
-        if _looks_like_clawdmeter(d["name"]):
-            return d["address"]
+    matches = [d["address"] for d in devices
+               if _looks_like_clawdmeter(d["name"])]
+    if matches:
+        return matches
     if len(devices) == 1:
-        return devices[0]["address"]
-    return None
+        return [devices[0]["address"]]
+    return []
+
+
+def discover_address(preferred: str | None = None) -> str | None:
+    """The first address from discover_candidates(), or None."""
+    cands = discover_candidates(preferred)
+    return cands[0] if cands else None
+
+
+# API error bodies carry a request id ("req_011C..."), different on every
+# call. Left in, an expired token would log one "new" line per poll.
+_REQUEST_ID = re.compile(r"req_[A-Za-z0-9]+")
+
+
+def _log_compare_text(msg: str) -> str:
+    """What _log_change compares: the message without request ids."""
+    return _REQUEST_ID.sub("req_*", msg)
 
 
 # Als Funktionen, damit t() erst beim Melden uebersetzt - in der Sprache, die
@@ -578,9 +597,10 @@ class ClawdmeterLink:
     def _log_change(self, key: str, msg: str) -> None:
         """Nur loggen, wenn sich die Meldung fuer diesen Schluessel aendert -
         sonst schreibt eine Schleife alle paar Sekunden dieselbe Zeile."""
-        if self._log_last.get(key) == msg:
+        same = _log_compare_text(msg)
+        if self._log_last.get(key) == same:
             return
-        self._log_last[key] = msg
+        self._log_last[key] = same
         self._log(msg)
 
     async def _sleep(self, seconds: float) -> None:
@@ -605,12 +625,14 @@ class ClawdmeterLink:
     async def _loop(self) -> None:
         import asyncio
         fails = 0
+        pick = 0    # which of several matching devices to try next
         while not self._stop.is_set():
             try:
                 preferred = self._address_provider()
             except Exception:
                 preferred = None
-            address = discover_address(preferred)
+            cands = discover_candidates(preferred)
+            address = cands[pick % len(cands)] if cands else None
             if not address:
                 self._log_change("discover", "Kein Geraet gefunden "
                                  f"(bevorzugt={preferred!r}, gekoppelt="
@@ -631,6 +653,10 @@ class ClawdmeterLink:
                 raise
             except Exception as e:
                 fails += 1
+                # Several boards that look like a Clawdmeter: try the next
+                # one instead of retrying one that may be switched off.
+                if len(cands) > 1:
+                    pick += 1
                 self._set(connected=False, last_error=_fehlertext(e))
                 wait = RETRY_BACKOFF[min(fails - 1, len(RETRY_BACKOFF) - 1)]
                 self._log(f"Clawdmeter-Verbindung verloren "
