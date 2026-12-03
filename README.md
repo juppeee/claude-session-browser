@@ -109,9 +109,9 @@ These are independent forks. We haven't tested them — questions and bugs belon
 ## Clawd, your desktop buddy
 
 Clawd is a tiny animated character who sits on your desktop and shows what
-Claude Code is up to — thinking, writing code, waiting for permission, out of
-quota. Fifteen animations, chosen from what is actually happening in your
-sessions rather than from a timer.
+Claude Code is up to — thinking, writing code, reading, searching, running a
+command, waiting for permission, out of quota. Twenty-two animations, chosen
+from what is actually happening in your sessions rather than from a timer.
 
 <div align="center">
 
@@ -129,6 +129,33 @@ it — what's left is just Clawd, floating on your desktop:
 <img src="docs/clawd-sleeping.png" height="100" alt="Clawd asleep, no frame"> <img src="docs/clawd-desk.png" height="100" alt="Clawd at his desk, no frame">
 
 </div>
+
+Since 1.8.0 he also follows the tool Claude is using, waits along with a
+subagent, and shows when the conversation is being compacted or something went
+wrong:
+
+<div align="center">
+
+<img src="docs/anims/tool_read.gif" width="72" height="72" alt="Clawd reading"> <img src="docs/anims/tool_search.gif" width="72" height="72" alt="Clawd searching"> <img src="docs/anims/tool_bash.gif" width="72" height="72" alt="Clawd running a command"> <img src="docs/anims/tool_web.gif" width="72" height="72" alt="Clawd on the web"> <img src="docs/anims/subagent.gif" width="72" height="72" alt="Clawd waiting on a subagent"> <img src="docs/anims/compact.gif" width="72" height="72" alt="Clawd compacting the conversation"> <img src="docs/anims/error.gif" width="72" height="72" alt="Clawd running into an error">
+
+<sub>Reading · searching · running a command · on the web · subagent · compacting · error</sub>
+
+</div>
+
+<details>
+<summary>All twenty-two animations</summary>
+<br>
+
+<table>
+<tr><td align="center"><img src="docs/anims/idle_breathe.gif" width="72" height="72" alt="Clawd: idle breathe"><br><sub>idle breathe</sub></td><td align="center"><img src="docs/anims/idle_blink.gif" width="72" height="72" alt="Clawd: idle blink"><br><sub>idle blink</sub></td><td align="center"><img src="docs/anims/idle_look_around.gif" width="72" height="72" alt="Clawd: idle look around"><br><sub>idle look around</sub></td><td align="center"><img src="docs/anims/done.gif" width="72" height="72" alt="Clawd: done"><br><sub>done</sub></td><td align="center"><img src="docs/anims/work_think.gif" width="72" height="72" alt="Clawd: work think"><br><sub>work think</sub></td><td align="center"><img src="docs/anims/work_coding.gif" width="72" height="72" alt="Clawd: work coding"><br><sub>work coding</sub></td></tr>
+<tr><td align="center"><img src="docs/anims/think.gif" width="72" height="72" alt="Clawd: think"><br><sub>think</sub></td><td align="center"><img src="docs/anims/write.gif" width="72" height="72" alt="Clawd: write"><br><sub>write</sub></td><td align="center"><img src="docs/anims/allow.gif" width="72" height="72" alt="Clawd: allow"><br><sub>allow</sub></td><td align="center"><img src="docs/anims/limit.gif" width="72" height="72" alt="Clawd: limit"><br><sub>limit</sub></td><td align="center"><img src="docs/anims/tool_read.gif" width="72" height="72" alt="Clawd: tool read"><br><sub>tool read</sub></td><td align="center"><img src="docs/anims/tool_search.gif" width="72" height="72" alt="Clawd: tool search"><br><sub>tool search</sub></td></tr>
+<tr><td align="center"><img src="docs/anims/tool_bash.gif" width="72" height="72" alt="Clawd: tool bash"><br><sub>tool bash</sub></td><td align="center"><img src="docs/anims/tool_web.gif" width="72" height="72" alt="Clawd: tool web"><br><sub>tool web</sub></td><td align="center"><img src="docs/anims/subagent.gif" width="72" height="72" alt="Clawd: subagent"><br><sub>subagent</sub></td><td align="center"><img src="docs/anims/compact.gif" width="72" height="72" alt="Clawd: compact"><br><sub>compact</sub></td><td align="center"><img src="docs/anims/error.gif" width="72" height="72" alt="Clawd: error"><br><sub>error</sub></td><td align="center"><img src="docs/anims/expression_surprise.gif" width="72" height="72" alt="Clawd: expression surprise"><br><sub>expression surprise</sub></td></tr>
+<tr><td align="center"><img src="docs/anims/expression_wink.gif" width="72" height="72" alt="Clawd: expression wink"><br><sub>expression wink</sub></td><td align="center"><img src="docs/anims/expression_sleep.gif" width="72" height="72" alt="Clawd: expression sleep"><br><sub>expression sleep</sub></td><td align="center"><img src="docs/anims/dance_bounce.gif" width="72" height="72" alt="Clawd: dance bounce"><br><sub>dance bounce</sub></td><td align="center"><img src="docs/anims/dance_sway.gif" width="72" height="72" alt="Clawd: dance sway"><br><sub>dance sway</sub></td></tr>
+</table>
+
+<sub>Rendered from the sprites the app ships (<code>tools/render_readme_anims.py</code>), at the app's speed.</sub>
+
+</details>
 
 Switch him on in the **Buddy** tab. He can be there all the time or only while
 Claude Code is running. Drag him wherever you like; right-click sends him away
