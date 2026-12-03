@@ -1,0 +1,9 @@
+{
+  "version": "1.8.1-beta.1",
+  "notes": "First build with the test channel. Install this one by hand; from here on, test builds arrive through the updater once \"Get test versions\" is on.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.1-beta.1",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.1/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.1/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "82ab793f3965735eefc0b896298b385a1e0fb0d1f8875b5229857dae6cecaccd",
+  "sha256": "4afbd9d5cd555d5a7a99176b2f20977a628d89bb89767c63d3db5ee1c3f4715d"
+}
