@@ -4573,6 +4573,16 @@ class Api:
             return {"ok": False, "devices": []}
         devices = cm.list_paired_devices(force=bool(force))
         auto = cm.discover_address(None)
+        # With several matching boards the link may be on another one than
+        # the first match - name the one it is actually using.
+        link = getattr(self, "_clawdmeter", None)
+        if not self.settings.get("clawdmeter_addr") and link is not None:
+            try:
+                in_use = (link.status() or {}).get("address")
+                if in_use in cm.discover_candidates(None):
+                    auto = in_use
+            except Exception:
+                pass
         return {"ok": True, "devices": devices, "auto": auto or ""}
 
     def clawdmeter_reconnect(self):
@@ -7379,7 +7389,7 @@ function renderSettings(){
       </div>
       <div class="row2">
         <div><div class="lbl">Vorwarnen bevor das Limit voll ist</div>
-          <div class="desc">Meldet sich einmal pro Limit-Fenster, sobald die Auslastung die Schwelle erreicht – zusammen mit der Uhrzeit, wann es wieder freigeht.</div>
+          <div class="desc">Meldet sich einmal pro Limit-Fenster, sobald die Auslastung die Schwelle erreicht – zusammen mit der Angabe, wann es wieder freigeht: Uhrzeit beim 5-Stunden-Limit, verbleibende Zeit beim Wochenlimit.</div>
           ${st.notify_limit_near===false ? `<div class="warnnote">${ic('warn')}<span>Ohne Vorwarnung merkst du es erst bei 100 % – dann ist es zum Reagieren zu spät.</span></div>` : ''}</div>
         <div class="toggle ${st.notify_limit_near!==false?'on':''}" onclick="toggleLimitNear(this)"></div>
       </div>
