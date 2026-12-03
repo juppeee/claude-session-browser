@@ -579,6 +579,13 @@ TRANSLATIONS = {
             "No usage data yet – it arrives with the next check.",
         "Prüfe…": "Checking…",
         "Reset-Zeit noch unbekannt": "Reset time not known yet",
+        "Testversion verfügbar: v{v}": "Test version available: v{v}",
+        "Testversion v{neu} (aktuell v{alt})": "Test version v{neu} (current v{alt})",
+        "Testversionen erhalten": "Get test versions",
+        "Bietet zusätzlich Vorabversionen zum Ausprobieren an. Sie können Fehler enthalten. Ausgeschaltet geht es mit der nächsten regulären Version weiter.":
+            "Also offers pre-release versions to try out. They may contain bugs. Turned off, you move on with the next regular version.",
+        "Testversionen an ✓": "Test versions on ✓",
+        "Testversionen aus": "Test versions off",
         "Update verfügbar: v{v}": "Update available: v{v}",
         "v{v} verfügbar": "v{v} available",
         "Verbinde…": "Connecting…",
