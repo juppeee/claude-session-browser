@@ -50,16 +50,51 @@ logging.getLogger("pywebview").setLevel(logging.CRITICAL)
 VERSION = "1.8.0"
 # Wird beim GitHub-Setup auf dein echtes Repo gesetzt (OWNER/REPO):
 UPDATE_URL = "https://raw.githubusercontent.com/juppeee/claude-session-browser/main/version.json"
+# Test channel: the same manifest format for pre-releases, on the unprotected
+# "beta" branch. Only read when the user opted in to test versions.
+BETA_URL = "https://raw.githubusercontent.com/juppeee/claude-session-browser/beta/beta.json"
+# Test versions may only be downloaded from this repo's own releases.
+BETA_DOWNLOAD_PREFIX = ("https://github.com/juppeee/claude-session-browser/"
+                        "releases/download/")
 
 
 def _vtuple(v):
-    out = []
-    for p in str(v).lstrip("vV").split("."):
+    """Sort key for versions like "1.8.0" or "1.9.0-beta.2".
+
+    A pre-release sorts before its release (1.9.0-beta.2 < 1.9.0), and
+    pre-releases compare part by part (beta.2 < beta.10). Without that, a
+    test build would count as newer than the release that follows it and
+    never update to it. Missing parts count as 0, so "1.8" equals "1.8.0";
+    anything unparsable counts as 0, as before.
+    """
+    text = str(v).strip().lstrip("vV")
+    core, _, pre = text.partition("-")
+    nums = []
+    for p in core.split("."):
         try:
-            out.append(int(p))
+            nums.append(int(p))
         except ValueError:
-            out.append(0)
-    return tuple(out)
+            nums.append(0)
+    while len(nums) < 3:
+        nums.append(0)
+    if not pre:
+        return tuple(nums) + (1,)
+    parts = []
+    for p in pre.split("."):
+        parts.append((0, int(p)) if p.isdigit() else (1, p))
+    return tuple(nums) + (0,) + tuple(parts)
+
+
+def _beta_manifest_ok(data):
+    """Whether a test-channel manifest is safe to offer."""
+    if not isinstance(data, dict):
+        return False
+    url = str(data.get("installer_url") or "")
+    sha = str(data.get("installer_sha256") or "").strip().lower()
+    version = str(data.get("version") or "")
+    return (url.startswith(BETA_DOWNLOAD_PREFIX)
+            and re.fullmatch(r"[0-9a-f]{64}", sha) is not None
+            and re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?", version) is not None)
 
 
 # --------------------------------------------------------------------------- #
@@ -342,6 +377,7 @@ DEFAULT_SETTINGS = {
     "notify_limit_reset": True,  # Windows-Notification wenn Claude-Limit sich zurueckgesetzt hat
     "limit_reset_at": 0,         # Epoche wann Limit zurueckgesetzt wird (aus JSONL geparst, 0 = unbekannt)
     "limit_reset_notified_for": 0,  # Fuer welche limit_reset_at wurde schon benachrichtigt (verhindert Doppel-Feuer)
+    "update_channel": "stable",  # stable | beta (Testversionen anbieten)
     "notify_limit_near": True,   # Warnen bevor das Limit (5h bzw. Woche) voll ist
     "limit_warn_pct": 90,        # ab wieviel Prozent gewarnt wird
     "notify_clawd_battery": True,  # Warnen wenn der Clawdmeter leer wird
@@ -4843,9 +4879,9 @@ class Api:
         except Exception:
             return ssl.create_default_context()
 
-    def _remote_info(self, timeout=4):
+    def _remote_info(self, timeout=4, url=UPDATE_URL):
         req = urllib.request.Request(
-            UPDATE_URL, headers={"User-Agent": "ClaudeSessionBrowser"})
+            url, headers={"User-Agent": "ClaudeSessionBrowser"})
         with urllib.request.urlopen(req, timeout=timeout, context=self._ssl_ctx()) as r:
             return json.loads(r.read().decode("utf-8"))
 
@@ -4869,17 +4905,38 @@ class Api:
         frozen = bool(getattr(sys, "frozen", False))
         try:
             data = self._remote_info()
+            test = False
+            if self.settings.get("update_channel") == "beta":
+                beta = self._beta_info()
+                if beta and (_vtuple(beta.get("version", "0"))
+                             > _vtuple(data.get("version", "0"))):
+                    data, test = beta, True
             self._update_info = data
             latest = data.get("version", "0")
             avail = _vtuple(latest) > _vtuple(VERSION)
             return {"available": avail, "latest": latest, "current": VERSION,
                     "url": data.get("url", ""), "notes": data.get("notes", ""),
-                    "frozen": frozen, "error": ""}
+                    "frozen": frozen, "error": "", "test": test}
         except Exception as e:
             # Explizit Fehler-Info liefern, damit die UI "Netzwerkfehler"
             # von "aktuelle Version" trennen kann.
             return {"available": False, "current": VERSION, "frozen": frozen,
                     "error": type(e).__name__ + ": " + str(e)[:120]}
+
+    def _beta_info(self):
+        """The test-channel manifest, or None if it is missing or not usable.
+
+        Stricter than version.json: the installer must come from this repo's
+        releases and carry a SHA-256, otherwise the entry is ignored and the
+        regular channel stays in charge.
+        """
+        try:
+            data = self._remote_info(url=BETA_URL)
+        except Exception:
+            return None
+        if not _beta_manifest_ok(data):
+            return None
+        return data
 
     def _install_via_installer(self, data, installer_url):
         """Installer-basiertes Update (v1.1.0+). Laedt Setup.exe, prueft
@@ -7446,6 +7503,11 @@ function renderSettings(){
         <button class="btn" onclick="manualCheck(this)">Nach Updates suchen</button>
         <span id="upd-status" class="badge"></span>
       </div>
+      <div class="row2">
+        <div><div class="lbl">Testversionen erhalten</div>
+          <div class="desc">Bietet zusätzlich Vorabversionen zum Ausprobieren an. Sie können Fehler enthalten. Ausgeschaltet geht es mit der nächsten regulären Version weiter.</div></div>
+        <div class="toggle ${st.update_channel==='beta'?'on':''}" onclick="toggleTestChannel(this)"></div>
+      </div>
     </div>
 
     <div class="card">
@@ -7777,6 +7839,11 @@ async function toggleLimitNear(el){
   renderSettings();   // der Hinweis darunter haengt am Schalter
   toast(on?t('Vorwarnung an ✓'):t('Vorwarnung aus'));
 }
+async function toggleTestChannel(el){
+  const on=!el.classList.contains('on'); el.classList.toggle('on',on);
+  ingest(await api.update_setting('update_channel', on?'beta':'stable'));
+  toast(on?t('Testversionen an ✓'):t('Testversionen aus'));
+}
 async function setWarnPct(el){
   let v=parseInt(el.value,10); if(isNaN(v)) v=90;
   v=Math.max(10,Math.min(100,v)); el.value=v;
@@ -7854,7 +7921,9 @@ let UPD=null;
 function showUpdateBar(u){
   UPD=u;
   const bar=document.getElementById('updatebar');
-  bar.querySelector('.utext').textContent=t('Update verfügbar: v{v}', {v: u.latest});
+  bar.querySelector('.utext').textContent=u.test
+    ? t('Testversion verfügbar: v{v}', {v: u.latest})
+    : t('Update verfügbar: v{v}', {v: u.latest});
   bar.querySelector('.unotes').textContent=u.notes? ('— '+u.notes) : '';
   bar.classList.add('show');
 }
@@ -7870,7 +7939,9 @@ async function checkUpdate(){
 }
 function openUpdateDialog(){
   if(!UPD) return;
-  document.getElementById('upd-title').textContent=t('Update auf v{neu} (aktuell v{alt})', {neu: UPD.latest, alt: UPD.current});
+  document.getElementById('upd-title').textContent=UPD.test
+    ? t('Testversion v{neu} (aktuell v{alt})', {neu: UPD.latest, alt: UPD.current})
+    : t('Update auf v{neu} (aktuell v{alt})', {neu: UPD.latest, alt: UPD.current});
   document.getElementById('upd-notes').textContent=UPD.notes||t('Verbesserungen und Fehlerbehebungen.');
   const b=document.getElementById('upd-install');
   b.disabled=false; b.textContent= UPD.frozen ? t('Jetzt installieren') : t('Zur Download-Seite');

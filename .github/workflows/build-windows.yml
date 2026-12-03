@@ -1,10 +1,12 @@
 name: Windows build
 
 # Builds the app exactly like build.bat does on the release machine and keeps
-# the result as a workflow artifact. A test tag (vX.Y.Z-something) also
-# publishes the files as a pre-release that is never marked "latest", so the
-# built-in updater (releases/latest + version.json on main) does not see it.
-# Regular tags (vX.Y.Z) are not handled here.
+# the result as a workflow artifact. A test tag (vX.Y.Z-beta.N) builds that
+# version, publishes it as a pre-release that is never marked "latest", and
+# offers it on the test channel (beta.json on the beta branch). The regular
+# updater (releases/latest + version.json on main) does not see it; only
+# installs with "Get test versions" turned on do. Regular tags (vX.Y.Z) are
+# not handled here.
 
 on:
   push:
@@ -33,19 +35,35 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Check that a test tag matches the app version
+      - name: Stamp a test build with its version
+        # A test tag vX.Y.Z-beta.N builds that exact version: the app reports
+        # it and the in-app test channel compares against it. X.Y.Z has to be
+        # newer than the current release (version.json on main), otherwise
+        # the test build would sort before the release people already have.
+        # Only the build checkout is changed, nothing is committed.
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
           tag="${GITHUB_REF_NAME#v}"
-          base="${tag%%-*}"
-          app=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' claude_sessions.py)
-          iss=$(sed -n 's/^#define MyAppVersion "\(.*\)"/\1/p' setup.iss)
-          echo "tag=$base app=$app setup.iss=$iss"
-          if [ "$base" != "$app" ] || [ "$base" != "$iss" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match VERSION ($app) / setup.iss ($iss)"
+          if ! [[ "$tag" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)-beta\.[0-9]+$ ]]; then
+            echo "::error::Test tags look like vX.Y.Z-beta.N, got $GITHUB_REF_NAME"
             exit 1
           fi
+          base="${tag%%-*}"
+          release=$(curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/version.json" \
+                    | python -c "import json,sys; print(json.load(sys.stdin)['version'])")
+          newer=$(python -c "import sys; a,b=(tuple(map(int,x.split('.'))) for x in sys.argv[1:]); print(int(a>b))" "$base" "$release")
+          echo "test build $tag, current release $release"
+          if [ "$newer" != 1 ]; then
+            echo "::error::$base is not newer than the current release $release"
+            exit 1
+          fi
+          sed -i "s/^VERSION = \".*\"/VERSION = \"$tag\"/" claude_sessions.py
+          sed -i "s/^#define MyAppVersion \".*\"/#define MyAppVersion \"$tag\"/" setup.iss
+          # Windows file version info only takes numbers.
+          sed -i "s/^VersionInfoVersion=.*/VersionInfoVersion=$base/" setup.iss
+          grep -n '^VERSION = ' claude_sessions.py
+          grep -n 'MyAppVersion "\|^VersionInfoVersion=' setup.iss
 
       - name: Install build tools
         shell: pwsh
@@ -134,5 +152,55 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             --verify-tag --prerelease --latest=false \
             --title "$GITHUB_REF_NAME (test build)" \
-            --notes "Test build from ${GITHUB_SHA}. Not an update for users: this pre-release is not marked latest, and the in-app updater only follows the latest release and version.json on main." \
+            --notes "Test build from ${GITHUB_SHA}. Not an update for regular users: this pre-release is not marked latest, and only installs that turned on test versions in the settings are offered it." \
             ClaudeSessionBrowser-Setup.exe ClaudeSessionBrowser.exe SHA256SUMS.txt
+
+      - name: Offer it on the test channel (beta.json on the beta branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          dl="https://github.com/${REPO}/releases/download/${tag}"
+          setup_sha=$(awk '$2 ~ /ClaudeSessionBrowser-Setup.exe$/ {print $1}' dist/SHA256SUMS.txt)
+          exe_sha=$(awk '$2 ~ /ClaudeSessionBrowser.exe$/ && $2 !~ /Setup/ {print $1}' dist/SHA256SUMS.txt)
+          # Release first, manifest second: check that the published files are
+          # the ones the manifest will name before anyone is offered them.
+          curl -fsSL "$dl/ClaudeSessionBrowser-Setup.exe" -o /tmp/setup.exe
+          echo "$setup_sha  /tmp/setup.exe" | sha256sum -c -
+          # Notes: the tag message, or a plain line if the tag has none.
+          sha=$(gh api "repos/${REPO}/git/ref/tags/${tag}" --jq .object.sha)
+          notes=$(gh api "repos/${REPO}/git/tags/${sha}" --jq .message 2>/dev/null || true)
+          [ -n "$notes" ] || notes="Test build ${version}."
+          git clone --quiet "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" beta
+          cd beta
+          if git ls-remote --exit-code --heads origin beta >/dev/null; then
+            git checkout --quiet beta
+          else
+            git checkout --quiet --orphan beta
+            git rm -rfq .
+          fi
+          python - "$version" "$notes" "$dl" "$setup_sha" "$exe_sha" "$REPO" "$tag" <<'PY'
+          import json, sys
+          version, notes, dl, setup_sha, exe_sha, repo, tag = sys.argv[1:]
+          manifest = {
+              "version": version,
+              "notes": notes.strip(),
+              "url": f"https://github.com/{repo}/releases/tag/{tag}",
+              "exe_url": f"{dl}/ClaudeSessionBrowser.exe",
+              "installer_url": f"{dl}/ClaudeSessionBrowser-Setup.exe",
+              "installer_sha256": setup_sha,
+              "sha256": exe_sha,
+          }
+          with open("beta.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          PY
+          cat beta.json
+          git add beta.json
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "beta.json: ${version}"
+          git push --quiet origin beta
