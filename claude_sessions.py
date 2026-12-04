@@ -476,6 +476,8 @@ WERKZEUG_ZUSTAND = {
     "read": "tool_read", "notebookread": "tool_read",
     "glob": "tool_search", "grep": "tool_search", "toolsearch": "tool_search",
     "bash": "tool_bash", "powershell": "tool_bash", "bashoutput": "tool_bash",
+    # Background commands: watching their output, stopping them.
+    "monitor": "tool_bash", "taskstop": "tool_bash", "killshell": "tool_bash",
     "webfetch": "tool_web", "websearch": "tool_web",
     "agent": "subagent", "task": "subagent",
 }

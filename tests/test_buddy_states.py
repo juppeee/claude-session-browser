@@ -16,6 +16,8 @@ class WerkzeugZuordnungTests(unittest.TestCase):
                 ("Read", "tool_read"), ("NotebookRead", "tool_read"),
                 ("Glob", "tool_search"), ("Grep", "tool_search"),
                 ("Bash", "tool_bash"), ("PowerShell", "tool_bash"),
+                ("BashOutput", "tool_bash"), ("Monitor", "tool_bash"),
+                ("TaskStop", "tool_bash"), ("KillShell", "tool_bash"),
                 ("WebFetch", "tool_web"), ("WebSearch", "tool_web"),
                 ("Agent", "subagent"), ("Task", "subagent")):
             with self.subTest(werkzeug=werkzeug):
