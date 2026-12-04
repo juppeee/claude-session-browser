@@ -477,9 +477,34 @@ WERKZEUG_ZUSTAND = {
     "read": "tool_read", "notebookread": "tool_read",
     "glob": "tool_search", "grep": "tool_search", "toolsearch": "tool_search",
     "bash": "tool_bash", "powershell": "tool_bash", "bashoutput": "tool_bash",
+    # Background commands: watching their output, stopping them.
+    "monitor": "tool_bash", "taskstop": "tool_bash", "killshell": "tool_bash",
     "webfetch": "tool_web", "websearch": "tool_web",
     "agent": "subagent", "task": "subagent",
 }
+
+
+# How long a tool's animation stays up after the call. Most shell commands,
+# reads and searches finish well under a second - shown only while they have
+# no result, they would never get past the buddy's minimum standing time
+# (_STATE_DEBOUNCE_S) and Clawd would skip straight to the next state.
+TOOL_HOLD_S = 5.0
+
+
+def _zeitstempel(text):
+    """ISO timestamp from the transcript ("...Z") -> epoch seconds, or 0."""
+    try:
+        return dt.datetime.fromisoformat(
+            str(text).replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def gehaltene_werkzeug_phase(name, at, now):
+    """The tool phase to keep showing for a call made at `at`, or None."""
+    if not at or now - at > TOOL_HOLD_S or now < at - 5:
+        return None
+    return werkzeug_zustand(name)
 
 
 def werkzeug_zustand(name):
@@ -675,6 +700,8 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         "last_tool_name": None,
         "has_pending_tool": False,
         "hook_zustand": None,
+        "recent_tool_name": None,
+        "recent_tool_at": 0.0,
     }
     if not projects_dir or not os.path.isdir(projects_dir):
         return empty
@@ -840,7 +867,24 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         "last_tool_name": None,
         "has_pending_tool": False,
         "hook_zustand": None,
+        "recent_tool_name": None,   # newest tool call in the tail ...
+        "recent_tool_at": 0.0,      # ... and when it was made (epoch)
     }
+
+    # The newest tool call, finished or not, for TOOL_HOLD_S.
+    for cand in reversed(parsed_lines):
+        if not isinstance(cand, dict) or cand.get("type") != "assistant":
+            continue
+        cmsg = cand.get("message")
+        ccontent = cmsg.get("content") if isinstance(cmsg, dict) else None
+        if not isinstance(ccontent, list):
+            continue
+        names = [str(it.get("name") or "") for it in ccontent
+                 if isinstance(it, dict) and it.get("type") == "tool_use"]
+        if names:
+            result["recent_tool_name"] = names[-1]
+            result["recent_tool_at"] = _zeitstempel(cand.get("timestamp"))
+            break
 
     # Verdichtung, Subagent und Fehler meldet nur der Hook. Im Protokoll
     # stehen sie entweder gar nicht oder erst, wenn sie vorbei sind - waehrend
@@ -2785,6 +2829,8 @@ class BuddyController:
                     state["last_block_type"] = status.get("last_block_type")
                     state["last_tool_name"] = status.get("last_tool_name")
                     state["has_pending_tool"] = bool(status.get("has_pending_tool"))
+                    state["recent_tool_name"] = status.get("recent_tool_name")
+                    state["recent_tool_at"] = float(status.get("recent_tool_at") or 0)
                     state["hook_zustand"] = status.get("hook_zustand")
                     state["internal_state"] = status.get("internal_state", "unknown_active")
 
@@ -2809,6 +2855,13 @@ class BuddyController:
             hook_zustand = state.get("hook_zustand")
             if hook_zustand in ("error", "compact", "subagent") and age < 300:
                 return hook_zustand
+
+            # A tool that just ran keeps its animation for a moment, even if it
+            # has finished already - otherwise short commands never show.
+            gehalten = gehaltene_werkzeug_phase(
+                state.get("recent_tool_name"), state.get("recent_tool_at"), now)
+            if gehalten:
+                return gehalten
 
             if int_state == "done" and age < 180:
                 return "waiting"
