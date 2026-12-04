@@ -74,13 +74,15 @@ jobs:
           # app just loses those features. The bundle check below catches that.
           pip install pyinstaller==6.22.3 pywebview==6.2.1 pystray==0.19.5 Pillow==13.0.0 bleak==3.1.0 truststore==0.10.5 certifi==2026.10.23
           pip freeze
+          # Pinned: setup.iss uses the 6.6+ wizard style and PNG images. The
+          # runner image ships some 6.x, so install this one over it.
+          choco install innosetup --version=6.7.4 --force --no-progress -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) {
-            choco install innosetup --no-progress -y
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
           if (-not (Test-Path $iscc)) { throw "ISCC.exe not found at $iscc" }
-          (Get-Item $iscc).VersionInfo.ProductVersion
+          $inno = Get-ItemProperty "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1" -ErrorAction SilentlyContinue
+          "Inno Setup $($inno.DisplayVersion)"
+          if ($inno.DisplayVersion -ne "6.7.4") { throw "Expected Inno Setup 6.7.4, got '$($inno.DisplayVersion)'" }
           "ISCC=`"$iscc`"" >> $env:GITHUB_ENV
 
       - name: Unit tests
