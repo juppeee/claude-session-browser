@@ -8235,6 +8235,18 @@ def desktop_shortcut_exists():
     return _IS_WIN and os.path.isfile(desktop_shortcut_path())
 
 
+def _tell_explorer(path, created):
+    """Let Explorer redraw the desktop now. Without it a new shortcut can sit
+    there as a blank page until the user presses F5."""
+    try:
+        SHCNE_CREATE, SHCNE_DELETE, SHCNF_PATHW = 0x2, 0x4, 0x5
+        ctypes.windll.shell32.SHChangeNotify(
+            SHCNE_CREATE if created else SHCNE_DELETE, SHCNF_PATHW,
+            ctypes.c_wchar_p(path), None)
+    except Exception:
+        pass
+
+
 def set_desktop_shortcut(enable):
     """Create (enable=True) or remove the desktop shortcut. True on success."""
     if not _IS_WIN:
@@ -8244,9 +8256,10 @@ def set_desktop_shortcut(enable):
         try:
             os.remove(lnk)
         except FileNotFoundError:
-            pass
+            return True
         except OSError:
             return False
+        _tell_explorer(lnk, created=False)
         return True
     target = _autostart_target_exe()
     if not target:
@@ -8261,7 +8274,10 @@ def set_desktop_shortcut(enable):
                        creationflags=0x08000000, timeout=15)  # CREATE_NO_WINDOW
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return os.path.isfile(lnk)
+    if not os.path.isfile(lnk):
+        return False
+    _tell_explorer(lnk, created=True)
+    return True
 
 
 def install_dir():
