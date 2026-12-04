@@ -374,6 +374,7 @@ DEFAULT_SETTINGS = {
     "close_to_tray": True,       # X = App verstecken (Tray-Icon) statt beenden
     "autostart": True,           # Beim Windows-Start automatisch mitstarten
     "autostart_registered": False,  # Merker: Registry-Eintrag beim ersten Mal setzen
+    "desktop_shortcut": None,    # None = left as the installer made it; True/False = user's choice
     "notify_limit_reset": True,  # Windows-Notification wenn Claude-Limit sich zurueckgesetzt hat
     "limit_reset_at": 0,         # Epoche wann Limit zurueckgesetzt wird (aus JSONL geparst, 0 = unbekannt)
     "limit_reset_notified_for": 0,  # Fuer welche limit_reset_at wurde schon benachrichtigt (verhindert Doppel-Feuer)
@@ -476,9 +477,34 @@ WERKZEUG_ZUSTAND = {
     "read": "tool_read", "notebookread": "tool_read",
     "glob": "tool_search", "grep": "tool_search", "toolsearch": "tool_search",
     "bash": "tool_bash", "powershell": "tool_bash", "bashoutput": "tool_bash",
+    # Background commands: watching their output, stopping them.
+    "monitor": "tool_bash", "taskstop": "tool_bash", "killshell": "tool_bash",
     "webfetch": "tool_web", "websearch": "tool_web",
     "agent": "subagent", "task": "subagent",
 }
+
+
+# How long a tool's animation stays up after the call. Most shell commands,
+# reads and searches finish well under a second - shown only while they have
+# no result, they would never get past the buddy's minimum standing time
+# (_STATE_DEBOUNCE_S) and Clawd would skip straight to the next state.
+TOOL_HOLD_S = 5.0
+
+
+def _zeitstempel(text):
+    """ISO timestamp from the transcript ("...Z") -> epoch seconds, or 0."""
+    try:
+        return dt.datetime.fromisoformat(
+            str(text).replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def gehaltene_werkzeug_phase(name, at, now):
+    """The tool phase to keep showing for a call made at `at`, or None."""
+    if not at or now - at > TOOL_HOLD_S or now < at - 5:
+        return None
+    return werkzeug_zustand(name)
 
 
 def werkzeug_zustand(name):
@@ -674,6 +700,8 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         "last_tool_name": None,
         "has_pending_tool": False,
         "hook_zustand": None,
+        "recent_tool_name": None,
+        "recent_tool_at": 0.0,
     }
     if not projects_dir or not os.path.isdir(projects_dir):
         return empty
@@ -839,7 +867,24 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         "last_tool_name": None,
         "has_pending_tool": False,
         "hook_zustand": None,
+        "recent_tool_name": None,   # newest tool call in the tail ...
+        "recent_tool_at": 0.0,      # ... and when it was made (epoch)
     }
+
+    # The newest tool call, finished or not, for TOOL_HOLD_S.
+    for cand in reversed(parsed_lines):
+        if not isinstance(cand, dict) or cand.get("type") != "assistant":
+            continue
+        cmsg = cand.get("message")
+        ccontent = cmsg.get("content") if isinstance(cmsg, dict) else None
+        if not isinstance(ccontent, list):
+            continue
+        names = [str(it.get("name") or "") for it in ccontent
+                 if isinstance(it, dict) and it.get("type") == "tool_use"]
+        if names:
+            result["recent_tool_name"] = names[-1]
+            result["recent_tool_at"] = _zeitstempel(cand.get("timestamp"))
+            break
 
     # Verdichtung, Subagent und Fehler meldet nur der Hook. Im Protokoll
     # stehen sie entweder gar nicht oder erst, wenn sie vorbei sind - waehrend
@@ -1052,6 +1097,12 @@ def load_settings():
             data["onboarded"] = True
     else:
         data["onboarded"] = False   # echte Erstinstallation
+        # First start after a fresh install: take over the installer's
+        # "Start automatically when Windows starts" choice. The default (on)
+        # used to override it - unticking the box in the installer had no
+        # effect. Outside an installed build there is nothing to take over.
+        if getattr(sys, "frozen", False):
+            data["autostart"] = is_autostart_enabled()
     # Sprache gleich hier setzen: ab jetzt uebersetzt t() richtig, auch fuer
     # alles was noch vor dem Fenster laeuft (Tray, Benachrichtigungen).
     i18n.set_lang(data.get("language", "auto"))
@@ -2778,6 +2829,8 @@ class BuddyController:
                     state["last_block_type"] = status.get("last_block_type")
                     state["last_tool_name"] = status.get("last_tool_name")
                     state["has_pending_tool"] = bool(status.get("has_pending_tool"))
+                    state["recent_tool_name"] = status.get("recent_tool_name")
+                    state["recent_tool_at"] = float(status.get("recent_tool_at") or 0)
                     state["hook_zustand"] = status.get("hook_zustand")
                     state["internal_state"] = status.get("internal_state", "unknown_active")
 
@@ -2802,6 +2855,13 @@ class BuddyController:
             hook_zustand = state.get("hook_zustand")
             if hook_zustand in ("error", "compact", "subagent") and age < 300:
                 return hook_zustand
+
+            # A tool that just ran keeps its animation for a moment, even if it
+            # has finished already - otherwise short commands never show.
+            gehalten = gehaltene_werkzeug_phase(
+                state.get("recent_tool_name"), state.get("recent_tool_at"), now)
+            if gehalten:
+                return gehalten
 
             if int_state == "done" and age < 180:
                 return "waiting"
@@ -4184,6 +4244,7 @@ class Api:
             "version": VERSION,
             "onboarding_version": ONBOARDING_VERSION,
             "dblclick_ms": _dblclick_ms(),
+            "desktop_shortcut": desktop_shortcut_exists(),
         }
 
     # -- von JS aufgerufen --
@@ -4657,6 +4718,13 @@ class Api:
         if link is not None:
             link.start() if on else link.stop()
         return self.clawdmeter_state()
+
+    def set_desktop_shortcut(self, on):
+        """Create or remove the desktop shortcut and remember the choice."""
+        ok = set_desktop_shortcut(bool(on))
+        self.settings["desktop_shortcut"] = bool(on)
+        save_json(SETTINGS_FILE, self.settings)
+        return {"ok": ok, "enabled": desktop_shortcut_exists()}
 
     def set_autostart(self, on):
         """Autostart im Windows-Registry setzen und Setting speichern."""
@@ -7427,11 +7495,16 @@ function renderSettings(){
     </div>
 
     <div class="card">
-      <h2>${ic('power')}Autostart</h2>
+      <h2>${ic('power')}Start und Desktop</h2>
       <div class="row2">
         <div><div class="lbl">Mit Windows starten</div>
           <div class="desc">Die App startet automatisch nach dem Anmelden – praktisch damit der Buddy und der Tray-Modus sofort verfügbar sind. Registry-Eintrag unter HKCU\\Run.</div></div>
         <div class="toggle ${st.autostart!==false?'on':''}" onclick="toggleAutostart(this)"></div>
+      </div>
+      <div class="row2">
+        <div><div class="lbl">Verknüpfung auf dem Desktop</div>
+          <div class="desc">Legt die App als Symbol auf den Desktop oder nimmt es wieder weg. Im Startmenü bleibt sie so oder so.</div></div>
+        <div class="toggle ${STATE.desktop_shortcut?'on':''}" onclick="toggleDesktopShortcut(this)"></div>
       </div>
     </div>
 
@@ -7880,6 +7953,14 @@ async function toggleAutostart(el){
   if(!r || !r.ok) toast(t('Autostart konnte nicht gesetzt werden'));
   else toast(on?t('Autostart an ✓'):t('Autostart aus'));
 }
+async function toggleDesktopShortcut(el){
+  const on=!el.classList.contains('on'); el.classList.toggle('on',on);
+  const r = await api.set_desktop_shortcut(on);
+  ingest(await api.get_state());
+  renderSettings();
+  if(!r || !r.ok) toast(t('Verknüpfung konnte nicht geändert werden'));
+  else toast(on?t('Verknüpfung auf dem Desktop ✓'):t('Verknüpfung entfernt'));
+}
 async function reallyQuit(){
   await api.buddy_real_quit();
 }
@@ -8171,6 +8252,69 @@ def is_autostart_enabled():
                 return False
     except Exception:
         return False
+
+
+DESKTOP_LNK = "Claude Session Browser.lnk"   # same name the installer uses
+
+
+def _desktop_dir():
+    """The user's desktop folder, also when it was moved (e.g. to OneDrive)."""
+    if _IS_WIN:
+        try:
+            class _GUID(ctypes.Structure):
+                _fields_ = [("d1", ctypes.c_ulong), ("d2", ctypes.c_ushort),
+                            ("d3", ctypes.c_ushort), ("d4", ctypes.c_ubyte * 8)]
+            # FOLDERID_Desktop {B4BFCC3A-DB2C-424C-B029-7FE99A87C641}
+            fid = _GUID(0xB4BFCC3A, 0xDB2C, 0x424C,
+                        (ctypes.c_ubyte * 8)(0xB0, 0x29, 0x7F, 0xE9,
+                                             0x9A, 0x87, 0xC6, 0x41))
+            buf = ctypes.c_wchar_p()
+            if ctypes.windll.shell32.SHGetKnownFolderPath(
+                    ctypes.byref(fid), 0, None, ctypes.byref(buf)) == 0:
+                try:
+                    return buf.value
+                finally:
+                    ctypes.windll.ole32.CoTaskMemFree(buf)
+        except Exception:
+            pass
+    return os.path.join(HOME, "Desktop")
+
+
+def desktop_shortcut_path():
+    return os.path.join(_desktop_dir(), DESKTOP_LNK)
+
+
+def desktop_shortcut_exists():
+    return _IS_WIN and os.path.isfile(desktop_shortcut_path())
+
+
+def set_desktop_shortcut(enable):
+    """Create (enable=True) or remove the desktop shortcut. True on success."""
+    if not _IS_WIN:
+        return False
+    lnk = desktop_shortcut_path()
+    if not enable:
+        try:
+            os.remove(lnk)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return False
+        return True
+    target = _autostart_target_exe()
+    if not target:
+        return False
+    t_e = _ps_escape(target)
+    ps = ("$w=New-Object -ComObject WScript.Shell; "
+          f"$s=$w.CreateShortcut('{_ps_escape(lnk)}'); $s.TargetPath='{t_e}'; "
+          f"$s.WorkingDirectory='{_ps_escape(os.path.dirname(target))}'; "
+          f"$s.IconLocation='{t_e},0'; $s.Save()")
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                       creationflags=0x08000000, timeout=15)  # CREATE_NO_WINDOW
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return os.path.isfile(lnk)
 
 
 def install_dir():
@@ -8699,6 +8843,12 @@ def main():
                 save_json(SETTINGS_FILE, s)
         elif not want_autostart and already:
             set_autostart(False)
+        # Desktop shortcut: only once the user has chosen in the settings.
+        # An update re-runs the installer, which may put the shortcut back
+        # (or not) according to the choice made at the first install.
+        want_lnk = s.get("desktop_shortcut")
+        if want_lnk is not None and bool(want_lnk) != desktop_shortcut_exists():
+            set_desktop_shortcut(bool(want_lnk))
 
     # Buddy automatisch anwerfen, wenn er zuletzt an war.
     if s.get("buddy", {}).get("enabled"):
