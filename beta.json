@@ -1,9 +1,9 @@
 {
-  "version": "1.8.1-beta.5",
-  "notes": "New in Settings > Startup and desktop: a switch for the desktop shortcut. On a fresh install the app now keeps the installer's choice for starting with Windows. Still includes the shell animation fix from beta.4.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.1-beta.5",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.5/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.5/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "f790be8c9737020d0d37e97b856d343d5df9a6c0119aba74872645d49923db4b",
-  "sha256": "ff82b83fca029444424f166cf6b7159ac9615e0dd26561108b7fb4adc9ff2994"
+  "version": "1.8.1-beta.6",
+  "notes": "The installer and uninstaller now follow Windows' light or dark mode in the Windows 11 style, with Clawd on the first and last page. Also contains the desktop shortcut switch (Settings > Startup and desktop) and the shell animation fix.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.1-beta.6",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.6/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.6/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "5100b31e6f60551013b7ec5ff13109954bee628b2bbce38203c98253fae909eb",
+  "sha256": "11f96b9b5c375613d3b9bc8650db13c1e4754a78e89c583432b3930c879d3295"
 }
