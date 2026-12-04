@@ -1,9 +1,9 @@
 {
-  "version": "1.8.1-beta.3",
-  "notes": "Clawd now shows the shell animation while Claude watches or stops a background command (Monitor, TaskStop), instead of the generic coding one.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.1-beta.3",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.3/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.3/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "b847d2cb616142b50221d1b34cf6b43a5390ad3ab0aa1eba9070f61f0a86fd07",
-  "sha256": "d00d3425130887ea05681072abe9b0ef96ae863544105265d60a7b5298849032"
+  "version": "1.8.1-beta.4",
+  "notes": "Clawd now actually shows what Claude just did: short commands, reads and searches keep their animation for a few seconds instead of flashing by unseen. Background commands (Monitor, TaskStop) show the shell animation too.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.1-beta.4",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.4/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.4/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "a86e36b0920c37006e466f0f318717066a34677f54b38678b3e533ea5bceede2",
+  "sha256": "91eaebaf32a3f0e2a792acf8d0dbc3ec459dd283c7eb33becd2e1ab47ef4123b"
 }
