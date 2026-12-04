@@ -1,9 +1,9 @@
 {
-  "version": "1.8.1-beta.4",
-  "notes": "Clawd now actually shows what Claude just did: short commands, reads and searches keep their animation for a few seconds instead of flashing by unseen. Background commands (Monitor, TaskStop) show the shell animation too.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.1-beta.4",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.4/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.4/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "a86e36b0920c37006e466f0f318717066a34677f54b38678b3e533ea5bceede2",
-  "sha256": "91eaebaf32a3f0e2a792acf8d0dbc3ec459dd283c7eb33becd2e1ab47ef4123b"
+  "version": "1.8.1-beta.5",
+  "notes": "New in Settings > Startup and desktop: a switch for the desktop shortcut. On a fresh install the app now keeps the installer's choice for starting with Windows. Still includes the shell animation fix from beta.4.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.1-beta.5",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.5/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.5/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "f790be8c9737020d0d37e97b856d343d5df9a6c0119aba74872645d49923db4b",
+  "sha256": "ff82b83fca029444424f166cf6b7159ac9615e0dd26561108b7fb4adc9ff2994"
 }
