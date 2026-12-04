@@ -1,9 +1,9 @@
 {
-  "version": "1.8.1-beta.2",
-  "notes": "Clawdmeter fixes from #22: the log no longer repeats a line every minute while the token is expired; with several paired Clawdmeters the app tries the next one after a failed connection, and the settings name the one in use; the limit-warning description says what the warning shows. If you got this through the updater, the test channel works.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.1-beta.2",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.2/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.2/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "ec7a6f2fc99cac7176971dced35051637611a142cca6aa94e36fbb42afc1a410",
-  "sha256": "1df05ece63e16295f99045f03d616e058ff5596b17a5daee825e63d6ee6ee066"
+  "version": "1.8.1-beta.3",
+  "notes": "Clawd now shows the shell animation while Claude watches or stops a background command (Monitor, TaskStop), instead of the generic coding one.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.1-beta.3",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.3/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.3/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "b847d2cb616142b50221d1b34cf6b43a5390ad3ab0aa1eba9070f61f0a86fd07",
+  "sha256": "d00d3425130887ea05681072abe9b0ef96ae863544105265d60a7b5298849032"
 }
