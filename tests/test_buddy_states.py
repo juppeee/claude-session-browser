@@ -123,6 +123,22 @@ class ProtokollTests(unittest.TestCase):
         ])
         self.assertFalse(app._latest_jsonl_status(self.dir)["has_pending_tool"])
 
+    def test_a_finished_command_is_still_reported_as_recent(self):
+        # "Ran 1 shell command": the result is in before the buddy looks.
+        self.schreibe([
+            {"type": "user", "message": {"role": "user", "content": "bau mal"}},
+            self.assistent([{"type": "tool_use", "id": "t1", "name": "Bash",
+                             "input": {"command": "ls"}}]),
+            {"type": "user", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}},
+            self.assistent([{"type": "text", "text": "fertig"}]),
+        ])
+        st = app._latest_jsonl_status(self.dir)
+        self.assertFalse(st["has_pending_tool"])
+        self.assertEqual(st["recent_tool_name"], "Bash")
+        self.assertEqual(st["recent_tool_at"],
+                         app._zeitstempel("2026-11-20T12:00:00.000Z"))
+
     def test_a_fresh_hook_message_reaches_the_status(self):
         from unittest.mock import patch
         import tempfile
@@ -151,6 +167,30 @@ class ProtokollTests(unittest.TestCase):
             json.dump(eintrag, fh)
         with patch.object(app, "HOOK_DIR", hookdir):
             self.assertIsNone(app._latest_jsonl_status(self.dir)["hook_zustand"])
+
+
+class WerkzeugHalteTests(unittest.TestCase):
+    def test_a_short_command_keeps_its_animation_for_a_moment(self):
+        at = 1000.0
+        self.assertEqual(app.gehaltene_werkzeug_phase("Bash", at, at + 0.5),
+                         "tool_bash")
+        self.assertEqual(
+            app.gehaltene_werkzeug_phase("Bash", at, at + app.TOOL_HOLD_S - 0.1),
+            "tool_bash")
+
+    def test_and_then_lets_go(self):
+        at = 1000.0
+        self.assertIsNone(
+            app.gehaltene_werkzeug_phase("Bash", at, at + app.TOOL_HOLD_S + 0.1))
+
+    def test_unknown_tools_and_missing_times_hold_nothing(self):
+        self.assertIsNone(app.gehaltene_werkzeug_phase("Edit", 1000.0, 1001.0))
+        self.assertIsNone(app.gehaltene_werkzeug_phase("Bash", 0.0, 1001.0))
+
+    def test_transcript_timestamps(self):
+        self.assertEqual(app._zeitstempel("1970-01-01T00:00:10.000Z"), 10.0)
+        self.assertEqual(app._zeitstempel(None), 0.0)
+        self.assertEqual(app._zeitstempel("kaputt"), 0.0)
 
 
 if __name__ == "__main__":
