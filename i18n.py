@@ -795,6 +795,9 @@ TRANSLATIONS = {
         "Ziehen": "Drag",
         "z.B. „claude": "e.g. \"claude",
         "Akku des Clawdmeter: {pct} %": "Clawdmeter battery: {pct}%",
+        "Akku des Clawdmeter: {pct} % – {zustand}": "Clawdmeter battery: {pct}% – {zustand}",
+        "lädt": "charging",
+        "am Kabel": "on the cable",
 
         # Schnellwahl der Ecken und Kanten
         "Oben links": "Top left",

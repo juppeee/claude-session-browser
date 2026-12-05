@@ -94,6 +94,25 @@ class RotationTests(unittest.TestCase):
         self.assertEqual(tried, ["A", "A"])
 
 
+class AckTests(unittest.TestCase):
+    def link(self):
+        return cm.ClawdmeterLink(log=lambda _m: None)
+
+    def test_power_state_from_newer_firmware(self):
+        link = self.link()
+        link._ack(b'{"ack":true,"chg":true,"usb":true}')
+        self.assertEqual((link.status()["charging"], link.status()["usb"]), (True, True))
+        link._ack(b'{"ack":true,"chg":false,"usb":true}')   # full, still plugged in
+        self.assertEqual((link.status()["charging"], link.status()["usb"]), (False, True))
+
+    def test_older_firmware_leaves_it_unknown(self):
+        link = self.link()
+        for data in (b'{"ack":true}', b'{"err":true}', b'garbage', b''):
+            link._ack(data)
+        self.assertIsNone(link.status()["charging"])
+        self.assertIsNone(link.status()["usb"])
+
+
 class LogChangeTests(unittest.TestCase):
     def _link(self):
         lines = []

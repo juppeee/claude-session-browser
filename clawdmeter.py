@@ -32,6 +32,9 @@ from i18n import t
 DEVICE_NAME = "Clawdmeter"
 SERVICE_UUID = "4c41555a-4465-7669-6365-000000000001"
 RX_CHAR_UUID = "4c41555a-4465-7669-6365-000000000002"
+# The board's reply to each payload. Since firmware v0.1.0-test.4 it carries
+# the power state: {"ack":true,"chg":<charging>,"usb":<cable in>}.
+TX_CHAR_UUID = "4c41555a-4465-7669-6365-000000000003"
 REQ_CHAR_UUID = "4c41555a-4465-7669-6365-000000000004"
 # Standard-Batteriedienst. Die Firmware haengt ihn ueber NimBLEs HID-Geraet
 # mit an (ble_set_battery_level -> hid_dev->setBatteryLevel), also nichts
@@ -416,6 +419,8 @@ class ClawdmeterLink:
         self._status = {"connected": False, "last_send": None,
                         "last_error": None, "address": None,
                         "battery": None,   # Ladestand in %, None = unbekannt
+                        "charging": None,  # laedt gerade? None = Firmware sagt es nicht
+                        "usb": None,       # Kabel steckt? None = unbekannt
                         "attempt": 0}      # laufender Verbindungsversuch
         self._lock = threading.Lock()
         # Bricht eine laufende Wartezeit ab ("Jetzt verbinden").
@@ -599,6 +604,15 @@ class ClawdmeterLink:
                 if data:
                     self._battery(int(data[0]))
 
+            # The ack tells whether the board is charging (newer firmware).
+            def on_ack(_char, data) -> None:
+                self._ack(bytes(data))
+
+            try:
+                await client.start_notify(TX_CHAR_UUID, on_ack)
+            except Exception as e:
+                self._log(f"Ack-Abo fehlgeschlagen (optional): {e!r}")
+
             # Ladestand: einmal lesen, danach auf Meldungen horchen. Das
             # Abonnement ist nicht garantiert (aeltere Firmware, oder Windows
             # gibt den Dienst nicht frei), deshalb wird im Poll-Loop zusaetzlich
@@ -644,7 +658,7 @@ class ClawdmeterLink:
                       f"is_connected={client.is_connected})")
         # Ohne Verbindung ist der Ladestand unbekannt, nicht "wie zuletzt" -
         # ein stehengebliebener Wert waere schlimmer als gar keiner.
-        self._set(connected=False, battery=None)
+        self._set(connected=False, battery=None, charging=None, usb=None)
 
     async def _read_battery(self, client) -> None:
         """Ladestand lesen. Fehlt der Dienst, bleibt der Wert None - das ist
@@ -655,6 +669,17 @@ class ClawdmeterLink:
             return
         if data:
             self._battery(int(data[0]))
+
+    def _ack(self, data: bytes) -> None:
+        """Power state from the board's ack. Older firmware sends no such
+        fields; then charging stays unknown and only the percentage shows."""
+        try:
+            d = json.loads(data.decode("utf-8", "replace"))
+        except ValueError:
+            return
+        if not isinstance(d, dict) or "chg" not in d:
+            return
+        self._set(charging=bool(d.get("chg")), usb=bool(d.get("usb")))
 
     def _battery(self, pct: int) -> None:
         """Neuen Ladestand uebernehmen und nur bei Aenderung weitermelden."""
