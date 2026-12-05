@@ -4389,7 +4389,14 @@ class Api:
         warn_at = max(5, min(90, int(s.get("clawd_battery_pct", 15) or 15)))
         warned = bool(s.get("clawd_battery_warned"))
 
-        if pct <= warn_at and not warned:
+        # On the cable it is about to fill up, no need to warn. Only newer
+        # firmware reports this; without it the warning works as before.
+        link = getattr(self, "_clawdmeter", None)
+        try:
+            charging = bool(link and (link.status() or {}).get("usb"))
+        except Exception:
+            charging = False
+        if pct <= warn_at and not warned and not charging:
             s["clawd_battery_warned"] = True
             tray = getattr(self, "_tray", None)
             if tray and tray.icon:
@@ -5699,6 +5706,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .batt.ok{color:#3ecf8e}
   .batt.mid{color:#ffb454}
   .batt.low{color:#ff6b6b}
+  .batt.chg{color:#3ecf8e}
+  .batt .bolt{width:12px; height:12px; fill:currentColor; margin-left:-2px}
   .batt.low .cell{animation:battpulse 1.6s ease-in-out infinite}
   @keyframes battpulse{0%,100%{opacity:1} 50%{opacity:.45}}
   @keyframes dotpulse{0%,100%{opacity:1} 50%{opacity:.35}}
@@ -7704,7 +7713,7 @@ function clawdInfo(r){
     // Akku nur wenn das Geraet ihn meldet - aeltere Firmware tut das nicht,
     // dann steht dort einfach nichts statt "unbekannt".
     const akku = (typeof s.battery === 'number') ? s.battery : null;
-    return {dot:'ok', akku,
+    return {dot:'ok', akku, laedt: s.charging, kabel: s.usb,
             text: ago===null ? t('Verbunden.')
                              : t('Verbunden — zuletzt gesendet vor {sek}s.', {sek: ago})};
   }
@@ -7715,19 +7724,26 @@ function clawdInfo(r){
   return s.last_error ? {dot:'err',  text:t('Nicht verbunden: {grund}', {grund: s.last_error})}
                       : {dot:'wait', text:t('Verbinde…') + nr};
 }
-function battHtml(pct){
+function battHtml(pct, laedt, kabel){
   if(typeof pct !== 'number') return '';
-  const stufe = pct <= 15 ? 'low' : (pct <= 40 ? 'mid' : 'ok');
+  // Charging and cable come from newer firmware only (null = not reported).
+  const stufe = laedt ? 'chg' : (pct <= 15 ? 'low' : (pct <= 40 ? 'mid' : 'ok'));
+  const zusatz = laedt ? t('lädt') : (kabel ? t('am Kabel') : '');
+  const titel = zusatz ? t('Akku des Clawdmeter: {pct} % – {zustand}', {pct: pct, zustand: zusatz})
+                       : t('Akku des Clawdmeter: {pct} %', {pct: pct});
   // Fuellung nie ganz auf 0, sonst sieht die Batterie kaputt statt leer aus.
   const breite = Math.max(2, Math.round(pct * 0.18));   // 18px Innenraum
-  return `<span class="batt ${stufe}" title="${esc(t('Akku des Clawdmeter: {pct} %', {pct: pct}))}">`
+  const blitz = (laedt || kabel)
+    ? `<svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>` : '';
+  return `<span class="batt ${stufe}" title="${esc(titel)}">`
        +   `<span class="cell"><span class="fill" style="width:${breite}px"></span></span>`
-       +   `<span class="pct">${pct} %</span></span>`;
+       +   blitz
+       +   `<span class="pct">${pct} %${zusatz ? ' · ' + esc(zusatz) : ''}</span></span>`;
 }
 function setClawdStatus(el, r){
   if(!el) return;
   const i = clawdInfo(r);
-  el.innerHTML = `<span class="dot ${i.dot}"></span>${esc(i.text)}` + battHtml(i.akku);
+  el.innerHTML = `<span class="dot ${i.dot}"></span>${esc(i.text)}` + battHtml(i.akku, i.laedt, i.kabel);
 }
 // Eigener Tab seit 1.5.0 - der Block war der groesste auf der Einstellungs-
 // seite und eher eine Geraeteansicht als eine Einstellung. Solange die
