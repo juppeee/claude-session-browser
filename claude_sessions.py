@@ -455,6 +455,7 @@ DEFAULT_SETTINGS = {
     "close_to_tray": True,       # X = App verstecken (Tray-Icon) statt beenden
     "autostart": True,           # Beim Windows-Start automatisch mitstarten
     "autostart_registered": False,  # Merker: Registry-Eintrag beim ersten Mal setzen
+    "desktop_shortcut": None,    # None = left as the installer made it; True/False = user's choice
     "notify_limit_reset": True,  # Windows-Notification wenn Claude-Limit sich zurueckgesetzt hat
     "limit_reset_at": 0,         # Epoche wann Limit zurueckgesetzt wird (aus JSONL geparst, 0 = unbekannt)
     "limit_reset_notified_for": 0,  # Fuer welche limit_reset_at wurde schon benachrichtigt (verhindert Doppel-Feuer)
@@ -1178,6 +1179,12 @@ def load_settings():
             data["onboarded"] = True
     else:
         data["onboarded"] = False   # echte Erstinstallation
+        # First start after a fresh install: take over the installer's
+        # "Start automatically when Windows starts" choice. The default (on)
+        # used to override it - unticking the box in the installer had no
+        # effect. Outside an installed build there is nothing to take over.
+        if getattr(sys, "frozen", False):
+            data["autostart"] = is_autostart_enabled()
     # Sprache gleich hier setzen: ab jetzt uebersetzt t() richtig, auch fuer
     # alles was noch vor dem Fenster laeuft (Tray, Benachrichtigungen).
     i18n.set_lang(data.get("language", "auto"))
@@ -4320,6 +4327,7 @@ class Api:
             "onboarding_version": ONBOARDING_VERSION,
             "dblclick_ms": _dblclick_ms(),
             "statusline": statuszeile_zustand(),
+            "desktop_shortcut": desktop_shortcut_exists(),
         }
 
     # -- von JS aufgerufen --
@@ -4798,6 +4806,13 @@ class Api:
         if link is not None:
             link.start() if on else link.stop()
         return self.clawdmeter_state()
+
+    def set_desktop_shortcut(self, on):
+        """Create or remove the desktop shortcut and remember the choice."""
+        ok = set_desktop_shortcut(bool(on))
+        self.settings["desktop_shortcut"] = bool(on)
+        save_json(SETTINGS_FILE, self.settings)
+        return {"ok": ok, "enabled": desktop_shortcut_exists()}
 
     def set_autostart(self, on):
         """Autostart im Windows-Registry setzen und Setting speichern."""
@@ -7582,11 +7597,16 @@ function renderSettings(){
     </div>
 
     <div class="card">
-      <h2>${ic('power')}Autostart</h2>
+      <h2>${ic('power')}Start und Desktop</h2>
       <div class="row2">
         <div><div class="lbl">Mit Windows starten</div>
           <div class="desc">Die App startet automatisch nach dem Anmelden – praktisch damit der Buddy und der Tray-Modus sofort verfügbar sind. Registry-Eintrag unter HKCU\\Run.</div></div>
         <div class="toggle ${st.autostart!==false?'on':''}" onclick="toggleAutostart(this)"></div>
+      </div>
+      <div class="row2">
+        <div><div class="lbl">Verknüpfung auf dem Desktop</div>
+          <div class="desc">Legt die App als Symbol auf den Desktop oder nimmt es wieder weg. Im Startmenü bleibt sie so oder so.</div></div>
+        <div class="toggle ${STATE.desktop_shortcut?'on':''}" onclick="toggleDesktopShortcut(this)"></div>
       </div>
     </div>
 
@@ -8045,6 +8065,14 @@ async function toggleAutostart(el){
   if(!r || !r.ok) toast(t('Autostart konnte nicht gesetzt werden'));
   else toast(on?t('Autostart an ✓'):t('Autostart aus'));
 }
+async function toggleDesktopShortcut(el){
+  const on=!el.classList.contains('on'); el.classList.toggle('on',on);
+  const r = await api.set_desktop_shortcut(on);
+  ingest(await api.get_state());
+  renderSettings();
+  if(!r || !r.ok) toast(t('Verknüpfung konnte nicht geändert werden'));
+  else toast(on?t('Verknüpfung auf dem Desktop ✓'):t('Verknüpfung entfernt'));
+}
 async function reallyQuit(){
   await api.buddy_real_quit();
 }
@@ -8389,6 +8417,85 @@ def is_autostart_enabled():
                 return False
     except Exception:
         return False
+
+
+DESKTOP_LNK = "Claude Session Browser.lnk"   # same name the installer uses
+
+
+def _desktop_dir():
+    """The user's desktop folder, also when it was moved (e.g. to OneDrive)."""
+    if _IS_WIN:
+        try:
+            class _GUID(ctypes.Structure):
+                _fields_ = [("d1", ctypes.c_ulong), ("d2", ctypes.c_ushort),
+                            ("d3", ctypes.c_ushort), ("d4", ctypes.c_ubyte * 8)]
+            # FOLDERID_Desktop {B4BFCC3A-DB2C-424C-B029-7FE99A87C641}
+            fid = _GUID(0xB4BFCC3A, 0xDB2C, 0x424C,
+                        (ctypes.c_ubyte * 8)(0xB0, 0x29, 0x7F, 0xE9,
+                                             0x9A, 0x87, 0xC6, 0x41))
+            buf = ctypes.c_wchar_p()
+            if ctypes.windll.shell32.SHGetKnownFolderPath(
+                    ctypes.byref(fid), 0, None, ctypes.byref(buf)) == 0:
+                try:
+                    return buf.value
+                finally:
+                    ctypes.windll.ole32.CoTaskMemFree(buf)
+        except Exception:
+            pass
+    return os.path.join(HOME, "Desktop")
+
+
+def desktop_shortcut_path():
+    return os.path.join(_desktop_dir(), DESKTOP_LNK)
+
+
+def desktop_shortcut_exists():
+    return _IS_WIN and os.path.isfile(desktop_shortcut_path())
+
+
+def _tell_explorer(path, created):
+    """Let Explorer redraw the desktop now. Without it a new shortcut can sit
+    there as a blank page until the user presses F5."""
+    try:
+        SHCNE_CREATE, SHCNE_DELETE, SHCNF_PATHW = 0x2, 0x4, 0x5
+        ctypes.windll.shell32.SHChangeNotify(
+            SHCNE_CREATE if created else SHCNE_DELETE, SHCNF_PATHW,
+            ctypes.c_wchar_p(path), None)
+    except Exception:
+        pass
+
+
+def set_desktop_shortcut(enable):
+    """Create (enable=True) or remove the desktop shortcut. True on success."""
+    if not _IS_WIN:
+        return False
+    lnk = desktop_shortcut_path()
+    if not enable:
+        try:
+            os.remove(lnk)
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        _tell_explorer(lnk, created=False)
+        return True
+    target = _autostart_target_exe()
+    if not target:
+        return False
+    t_e = _ps_escape(target)
+    ps = ("$w=New-Object -ComObject WScript.Shell; "
+          f"$s=$w.CreateShortcut('{_ps_escape(lnk)}'); $s.TargetPath='{t_e}'; "
+          f"$s.WorkingDirectory='{_ps_escape(os.path.dirname(target))}'; "
+          f"$s.IconLocation='{t_e},0'; $s.Save()")
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                       creationflags=0x08000000, timeout=15)  # CREATE_NO_WINDOW
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if not os.path.isfile(lnk):
+        return False
+    _tell_explorer(lnk, created=True)
+    return True
 
 
 def install_dir():
@@ -8917,6 +9024,12 @@ def main():
                 save_json(SETTINGS_FILE, s)
         elif not want_autostart and already:
             set_autostart(False)
+        # Desktop shortcut: only once the user has chosen in the settings.
+        # An update re-runs the installer, which may put the shortcut back
+        # (or not) according to the choice made at the first install.
+        want_lnk = s.get("desktop_shortcut")
+        if want_lnk is not None and bool(want_lnk) != desktop_shortcut_exists():
+            set_desktop_shortcut(bool(want_lnk))
 
     # Our status line points at a copy of the helper; keep that copy current
     # with the installed version (an update brings a new one).
