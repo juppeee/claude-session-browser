@@ -582,6 +582,32 @@ TRANSLATIONS = {
         "Testversion verfügbar: v{v}": "Test version available: v{v}",
         "Testversion v{neu} (aktuell v{alt})": "Test version v{neu} (current v{alt})",
         "Testversionen erhalten": "Get test versions",
+        "Auslastung von Claude Code übernehmen": "Take usage from Claude Code",
+        "Für Clawdmeter und Limit-Warnungen. Claude Code reicht die Werte selbst an die App weiter.":
+            "For the Clawdmeter and limit warnings. Claude Code passes the numbers to the app itself.",
+        "Trägt in": "Adds a status line to",
+        "eine Statuszeile ein. Claude Code übergibt ihr nach jeder Antwort die Auslastung von 5-Stunden- und Wochenlimit; sie legt die Zahlen für die App ab und zeigt sie unten im Terminal an. Die App liest dafür keine Zugangsdaten und schickt keine eigenen Anfragen. Die Werte bewegen sich nur, solange du Claude Code benutzt; was du in der Zwischenzeit woanders verbrauchst, kommt mit der nächsten Antwort an.":
+            ". After each response Claude Code hands it the usage of the 5-hour and weekly limits; it stores the numbers for the app and shows them at the bottom of the terminal. The app reads no credentials and sends no requests of its own. The numbers only move while you use Claude Code; what you use elsewhere in the meantime arrives with the next response.",
+        "Du hast schon eine eigene Statuszeile in Claude Code. Claude Code erlaubt nur eine – die App lässt deine stehen. Ohne eigene Statuszeile lässt sich das hier einschalten.":
+            "You already have your own status line in Claude Code. Claude Code allows only one, and the app leaves yours in place. Without your own status line this can be turned on here.",
+        "Eingerichtet. Die ersten Werte kommen mit der nächsten Antwort von Claude Code.":
+            "Set up. The first numbers arrive with Claude Code's next response.",
+        "Eingerichtet. Zuletzt gemeldet: gerade eben.": "Set up. Last reported: just now.",
+        "Eingerichtet. Zuletzt gemeldet vor {min} min.": "Set up. Last reported {min} min ago.",
+        "Es gibt schon eine eigene Statuszeile – sie bleibt, wie sie ist": "There is already a status line of your own – it stays as it is",
+        "Statuszeile konnte nicht gesetzt werden": "Could not set up the status line",
+        "Auslastung kommt jetzt von Claude Code ✓": "Usage now comes from Claude Code ✓",
+        "Statuszeile entfernt": "Status line removed",
+        "Noch keine Auslastung von Claude Code": "No usage from Claude Code yet",
+        "Auslastung: neue Quelle": "Usage: a new source",
+        "Bisher hat die App die Auslastung für Clawdmeter und Limit-Warnungen selbst bei Anthropic abgefragt, mit dem Anmelde-Token von Claude Code. Das erlauben die Nutzungsbedingungen von Claude Code Drittanbieter-Apps nicht – deshalb macht die App das nicht mehr.":
+            "Until now the app asked Anthropic for the usage itself, for the Clawdmeter and the limit warnings, using Claude Code's sign-in token. Claude Code's terms don't allow third-party apps to do that, so the app no longer does.",
+        "Stattdessen reicht Claude Code die Werte selbst weiter, über eine Statuszeile unten im Terminal. Sie sind genauso genau, bewegen sich aber nur, solange du Claude Code benutzt.":
+            "Instead, Claude Code passes the numbers on itself, through a status line at the bottom of the terminal. They are just as accurate, but only move while you use Claude Code.",
+        "Du hast bereits eine eigene Statuszeile. Claude Code erlaubt nur eine, und die App lässt deine stehen – Clawdmeter und Limit-Warnungen bekommen dann keine Auslastung mehr.":
+            "You already have a status line of your own. Claude Code allows only one and the app leaves yours in place, so the Clawdmeter and the limit warnings get no usage.",
+        "Nicht jetzt": "Not now",
+        "Einrichten": "Set up",
         "Bietet zusätzlich Vorabversionen zum Ausprobieren an. Sie können Fehler enthalten. Ausgeschaltet geht es mit der nächsten regulären Version weiter.":
             "Also offers pre-release versions to try out. They may contain bugs. Turned off, you move on with the next regular version.",
         "Testversionen an ✓": "Test versions on ✓",
@@ -667,8 +693,6 @@ TRANSLATIONS = {
         "oder es ist von einem anderen Programm belegt":
             "The device reports no Clawdmeter service — wrong device, "
             "or another program is using it",
-        "Kein Claude-Token gefunden": "No Claude token found",
-        "API-Abfrage fehlgeschlagen": "API request failed",
 
         # ---- Ueber Umwege uebersetzt -------------------------------------
         # Diese Saetze stehen nicht im Markup, sondern als Wert in einer

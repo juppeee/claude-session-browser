@@ -48,6 +48,10 @@ echo.
 echo [3/5] Separater Updater (setup.iss erwartet dist\csb_updater.exe)...
 pyinstaller --clean --noconfirm csb_updater.spec
 if errorlevel 1 goto :error
+REM Status line helper (setup.iss expects dist\csb_statusline.exe). Claude Code
+REM runs it after each response and hands it the usage numbers.
+pyinstaller --clean --noconfirm csb_statusline.spec
+if errorlevel 1 goto :error
 
 echo.
 echo [4/5] Inno Setup: Installer bauen...

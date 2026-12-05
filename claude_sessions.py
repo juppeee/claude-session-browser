@@ -350,6 +350,87 @@ def hooks_einrichten(an):
     return True
 
 
+# --------------------------------------------------------------------------- #
+#  Status line: Claude Code hands its own usage numbers to csb_statusline
+# --------------------------------------------------------------------------- #
+# The only source for the 5-hour and weekly usage. The helper is copied next
+# to Claude Code's settings so the command works in Git Bash and PowerShell
+# alike (Claude Code runs status lines through either on Windows) and keeps
+# working if the app is uninstalled. A status line someone else set up is
+# never replaced: Claude Code has room for only one.
+STATUSLINE_DIR = os.path.join(HOME, ".claude", "csb")
+STATUSLINE_EXE = os.path.join(STATUSLINE_DIR, "csb_statusline.exe")
+_STATUSLINE_MARKE = "csb_statusline"
+
+
+def _statusline_command():
+    if getattr(sys, "frozen", False):
+        return "~/.claude/csb/csb_statusline.exe"
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "csb_statusline.py")
+    return '"%s" "%s"' % (sys.executable.replace("\\", "/"),
+                          script.replace("\\", "/"))
+
+
+def _ist_unsere_statuszeile(sl):
+    return isinstance(sl, dict) and _STATUSLINE_MARKE in str(sl.get("command", ""))
+
+
+def statuszeile_zustand():
+    """"ours", "foreign" (someone else's status line) or "none"."""
+    sl = _claude_settings_lesen().get("statusLine")
+    if not sl:
+        return "none"
+    return "ours" if _ist_unsere_statuszeile(sl) else "foreign"
+
+
+def _statusline_helfer_kopieren():
+    """Put the installed helper where the status line command points.
+    True if it is there afterwards. A copy in use (Claude Code is running
+    it this very moment) is retried on the next start."""
+    if not getattr(sys, "frozen", False):
+        return True                     # dev: the command runs the .py
+    quelle = os.path.join(os.path.dirname(sys.executable), "csb_statusline.exe")
+    if not os.path.isfile(quelle):
+        return os.path.isfile(STATUSLINE_EXE)
+    try:
+        if (os.path.isfile(STATUSLINE_EXE)
+                and os.path.getsize(STATUSLINE_EXE) == os.path.getsize(quelle)):
+            with open(STATUSLINE_EXE, "rb") as a, open(quelle, "rb") as b:
+                if a.read() == b.read():
+                    return True
+        os.makedirs(STATUSLINE_DIR, exist_ok=True)
+        tmp = STATUSLINE_EXE + ".new"
+        shutil.copyfile(quelle, tmp)
+        os.replace(tmp, STATUSLINE_EXE)
+    except OSError:
+        pass
+    return os.path.isfile(STATUSLINE_EXE)
+
+
+def statuszeile_einrichten(an):
+    """Set up (an=True) or remove our status line in ~/.claude/settings.json.
+    Returns (ok, state). Never touches a status line that isn't ours."""
+    d = _claude_settings_lesen()
+    sl = d.get("statusLine")
+    if an:
+        if sl and not _ist_unsere_statuszeile(sl):
+            return False, "foreign"
+        if not _statusline_helfer_kopieren():
+            return False, statuszeile_zustand()
+        d["statusLine"] = {"type": "command", "command": _statusline_command()}
+    else:
+        if not _ist_unsere_statuszeile(sl):
+            return True, statuszeile_zustand()
+        d.pop("statusLine", None)
+    try:
+        os.makedirs(os.path.dirname(CLAUDE_SETTINGS_FILE), exist_ok=True)
+        save_json(CLAUDE_SETTINGS_FILE, d)
+    except OSError:
+        return False, statuszeile_zustand()
+    return True, statuszeile_zustand()
+
+
 DEFAULT_SETTINGS = {
     "hide_home": False,
     "hidden_folders": [],
@@ -381,10 +462,11 @@ DEFAULT_SETTINGS = {
     "update_channel": "stable",  # stable | beta (Testversionen anbieten)
     "notify_limit_near": True,   # Warnen bevor das Limit (5h bzw. Woche) voll ist
     "limit_warn_pct": 90,        # ab wieviel Prozent gewarnt wird
+    "usage_notice_seen": False,  # Hinweis "Auslastung jetzt ueber die Statuszeile" gezeigt
     "notify_clawd_battery": True,  # Warnen wenn der Clawdmeter leer wird
     "clawd_battery_pct": 15,       # ab wieviel Prozent Restladung
     "clawd_battery_warned": False,  # Sperre, damit es nicht dauernd meldet
-    # --- intern, aus den Ratelimit-Headern der API gepflegt ---
+    # --- intern, aus der von Claude Code gemeldeten Auslastung gepflegt ---
     "limit_window_at": 0,        # Reset-Zeitpunkt des ueberwachten Fensters (Epoche)
     "limit_window_kind": "s",    # Welches Fenster ueberwacht wird: "s" = 5h, "w" = Woche
     "limit_window_peak": 0,      # hoechste Auslastung in diesem Fenster (Prozent)
@@ -477,9 +559,34 @@ WERKZEUG_ZUSTAND = {
     "read": "tool_read", "notebookread": "tool_read",
     "glob": "tool_search", "grep": "tool_search", "toolsearch": "tool_search",
     "bash": "tool_bash", "powershell": "tool_bash", "bashoutput": "tool_bash",
+    # Background commands: watching their output, stopping them.
+    "monitor": "tool_bash", "taskstop": "tool_bash", "killshell": "tool_bash",
     "webfetch": "tool_web", "websearch": "tool_web",
     "agent": "subagent", "task": "subagent",
 }
+
+
+# How long a tool's animation stays up after the call. Most shell commands,
+# reads and searches finish well under a second - shown only while they have
+# no result, they would never get past the buddy's minimum standing time
+# (_STATE_DEBOUNCE_S) and Clawd would skip straight to the next state.
+TOOL_HOLD_S = 5.0
+
+
+def _zeitstempel(text):
+    """ISO timestamp from the transcript ("...Z") -> epoch seconds, or 0."""
+    try:
+        return dt.datetime.fromisoformat(
+            str(text).replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def gehaltene_werkzeug_phase(name, at, now):
+    """The tool phase to keep showing for a call made at `at`, or None."""
+    if not at or now - at > TOOL_HOLD_S or now < at - 5:
+        return None
+    return werkzeug_zustand(name)
 
 
 def werkzeug_zustand(name):
@@ -675,6 +782,8 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         "last_tool_name": None,
         "has_pending_tool": False,
         "hook_zustand": None,
+        "recent_tool_name": None,
+        "recent_tool_at": 0.0,
     }
     if not projects_dir or not os.path.isdir(projects_dir):
         return empty
@@ -840,7 +949,24 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         "last_tool_name": None,
         "has_pending_tool": False,
         "hook_zustand": None,
+        "recent_tool_name": None,   # newest tool call in the tail ...
+        "recent_tool_at": 0.0,      # ... and when it was made (epoch)
     }
+
+    # The newest tool call, finished or not, for TOOL_HOLD_S.
+    for cand in reversed(parsed_lines):
+        if not isinstance(cand, dict) or cand.get("type") != "assistant":
+            continue
+        cmsg = cand.get("message")
+        ccontent = cmsg.get("content") if isinstance(cmsg, dict) else None
+        if not isinstance(ccontent, list):
+            continue
+        names = [str(it.get("name") or "") for it in ccontent
+                 if isinstance(it, dict) and it.get("type") == "tool_use"]
+        if names:
+            result["recent_tool_name"] = names[-1]
+            result["recent_tool_at"] = _zeitstempel(cand.get("timestamp"))
+            break
 
     # Verdichtung, Subagent und Fehler meldet nur der Hook. Im Protokoll
     # stehen sie entweder gar nicht oder erst, wenn sie vorbei sind - waehrend
@@ -2785,6 +2911,8 @@ class BuddyController:
                     state["last_block_type"] = status.get("last_block_type")
                     state["last_tool_name"] = status.get("last_tool_name")
                     state["has_pending_tool"] = bool(status.get("has_pending_tool"))
+                    state["recent_tool_name"] = status.get("recent_tool_name")
+                    state["recent_tool_at"] = float(status.get("recent_tool_at") or 0)
                     state["hook_zustand"] = status.get("hook_zustand")
                     state["internal_state"] = status.get("internal_state", "unknown_active")
 
@@ -2809,6 +2937,13 @@ class BuddyController:
             hook_zustand = state.get("hook_zustand")
             if hook_zustand in ("error", "compact", "subagent") and age < 300:
                 return hook_zustand
+
+            # A tool that just ran keeps its animation for a moment, even if it
+            # has finished already - otherwise short commands never show.
+            gehalten = gehaltene_werkzeug_phase(
+                state.get("recent_tool_name"), state.get("recent_tool_at"), now)
+            if gehalten:
+                return gehalten
 
             if int_state == "done" and age < 180:
                 return "waiting"
@@ -4191,6 +4326,7 @@ class Api:
             "version": VERSION,
             "onboarding_version": ONBOARDING_VERSION,
             "dblclick_ms": _dblclick_ms(),
+            "statusline": statuszeile_zustand(),
             "desktop_shortcut": desktop_shortcut_exists(),
         }
 
@@ -4505,32 +4641,37 @@ class Api:
                 pass
 
     def _kick_usage_poll(self):
-        """Einmalige Ratelimit-Abfrage im Hintergrund.
+        """Read what Claude Code last reported. A small local file, so this
+        is done right here; the name is kept from when it was an API call."""
+        try:
+            from clawdmeter import usage_from_statusline
+            _payload, meta = usage_from_statusline()
+            if meta:
+                self.on_usage_meta(meta)
+        except Exception:
+            pass
 
-        Jede Abfrage ist eine echte Anfrage an die API, deshalb hoechstens
-        einmal pro Minute und nur wenn die Anzeige sie wirklich braucht. Der
-        Aufrufer wartet nicht - der naechste Durchlauf der Seite (alle 20 s)
-        findet das Ergebnis vor.
-        """
-        now = time.time()
-        if now - float(getattr(self, "_usage_kick_at", 0) or 0) < 60:
-            return
-        self._usage_kick_at = now
+    # -- status line (the usage source) --
+    def statusline_state(self):
+        zustand = statuszeile_zustand()
+        try:
+            from clawdmeter import usage_from_statusline
+            _payload, meta = usage_from_statusline()
+        except Exception:
+            meta = {}
+        return {"state": zustand, "at": float(meta.get("at") or 0),
+                "now": time.time()}
 
-        def _go():
-            try:
-                from clawdmeter import poll_usage_meta, read_token
-                token = read_token()
-                if not token:
-                    return
-                _payload, meta = poll_usage_meta(token)
-                if meta:
-                    self.on_usage_meta(meta)
-            except Exception:
-                pass
+    def statusline_toggle(self, on):
+        ok, zustand = statuszeile_einrichten(bool(on))
+        self.settings["usage_notice_seen"] = True
+        save_json(SETTINGS_FILE, self.settings)
+        return {"ok": ok, "state": zustand}
 
-        threading.Thread(target=_go, daemon=True,
-                         name="usage-kick").start()
+    def usage_notice_done(self):
+        self.settings["usage_notice_seen"] = True
+        save_json(SETTINGS_FILE, self.settings)
+        return True
 
     def limit_state(self):
         """Aktueller Stand des 5-Stunden-Limits fuer die Einstellungs-Seite.
@@ -6203,6 +6344,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   </div>
 </div>
 
+<div class="overlay" id="overlay-usage">
+  <div class="pop" style="width:500px">
+    <h3>Auslastung: neue Quelle</h3>
+    <div class="sub">Bisher hat die App die Auslastung für Clawdmeter und Limit-Warnungen selbst bei Anthropic abgefragt, mit dem Anmelde-Token von Claude Code. Das erlauben die Nutzungsbedingungen von Claude Code Drittanbieter-Apps nicht – deshalb macht die App das nicht mehr.</div>
+    <div class="sub">Stattdessen reicht Claude Code die Werte selbst weiter, über eine Statuszeile unten im Terminal. Sie sind genauso genau, bewegen sich aber nur, solange du Claude Code benutzt.</div>
+    <div class="sub" id="usage-notice-foreign" hidden>Du hast bereits eine eigene Statuszeile. Claude Code erlaubt nur eine, und die App lässt deine stehen – Clawdmeter und Limit-Warnungen bekommen dann keine Auslastung mehr.</div>
+    <div class="actions2">
+      <button class="btn" onclick="usageNoticeAnswer(false)">Nicht jetzt</button>
+      <button class="btn accent" id="usage-notice-on" onclick="usageNoticeAnswer(true)">Einrichten</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="overlay-update">
   <div class="pop" id="upd-pop" style="width:460px">
     <div id="upd-info">
@@ -6603,6 +6757,7 @@ async function boot(){
       obShow();
     }
     checkUpdate();   // im Hintergrund, blockiert nichts
+    if(STATE.settings.onboarded) maybeUsageNotice();
   }catch(e){
     BOOTED=false; bootTries=(bootTries||0)+1;
     const c=document.getElementById('count');
@@ -7522,6 +7677,15 @@ function renderSettings(){
           <div class="desc" id="hook-hint"></div></div>
         <div class="toggle" id="hook-toggle" onclick="toggleHooks(this)"></div>
       </div>
+      <div class="row2">
+        <div><div class="lbl">Auslastung von Claude Code übernehmen</div>
+          <div class="desc">Für Clawdmeter und Limit-Warnungen. Claude Code reicht die Werte selbst an die App weiter.</div>
+          <details class="mehr"><summary>Was das genau tut</summary>
+            <div class="desc">Trägt in <code>~/.claude/settings.json</code> eine Statuszeile ein. Claude Code übergibt ihr nach jeder Antwort die Auslastung von 5-Stunden- und Wochenlimit; sie legt die Zahlen für die App ab und zeigt sie unten im Terminal an. Die App liest dafür keine Zugangsdaten und schickt keine eigenen Anfragen. Die Werte bewegen sich nur, solange du Claude Code benutzt; was du in der Zwischenzeit woanders verbrauchst, kommt mit der nächsten Antwort an.</div>
+          </details>
+          <div class="desc" id="usage-hint"></div></div>
+        <div class="toggle" id="usage-toggle" onclick="toggleUsage(this)"></div>
+      </div>
     </div>
 
     <div class="secthead" id="sect-ueber">Über</div>
@@ -7565,6 +7729,7 @@ function renderSettings(){
   translateDom(document.getElementById('settings'));
   buildSettingsJump();
   refreshHooks();
+  refreshUsage();
   refreshLimit();
 }
 
@@ -7921,6 +8086,59 @@ async function hideCurrent(){const s=getSel();
   if(!s||!s.cwd){toast(t('Erst im Tab „Sessions" eine Session auswählen.'));return;}
   ingest(await api.add_hidden_folder(s.cwd)); render(); renderSettings(); }
 // ---- Hook fuer die Rueckfrage-Erkennung ----
+function usageHintText(r){
+  if(!r) return '';
+  if(r.state === 'foreign')
+    return t('Du hast schon eine eigene Statuszeile in Claude Code. Claude Code erlaubt nur eine – die App lässt deine stehen. Ohne eigene Statuszeile lässt sich das hier einschalten.');
+  if(r.state !== 'ours') return '';
+  if(!r.at) return t('Eingerichtet. Die ersten Werte kommen mit der nächsten Antwort von Claude Code.');
+  const min = Math.max(0, Math.round((r.now - r.at) / 60));
+  return min < 1 ? t('Eingerichtet. Zuletzt gemeldet: gerade eben.')
+                 : t('Eingerichtet. Zuletzt gemeldet vor {min} min.', {min: min});
+}
+async function refreshUsage(){
+  const el = document.getElementById('usage-toggle');
+  if(!el) return;
+  let r = null;
+  try{ r = await api.statusline_state(); }catch(e){ return; }
+  el.classList.toggle('on', !!(r && r.state === 'ours'));
+  el.classList.toggle('disabled', !!(r && r.state === 'foreign'));
+  const hint = document.getElementById('usage-hint');
+  if(hint) hint.textContent = usageHintText(r);
+}
+async function toggleUsage(el){
+  const an = !el.classList.contains('on');
+  let r = null;
+  try{ r = await api.statusline_toggle(an); }catch(e){}
+  if(r && r.state === 'foreign') toast(t('Es gibt schon eine eigene Statuszeile – sie bleibt, wie sie ist'));
+  else if(!r || !r.ok) toast(t('Statuszeile konnte nicht gesetzt werden'));
+  else toast(an ? t('Auslastung kommt jetzt von Claude Code ✓') : t('Statuszeile entfernt'));
+  refreshUsage();
+}
+// Once, after the update that removed the app's own usage request: tell
+// people who relied on it (Clawdmeter or limit warnings) and let them choose.
+async function maybeUsageNotice(){
+  const st = STATE.settings;
+  if(st.usage_notice_seen || STATE.statusline === 'ours') return;
+  if(!(st.clawdmeter || st.notify_limit_near !== false || st.notify_limit_reset !== false)) return;
+  const foreign = STATE.statusline === 'foreign';
+  document.getElementById('usage-notice-foreign').hidden = !foreign;
+  document.getElementById('usage-notice-on').hidden = foreign;
+  document.getElementById('overlay-usage').classList.add('show');
+}
+async function usageNoticeAnswer(on){
+  closeOverlay('overlay-usage');
+  if(on){
+    let r = null;
+    try{ r = await api.statusline_toggle(true); }catch(e){}
+    toast(r && r.ok ? t('Auslastung kommt jetzt von Claude Code ✓')
+                    : t('Statuszeile konnte nicht gesetzt werden'));
+  } else {
+    try{ await api.usage_notice_done(); }catch(e){}
+  }
+  ingest(await api.get_state());
+  refreshUsage();
+}
 async function refreshHooks(){
   const el = document.getElementById('hook-toggle');
   if(!el) return;
@@ -8813,6 +9031,11 @@ def main():
         if want_lnk is not None and bool(want_lnk) != desktop_shortcut_exists():
             set_desktop_shortcut(bool(want_lnk))
 
+    # Our status line points at a copy of the helper; keep that copy current
+    # with the installed version (an update brings a new one).
+    if statuszeile_zustand() == "ours":
+        _statusline_helfer_kopieren()
+
     # Buddy automatisch anwerfen, wenn er zuletzt an war.
     if s.get("buddy", {}).get("enabled"):
         try:
@@ -8829,8 +9052,8 @@ def main():
         except Exception:
             pass
 
-    # Limit-Ueberwachung. Laeuft auch ohne Clawdmeter-Hardware, pausiert aber
-    # solange der BLE-Link dieselben Header ohnehin schon abfragt.
+    # Limit-Ueberwachung. Liest, was Claude Code ueber die Statuszeile
+    # gemeldet hat - laeuft auch ohne Clawdmeter-Hardware.
     if s.get("notify_limit_reset", True) or s.get("notify_limit_near", True):
         try:
             from clawdmeter import UsageWatcher
