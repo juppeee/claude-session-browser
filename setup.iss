@@ -134,6 +134,9 @@ Filename: "{cmd}"; Parameters: "/c taskkill /F /IM {#MyAppExeName} /T"; \
 ;   - %USERPROFILE%\.claude\projects\                       (User-Sessions)
 ; Das bleibt beim User auch nach Uninstall.
 Type: filesandordirs; Name: "{app}\_internal"
+; The desktop shortcut can also come from the app's settings rather than
+; from the installer task, so remove it explicitly.
+Type: files; Name: "{autodesktop}\{#MyAppName}.lnk"
 
 [Code]
 var
