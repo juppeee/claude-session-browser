@@ -1,10 +1,14 @@
-"""Usage polling across plan shapes. Run: python -m unittest discover -s tests -v.
+"""Usage across plan shapes. Run: python -m unittest discover -s tests -v.
 
-Anthropic dropped the 5-hour window for some plans: those accounts return only
-7d-* rate-limit headers. The poller has to say which windows exist instead of
-reporting a 5-hour window stuck at 0%.
+Anthropic dropped the 5-hour window for some plans: those accounts only
+report the 7-day window. The usage has to say which windows exist instead of
+reporting a 5-hour window stuck at 0%. The numbers come from Claude Code's
+status line (csb_statusline.py) and are read by usage_from_statusline().
 """
 
+import json
+import os
+import tempfile
 import time
 import unittest
 from unittest.mock import patch
@@ -13,39 +17,23 @@ import claude_sessions as app
 import clawdmeter
 
 
-class _Resp:
-    def __init__(self, headers):
-        self.headers = headers
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
+def usage(windows, now=None, at=None):
+    """Write a usage file as the status line helper would, read it back."""
+    now = time.time() if now is None else now
+    path = os.path.join(tempfile.mkdtemp(), "usage.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump({"at": now if at is None else at, "windows": windows}, fh)
+    return clawdmeter.usage_from_statusline(now=now, path=path)
 
 
-def poll(headers):
-    with patch.object(clawdmeter.urllib.request, "urlopen",
-                      return_value=_Resp(headers)):
-        return clawdmeter.poll_usage_meta("fake-token")
-
-
-class PollWindowsTests(unittest.TestCase):
+class StatuslineUsageTests(unittest.TestCase):
     def setUp(self):
         self.now = time.time()
 
     def test_weekly_only_account(self):
-        # Exactly the header set a weekly-only account returned on 2026-11-12.
         reset = self.now + 4 * 86400
-        payload, meta = poll({
-            "anthropic-ratelimit-unified-7d-utilization": "0.1",
-            "anthropic-ratelimit-unified-7d-reset": str(reset),
-            "anthropic-ratelimit-unified-7d-status": "allowed",
-            "anthropic-ratelimit-unified-status": "allowed",
-            "anthropic-ratelimit-unified-reset": str(reset),
-            "anthropic-ratelimit-unified-representative-claim": "seven_day",
-            "anthropic-ratelimit-unified-overage-status": "rejected",
-        })
+        payload, meta = usage({"seven_day": {"used_percentage": 10.2,
+                                             "resets_at": reset}}, self.now)
         self.assertEqual(payload["lim"], "w")
         self.assertEqual(payload["acct"], "week")   # upstream firmware's spelling
         self.assertEqual(payload["w"], 10)
@@ -53,53 +41,53 @@ class PollWindowsTests(unittest.TestCase):
         self.assertEqual(payload["s"], 0)
         self.assertEqual(payload["sr"], -1)      # no such window
         self.assertEqual(payload["st"], "allowed")
-        self.assertNotIn("sx", payload)
         self.assertEqual(meta["windows"], "w")
         self.assertEqual(meta["session_reset_at"], 0.0)
         self.assertEqual(meta["weekly_reset_at"], reset)
         self.assertEqual(meta["weekly_pct"], 10)
 
     def test_both_windows_payload_is_unchanged(self):
-        payload, meta = poll({
-            "anthropic-ratelimit-unified-5h-utilization": "0.42",
-            "anthropic-ratelimit-unified-5h-reset": str(self.now + 3600),
-            "anthropic-ratelimit-unified-5h-status": "allowed_warning",
-            "anthropic-ratelimit-unified-7d-utilization": "0.18",
-            "anthropic-ratelimit-unified-7d-reset": str(self.now + 86400),
-            "anthropic-ratelimit-unified-status": "allowed",
-        })
+        payload, meta = usage({
+            "five_hour": {"used_percentage": 42, "resets_at": self.now + 3600},
+            "seven_day": {"used_percentage": 18, "resets_at": self.now + 86400},
+        }, self.now)
         self.assertNotIn("lim", payload)         # old firmware sees no change
         self.assertEqual((payload["s"], payload["sr"]), (42, 60))
         self.assertEqual((payload["w"], payload["wr"]), (18, 1440))
-        self.assertEqual(payload["st"], "allowed_warning")   # 5h status wins
+        self.assertEqual(payload["acct"], "pro")
         self.assertEqual(meta["windows"], "sw")
 
     def test_session_only_account(self):
-        payload, meta = poll({
-            "anthropic-ratelimit-unified-5h-utilization": "0.64",
-            "anthropic-ratelimit-unified-5h-reset": str(self.now + 5700),
-            "anthropic-ratelimit-unified-5h-status": "allowed",
-        })
+        payload, meta = usage({"five_hour": {"used_percentage": 64,
+                                             "resets_at": self.now + 5700}}, self.now)
         self.assertEqual(payload["lim"], "s")
         self.assertEqual(payload["s"], 64)
         self.assertEqual(payload["wr"], -1)
         self.assertEqual(meta["windows"], "s")
-        self.assertEqual(meta["weekly_reset_at"], 0.0)
 
-    def test_enterprise_account(self):
-        payload, meta = poll({
-            "anthropic-ratelimit-unified-overage-utilization": "0.31",
-            "anthropic-ratelimit-unified-overage-reset": str(self.now + 86400),
-            "anthropic-ratelimit-unified-status": "allowed",
-        })
-        self.assertEqual(payload["acct"], "ent")
-        self.assertEqual(payload["s"], 31)
-        self.assertNotIn("lim", payload)
+    def test_full_limit_is_rejected(self):
+        payload, _ = usage({"five_hour": {"used_percentage": 100,
+                                          "resets_at": self.now + 600}}, self.now)
+        self.assertEqual(payload["st"], "rejected")
 
-    def test_no_ratelimit_headers_is_a_failed_poll(self):
-        payload, meta = poll({"content-type": "application/json"})
-        self.assertIsNone(payload)
-        self.assertEqual(meta, {})
+    def test_a_window_that_has_reset_reads_empty(self):
+        payload, meta = usage({
+            "five_hour": {"used_percentage": 88, "resets_at": self.now - 60},
+            "seven_day": {"used_percentage": 50, "resets_at": self.now + 86400},
+        }, self.now)
+        self.assertEqual((payload["s"], payload["sr"]), (0, 0))
+        self.assertEqual(meta["session_reset_at"], 0.0)
+
+    def test_report_time_is_passed_on(self):
+        _, meta = usage({"seven_day": {"used_percentage": 1,
+                                       "resets_at": self.now + 60}},
+                        self.now, at=self.now - 900)
+        self.assertEqual(meta["at"], self.now - 900)
+
+    def test_nothing_reported_yet(self):
+        self.assertEqual(usage({}, self.now), (None, {}))
+        missing = os.path.join(tempfile.mkdtemp(), "nope.json")
+        self.assertEqual(clawdmeter.usage_from_statusline(path=missing), (None, {}))
 
 
 class _Tray:

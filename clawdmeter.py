@@ -1,9 +1,10 @@
 """
 Clawdmeter-Anbindung fuer den Claude Session Browser.
 
-Ersetzt den separaten Clawdmeter-Daemon: der Session Browser pollt selbst
-die Anthropic-API nach den Ratelimit-Headern und schickt die Werte per BLE
-an das Geraet.
+Ersetzt den separaten Clawdmeter-Daemon: der Session Browser schickt die
+Auslastung per BLE an das Geraet. Die Zahlen kommen von Claude Code selbst,
+ueber die Statuszeile (csb_statusline.py legt sie in ~/.claude/csb/usage.json
+ab). Die App liest keine Zugangsdaten und fragt die API nicht selbst ab.
 
 Protokoll (aus der Clawdmeter-Firmware):
   Service  4c41555a-4465-7669-6365-000000000001
@@ -24,7 +25,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.request
 from pathlib import Path
 
 from i18n import t
@@ -38,20 +38,7 @@ REQ_CHAR_UUID = "4c41555a-4465-7669-6365-000000000004"
 # Eigenes - jedes Werkzeug kann den Ladestand lesen.
 BATTERY_CHAR_UUID = "00002a19-0000-1000-8000-00805f9b34fb"
 
-API_URL = "https://api.anthropic.com/v1/messages"
-API_HEADERS = {
-    "anthropic-version": "2023-06-01",
-    "anthropic-beta": "oauth-2025-04-20",
-    "Content-Type": "application/json",
-    "User-Agent": "claude-code/2.1.5",
-}
-API_BODY = {
-    "model": "claude-haiku-4-5-20251001",
-    "max_tokens": 1,
-    "messages": [{"role": "user", "content": "hi"}],
-}
-
-POLL_INTERVAL = 60      # Sekunden zwischen zwei API-Abfragen
+POLL_INTERVAL = 60      # Sekunden zwischen zwei Sendungen ans Geraet
 RETRY_INTERVAL = 15     # Obergrenze der Wartezeit nach einem Fehlschlag
 # Erster Versuch kurz: ein BLE-Geraet, das gerade wirklich erreichbar ist,
 # antwortet in wenigen Sekunden. Wartet man stattdessen 20 s in einen
@@ -108,87 +95,15 @@ def file_log(msg: str) -> None:
         pass
 
 
-# Warum die letzte API-Abfrage nichts lieferte (fuers Log). Modulweit statt
-# im Rueckgabewert, damit poll_usage_meta seine Signatur behaelt.
-last_poll_error = ""
-
-
 # --------------------------------------------------------------------------
-# Token
+# Auslastung aus der Statuszeile von Claude Code
 # --------------------------------------------------------------------------
 
-def _credential_candidates() -> list[Path]:
-    if override := os.environ.get("CLAUDE_CREDENTIALS_PATH"):
-        return [Path(override)]
-    if config_dir := os.environ.get("CLAUDE_CONFIG_DIR"):
-        return [Path(config_dir) / ".credentials.json"]
-    home = Path.home()
-    local = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
-    roaming = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))
-    return [
-        home / ".claude" / ".credentials.json",
-        local / "Claude" / ".credentials.json",
-        roaming / "Claude" / ".credentials.json",
-    ]
+# Written by csb_statusline.py, which Claude Code runs as its status line.
+USAGE_FILE = Path.home() / ".claude" / "csb" / "usage.json"
 
 
-def _extract_token(blob: str) -> str | None:
-    blob = blob.strip()
-    if not blob:
-        return None
-    try:
-        data = json.loads(blob)
-    except json.JSONDecodeError:
-        data = None
-    if isinstance(data, dict):
-        tok = data.get("accessToken")
-        if isinstance(tok, str) and tok.strip():
-            return tok
-        for v in data.values():
-            if isinstance(v, dict):
-                tok = v.get("accessToken")
-                if isinstance(tok, str) and tok.strip():
-                    return tok
-    m = re.search(r'"accessToken"\s*:\s*"([^"]+)"', blob)
-    if m:
-        return m.group(1)
-    return None
-
-
-def read_token() -> str | None:
-    """Liest den Claude-OAuth-Token aus der ersten gefundenen Credentials-Datei."""
-    for path in _credential_candidates():
-        try:
-            tok = _extract_token(path.read_text(encoding="utf-8"))
-        except OSError:
-            continue
-        if tok:
-            return tok
-    return None
-
-
-# --------------------------------------------------------------------------
-# API-Abfrage
-# --------------------------------------------------------------------------
-
-def _pct(value: str) -> int:
-    try:
-        return int(round(float(value) * 100))
-    except (TypeError, ValueError):
-        return 0
-
-
-def _reset_epoch(reset_ts: str) -> float:
-    """Reset-Header (Epoch-Sekunden) -> float. 0.0 wenn unlesbar."""
-    try:
-        return float(reset_ts)
-    except (TypeError, ValueError):
-        return 0.0
-
-
-def _reset_minutes(reset_ts: str, now: float) -> int:
-    """Reset-Header (Epoch-Sekunden) -> verbleibende Minuten."""
-    ts = _reset_epoch(reset_ts)
+def _minutes_until(ts: float, now: float) -> int:
     mins = (ts - now) / 60.0
     return int(round(mins)) if mins > 0 else 0
 
@@ -203,125 +118,81 @@ def usage_windows(has_5h: bool, has_7d: bool) -> str:
     return ("s" if has_5h else "") + ("w" if has_7d else "")
 
 
-def poll_usage(token: str) -> dict | None:
-    """Wie poll_usage_meta, aber nur der BLE-Payload."""
-    payload, _meta = poll_usage_meta(token)
-    return payload
+def usage_from_statusline(now: float | None = None,
+                          path: Path | None = None) -> tuple[dict | None, dict]:
+    """The last usage Claude Code reported, as (BLE payload, meta).
 
+    Same shape the device and the limit watch have always received. Payload
+    is None while Claude Code has not reported anything yet (status line not
+    set up, or no response in any session since).
 
-def poll_usage_meta(token: str) -> tuple[dict | None, dict]:
-    """Fragt die Ratelimit-Header bei der Anthropic-API ab.
-
-    Schickt eine Mini-Anfrage (1 Token) -- die Antwort interessiert nicht,
-    nur die Header. Gibt (BLE-Payload, Meta) zurueck; Payload ist None wenn
-    die Abfrage fehlschlug.
-
-    Meta traegt die rohen Reset-Zeitpunkte als Epoch. Der Payload kann die
-    nicht liefern: der schickt dem Geraet nur noch verbleibende MINUTEN, und
-    aus einer gerundeten Minutenzahl laesst sich kein stabiler Zeitpunkt
-    zurueckrechnen -- fuer den Reset-Timer brauchen wir aber genau den."""
-    global last_poll_error
-    last_poll_error = ""
-    headers = dict(API_HEADERS)
-    headers["Authorization"] = f"Bearer {token}"
-    body = json.dumps(API_BODY).encode()
-    req = urllib.request.Request(API_URL, data=body, headers=headers,
-                                 method="POST")
-    http_status = 200
+    meta["at"] is when Claude Code last reported - the numbers only move
+    while Claude Code is in use, so consumers judge freshness by it.
+    """
+    now = time.time() if now is None else now
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            hdrs = resp.headers
-    except urllib.error.HTTPError as e:
-        # 429 & Co. liefern die Header trotzdem mit
-        hdrs = e.headers
-        http_status = e.code
-        detail = ""
+        with open(path or USAGE_FILE, encoding="utf-8") as fh:
+            stored = json.load(fh)
+    except (OSError, ValueError, TypeError):
+        return None, {}
+    windows = stored.get("windows") if isinstance(stored, dict) else None
+    if not isinstance(windows, dict):
+        return None, {}
+
+    def window(key):
+        w = windows.get(key)
+        if not isinstance(w, dict):
+            return None
         try:
-            detail = e.read(300).decode("utf-8", "replace").strip()
-        except Exception:
-            pass
-        last_poll_error = f"HTTP {e.code}: {detail}"
-        if e.code in (401, 403):
-            return None, {}
-    except Exception as e:
-        last_poll_error = f"{type(e).__name__}: {e}"
+            pct = float(w.get("used_percentage") or 0)
+            reset = float(w.get("resets_at") or 0)
+        except (TypeError, ValueError):
+            return None
+        if reset and now >= reset:
+            return 0, 0.0             # window has reset since: empty, time unknown
+        return int(round(pct)), reset
+
+    five = window("five_hour")
+    week = window("seven_day")
+    if five is None and week is None:
         return None, {}
-
-    def hdr(name: str, default: str = "") -> str:
-        return hdrs.get(name) or default
-
-    now = time.time()
-    meta = {}
-    has_5h = bool(hdr("anthropic-ratelimit-unified-5h-utilization"))
-    has_7d = bool(hdr("anthropic-ratelimit-unified-7d-utilization"))
-    if has_5h or has_7d:
-        windows = usage_windows(has_5h, has_7d)
-        # Ohne 5h-Fenster gibt es auch keinen 5h-Status; dann zaehlt der
-        # Gesamtstatus (bzw. der des Wochenfensters).
-        status = (hdr("anthropic-ratelimit-unified-5h-status", "unknown")
-                  if has_5h else
-                  hdr("anthropic-ratelimit-unified-status")
-                  or hdr("anthropic-ratelimit-unified-7d-status", "unknown"))
-        meta = {
-            # 0.0 = dieses Fenster gibt es nicht
-            "session_reset_at": _reset_epoch(
-                hdr("anthropic-ratelimit-unified-5h-reset")) if has_5h else 0.0,
-            "weekly_reset_at": _reset_epoch(
-                hdr("anthropic-ratelimit-unified-7d-reset")) if has_7d else 0.0,
-            "windows": windows,
-        }
-        payload = {
-            "s": _pct(hdr("anthropic-ratelimit-unified-5h-utilization")),
-            # -1 = "Fenster fehlt", nicht "laeuft gerade ab"
-            "sr": (_reset_minutes(hdr("anthropic-ratelimit-unified-5h-reset"), now)
-                   if has_5h else -1),
-            "w": _pct(hdr("anthropic-ratelimit-unified-7d-utilization")),
-            "wr": (_reset_minutes(hdr("anthropic-ratelimit-unified-7d-reset"), now)
-                   if has_7d else -1),
-            "st": status,
-            "acct": "pro",
-            "ok": True,
-        }
-        # Nur mitschicken, wenn ein Fenster fehlt: der uebliche Payload bleibt
-        # unveraendert, und aeltere Firmware ignoriert das Feld ohnehin.
-        if windows != "sw":
-            payload["lim"] = windows
-        # Dasselbe in der Schreibweise der Original-Firmware (Upstream
-        # Clawdmeter): acct "week" = kein 5-Stunden-Limit. So versteht jede
-        # der beiden Firmwares das Konto.
-        if windows == "w":
-            payload["acct"] = "week"
-    elif hdr("anthropic-ratelimit-unified-overage-utilization"):
-        meta = {
-            "session_reset_at": _reset_epoch(
-                hdr("anthropic-ratelimit-unified-overage-reset")),
-            "weekly_reset_at": 0.0,
-            "windows": "s",
-        }
-        payload = {
-            "s": _pct(hdr("anthropic-ratelimit-unified-overage-utilization")),
-            "sr": _reset_minutes(hdr("anthropic-ratelimit-unified-overage-reset"), now),
-            "w": 0,
-            "wr": 0,
-            "st": hdr("anthropic-ratelimit-unified-status", "unknown"),
-            "acct": "ent",
-            "ok": True,
-        }
-    else:
-        if not last_poll_error:
-            last_poll_error = (f"HTTP {http_status}: keine "
-                               "anthropic-ratelimit-unified-* Header")
-        else:
-            last_poll_error += " (keine Ratelimit-Header)"
-        return None, {}
-
+    windows_code = usage_windows(five is not None, week is not None)
+    limiting = five if five is not None else week
+    status = "rejected" if limiting[0] >= 100 else "allowed"
+    payload = {
+        "s": five[0] if five else 0,
+        # -1 = "Fenster fehlt", nicht "laeuft gerade ab"
+        "sr": _minutes_until(five[1], now) if five else -1,
+        "w": week[0] if week else 0,
+        "wr": _minutes_until(week[1], now) if week else -1,
+        "st": status,
+        "acct": "pro",
+        "ok": True,
+    }
+    # Nur mitschicken, wenn ein Fenster fehlt: der uebliche Payload bleibt
+    # unveraendert, und aeltere Firmware ignoriert das Feld ohnehin.
+    if windows_code != "sw":
+        payload["lim"] = windows_code
+    # Dasselbe in der Schreibweise der Original-Firmware (Upstream
+    # Clawdmeter): acct "week" = kein 5-Stunden-Limit.
+    if windows_code == "w":
+        payload["acct"] = "week"
     # Uhrzeit fuers Display (lokale Wall-Clock als Epoch)
-    payload["t"] = int(time.time()) + time.localtime().tm_gmtoff
+    payload["t"] = int(now) + time.localtime(now).tm_gmtoff
     payload["tf"] = 24
-    meta["session_pct"] = payload["s"]
-    meta["weekly_pct"] = payload["w"]
-    meta["status"] = payload["st"]
-    meta["at"] = now
+    try:
+        at = float(stored.get("at") or 0)
+    except (TypeError, ValueError):
+        at = 0.0
+    meta = {
+        "session_reset_at": five[1] if five else 0.0,
+        "weekly_reset_at": week[1] if week else 0.0,
+        "windows": windows_code,
+        "session_pct": payload["s"],
+        "weekly_pct": payload["w"],
+        "status": status,
+        "at": at,
+    }
     return payload, meta
 
 
@@ -521,8 +392,8 @@ class ClawdmeterLink:
         (leer/None = automatisch suchen). Wird bei jedem Versuch neu gefragt,
         damit eine Aenderung in den Einstellungen sofort greift.
 
-        on_usage: wird nach jeder erfolgreichen API-Abfrage mit dem Meta-Dict
-        gerufen (siehe poll_usage_meta).
+        on_usage: wird nach jedem Lesen der Auslastung mit dem Meta-Dict
+        gerufen (siehe usage_from_statusline).
 
         anim_provider: liefert den Namen der Animation die das Geraet zeigen
         soll (= was der Desktop-Buddy gerade zeigt), oder "" wenn das Geraet
@@ -815,22 +686,15 @@ class ClawdmeterLink:
     async def _send_once(self, client, poll: bool = True) -> None:
         import asyncio
         if poll or self._last_payload is None:
-            token = read_token()
-            if not token:
-                self._log_change("poll", "Kein Claude-Token gefunden in "
-                                 f"{[str(p) for p in _credential_candidates()]}")
-                self._set(last_error=t("Kein Claude-Token gefunden"))
-                return
-            payload, meta = await asyncio.to_thread(poll_usage_meta, token)
+            payload, meta = await asyncio.to_thread(usage_from_statusline)
             if not payload:
-                self._log_change("poll", "API-Abfrage fehlgeschlagen: "
-                                 f"{last_poll_error or 'unbekannt'}")
-                self._set(last_error=t("API-Abfrage fehlgeschlagen"))
+                self._log_change("poll", "Noch keine Auslastung von Claude Code "
+                                 f"({USAGE_FILE})")
+                self._set(last_error=t("Noch keine Auslastung von Claude Code"))
                 return
-            self._log_change("poll", "API-Abfrage ok")
+            self._log_change("poll", "Auslastung gelesen")
             self._last_payload = payload
-            # Die Limit-Ueberwachung mitfuettern, damit sie nicht dieselben
-            # Header ein zweites Mal abfragen muss.
+            # Die Limit-Ueberwachung mitfuettern.
             if self._on_usage and meta:
                 try:
                     self._on_usage(meta)
@@ -864,25 +728,19 @@ class ClawdmeterLink:
 
 
 class UsageWatcher:
-    """Haelt die Ratelimit-Werte aktuell, auch ohne Clawdmeter-Hardware.
+    """Feeds the limit watch from what Claude Code reported, with or without
+    Clawdmeter hardware. Reading a small local file, so it can look often;
+    it passes the numbers on when Claude Code reported something new, and
+    every few minutes anyway so reset times are re-evaluated."""
 
-    Der ClawdmeterLink fragt die Header nur ab solange eine BLE-Verbindung
-    steht. Fuer die Limit-Benachrichtigungen brauchen wir die Werte aber
-    unabhaengig davon, also pollt dieser Thread selbst -- allerdings nur
-    wenn `is_covered()` False meldet, sonst wuerden zwei Poller dieselben
-    Header holen und jeder Aufruf kostet echte Requests.
-
-    Bewusst traege getaktet: den genauen Reset-Zeitpunkt liefert die API als
-    Zeitstempel mit, den Rest erledigt ein Timer. Haeufiges Pollen wuerde
-    daran nichts verbessern.
-    """
-
-    INTERVAL = 300.0        # 5 Minuten
-    RETRY_INTERVAL = 60.0   # nach Fehlschlag frueher nochmal
+    INTERVAL = 20.0         # seconds between two looks at the file
+    RESEND = 300.0          # pass unchanged numbers on at least this often
 
     def __init__(self, on_usage, log=None, is_covered=None):
         self._on_usage = on_usage
         self._log = log or (lambda msg: None)
+        # Kept for callers that still pass it; reading the file is cheap, so
+        # running alongside the Clawdmeter link costs nothing.
         self._is_covered = is_covered or (lambda: False)
         self._thread = None
         self._stop = threading.Event()
@@ -903,29 +761,20 @@ class UsageWatcher:
         return bool(self._thread and self._thread.is_alive())
 
     def _loop(self) -> None:
+        last_at, last_sent = None, 0.0
         while not self._stop.is_set():
-            delay = self.INTERVAL
-            if not self._is_covered():
-                token = read_token()
-                if token:
-                    try:
-                        _payload, meta = poll_usage_meta(token)
-                    except Exception:
-                        meta = {}
-                    if meta:
-                        try:
-                            self._on_usage(meta)
-                        except Exception as exc:
-                            self._log(f"UsageWatcher: {exc}")
-                    else:
-                        delay = self.RETRY_INTERVAL
-                else:
-                    delay = self.RETRY_INTERVAL
-            # In Scheiben warten, damit stop() sofort greift.
-            waited = 0.0
-            while waited < delay and not self._stop.is_set():
-                self._stop.wait(1.0)
-                waited += 1.0
+            try:
+                _payload, meta = usage_from_statusline()
+            except Exception:
+                meta = {}
+            now = time.time()
+            if meta and (meta.get("at") != last_at or now - last_sent >= self.RESEND):
+                last_at, last_sent = meta.get("at"), now
+                try:
+                    self._on_usage(meta)
+                except Exception as exc:
+                    self._log(f"UsageWatcher: {exc}")
+            self._stop.wait(self.INTERVAL)
 
 
 # --------------------------------------------------------------------------
@@ -939,14 +788,9 @@ if __name__ == "__main__":
     _p("Adresse suchen...")
     addr = discover_address()
     _p(f"Adresse: {addr}")
-    _p("Token lesen...")
-    tok = read_token()
-    _p("Token: " + ("gefunden" if tok else "NICHT gefunden"))
-    if tok:
-        _p("API abfragen...")
-        _pl, _mt = poll_usage_meta(tok)
-        _p(f"Payload: {_pl}")
-        _p(f"Meta:    {_mt}")
+    _pl, _mt = usage_from_statusline()
+    _p(f"Payload: {_pl}")
+    _p(f"Meta:    {_mt}")
 
     link = ClawdmeterLink(log=_p)
     link.start()
