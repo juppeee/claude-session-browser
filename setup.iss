@@ -56,7 +56,23 @@ OutputBaseFilename=ClaudeSessionBrowser-Setup
 SetupIconFile=claude_sessions.ico
 Compression=lzma2
 SolidCompression=yes
+; Look: Windows 11 style that follows the system's light/dark mode, in
+; Setup and Uninstall alike, with Clawd on the welcome/finish panel and in the
+; page corner (images from tools/render_installer_images.py, several sizes so
+; Inno picks a sharp one at any display scaling). Needs Inno Setup 6.6 for the
+; style and 6.5.2 for PNG images; older compilers build the plain look, so a
+; local build.bat with an older Inno still works.
+#if VER >= EncodeVer(6,6,0)
+WizardStyle=modern dynamic windows11
+WizardImageFile=installer\wizard-164.png,installer\wizard-205.png,installer\wizard-246.png,installer\wizard-328.png
+WizardSmallImageFile=installer\small-58.png,installer\small-72.png,installer\small-87.png,installer\small-116.png
+; Same images in dark mode: the panel is dark anyway, the corner image is
+; transparent around Clawd.
+WizardImageFileDynamicDark=installer\wizard-164.png,installer\wizard-205.png,installer\wizard-246.png,installer\wizard-328.png
+WizardSmallImageFileDynamicDark=installer\small-58.png,installer\small-72.png,installer\small-87.png,installer\small-116.png
+#else
 WizardStyle=modern
+#endif
 
 ; Kein Restart, keine Ready-Dialoge im Silent-Mode
 CloseApplications=force
