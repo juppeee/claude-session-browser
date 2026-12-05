@@ -1,9 +1,9 @@
 {
-  "version": "1.8.1-beta.8",
-  "notes": "Usage for the Clawdmeter and limit warnings now comes from Claude Code itself, through its status line. The app no longer reads Claude Code's sign-in token or asks Anthropic on its own: Claude Code's terms don't allow that. Turn it on under Settings > Connections > Take usage from Claude Code (you'll be asked once after this update).",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.1-beta.8",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.8/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.8/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "9fec79336cc0d3cbc9c75ec6d8771e0f46c06fbd4b1bfb62c753c37e42e00ceb",
-  "sha256": "cba74107ebd007c3a95a8d590500b1e4883d9e2aab69c53ca617c82c824f4d52"
+  "version": "1.8.1-beta.9",
+  "notes": "The Clawdmeter tab shows when the device is charging (needs Clawdmeter firmware v0.1.0-test.4 or later). Also contains everything from beta.8: usage from Claude Code's status line, the new installer look, the desktop shortcut switch and the shell animation fix.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.1-beta.9",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.9/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.9/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "98fed78e2799c65065a86562a49115ae958bbb9ca64571ade99f44d28304e822",
+  "sha256": "2d5a091fa150fef182e849ffd26d223fbb66b2799dbed80d521da08caefcdcd6"
 }
