@@ -1,9 +1,9 @@
 {
-  "version": "1.8.0",
-  "notes": "Clawd now shows what Claude Code is doing: reading, searching, running a command, fetching from the web, waiting on a subagent, compacting the conversation, or running into an error. Twenty-two animations instead of fifteen, twelve of the old ones redrawn - the limit animation in particular.",
+  "version": "1.8.1",
+  "notes": "Usage for the Clawdmeter and limit warnings now comes from Claude Code's own status line; the app no longer reads Claude Code's sign-in token, which its terms don't allow. Also: test versions through the updater, a modern installer, a desktop shortcut switch, and Clawd showing short commands, reads and searches.",
   "url": "https://github.com/juppeee/claude-session-browser/releases/latest",
   "exe_url": "https://github.com/juppeee/claude-session-browser/releases/latest/download/ClaudeSessionBrowser.exe",
   "installer_url": "https://github.com/juppeee/claude-session-browser/releases/latest/download/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "2a2b309b004e722aaa5487b2a200645fef9e414c827ae3df2390706db2527ee9",
-  "sha256": "0522b1795388fb98dd858d3917c0e8804e759b8a58947202de22feda4d0d62db"
+  "installer_sha256": "13906342f3f5dceafde90dc6e4cc27d297bcc4636f5038e8f94831fdf04efdae",
+  "sha256": "acf1622d976eafd664e69e2ccd59d2a145abbbd132f6e8622a76614963f04234"
 }
