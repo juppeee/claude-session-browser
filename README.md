@@ -241,6 +241,7 @@ is a complete example.
 | Start with Windows | On | Registry entry under `HKCU\Run` |
 | Notify on limit reset | On | A Windows notification when your quota is back |
 | Warn before the limit is full | On, at 90% | Once per 5-hour window (once per week on plans without one) |
+| Take usage from Claude Code | Off | Needed for the Clawdmeter's usage and the limit warnings, see below |
 | Clawdmeter battery warning | On, at 15% | Once per discharge |
 
 <details>
@@ -251,8 +252,9 @@ is a complete example.
 | `~/.claude/projects/` | Your Claude Code sessions — read only, never modified |
 | `~/.claude/session_browser_settings.json` | This app's settings |
 | `~/.claude/session_titles.json` | Titles you renamed yourself |
-| `~/.claude/settings.json` | Claude Code's own settings — only touched if you enable the hook |
+| `~/.claude/settings.json` | Claude Code's own settings — only touched if you enable the hook or "Take usage from Claude Code" |
 | `~/.claude/csb_hooks/` | What the hook reports, one small file per session |
+| `~/.claude/csb/` | The status line helper and the usage it last received |
 
 </details>
 
@@ -266,7 +268,29 @@ state decides which animation Clawd plays and what the Clawdmeter shows.
 
 Two things are deliberately not read from the transcript, because they aren't in
 it: the permission prompt (see [above](#clawd-your-desktop-buddy)), and your
-exact quota, which comes from the API rate-limit headers instead.
+exact quota, which Claude Code reports itself (see below).
+
+</details>
+
+<details>
+<summary><b>Where the usage numbers come from</b></summary>
+
+For Pro, Max and Ultra plans, Claude Code hands its status line the 5-hour and
+weekly usage after each response. With **Settings → Connections → Take usage
+from Claude Code** on, the app sets up a small status line helper
+(`~/.claude/csb/csb_statusline.exe`) that stores those numbers for the app and
+shows them at the bottom of the terminal (`5h 23% | week 41%`). The Clawdmeter
+and the limit warnings read them from there.
+
+The app never reads Claude Code's credentials and never calls the API itself.
+Earlier versions did, to read the rate-limit headers; Claude Code's
+[terms](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
+don't allow third-party apps to use your plan's credentials that way.
+
+The numbers are the same as before, but they only move while you use Claude
+Code: what you use elsewhere in the meantime (claude.ai, another machine)
+arrives with Claude Code's next response. Claude Code allows one status line;
+if you already have your own, the app leaves it alone.
 
 </details>
 

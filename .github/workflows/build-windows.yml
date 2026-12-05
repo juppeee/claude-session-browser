@@ -111,6 +111,29 @@ jobs:
               if missing:
                   sys.exit(1)
 
+      - name: Status line helper runs the way Claude Code calls it
+        # Claude Code runs the status line through Git Bash, or PowerShell
+        # without it, with the session JSON on stdin. Same command the app
+        # writes into ~/.claude/settings.json, from both shells.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $HOME ".claude\csb"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item dist\csb_statusline.exe (Join-Path $dir "csb_statusline.exe")
+          $now = [int][double]::Parse((Get-Date -UFormat %s))
+          $json = '{"session_id":"ci","rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":' + ($now + 3600) + '},"seven_day":{"used_percentage":41.2,"resets_at":' + ($now + 86400) + '}}}'
+          Set-Content -NoNewline -Encoding utf8NoBOM -Path sample.json -Value $json
+          $want = "5h 24% | week 41%"
+          $viaBash = (& "C:\Program Files\Git\bin\bash.exe" -c "~/.claude/csb/csb_statusline.exe < sample.json")
+          "bash:       [$viaBash]"
+          if ($viaBash -ne $want) { throw "bash: got '$viaBash'" }
+          $viaPs = (powershell -NoProfile -Command "Get-Content -Raw sample.json | ~/.claude/csb/csb_statusline.exe")
+          "powershell: [$viaPs]"
+          if ($viaPs -ne $want) { throw "powershell: got '$viaPs'" }
+          $stored = Get-Content (Join-Path $dir "usage.json") | ConvertFrom-Json
+          "stored:     $($stored.windows.five_hour.used_percentage) / $($stored.windows.seven_day.used_percentage)"
+          if ($stored.windows.seven_day.used_percentage -ne 41.2) { throw "usage.json not written" }
+
       - name: Checksums
         shell: bash
         run: |

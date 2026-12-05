@@ -84,6 +84,9 @@ Source: "dist\ClaudeSessionBrowser\_internal\*"; DestDir: "{app}\_internal"; Fla
 ; alte Updater-Version aus diesem Ordner, ist die Datei gesperrt - dann wird
 ; sie beim naechsten Neustart ersetzt statt den Install scheitern zu lassen.
 Source: "dist\csb_updater.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace
+; Status line helper. The app copies it to ~/.claude/csb/ when the user turns
+; on "Take usage from Claude Code"; this is the source of that copy.
+Source: "dist\csb_statusline.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
