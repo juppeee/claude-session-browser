@@ -6142,12 +6142,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .buddy-hp{width:40px; height:40px; image-rendering:pixelated}
   .ba-headline{display:flex; align-items:flex-start; gap:22px; justify-content:space-between}
   .ba-headline > div:first-child{flex:1}
-  /* Alles unterhalb des Haupt-Schalters. Ist der Buddy aus, bleibt es
-     sichtbar (man soll ja sehen was einen erwartet), aber deutlich
-     zurueckgenommen und nicht bedienbar - sonst dreht man an Reglern
-     ohne Wirkung. */
-  .ba-sub{transition:opacity .18s ease}
-  .ba-sub.off{opacity:.38; filter:grayscale(.75); pointer-events:none}
+  /* When and where the buddy shows. With the buddy off these settings do
+     nothing, so they are left out: dimmed they were unreadable (below WCAG
+     AA) and still took the whole page. The animations stay - trying one
+     starts the buddy for a moment anyway. */
+  .ba-sub.off{display:none}
   .ba-off-hint{display:none; align-items:center; gap:10px; margin:0 0 14px;
     padding:11px 14px; border-radius:10px;
     background:color-mix(in srgb, var(--accent) 10%, transparent);
@@ -7488,7 +7487,7 @@ async function renderBuddy(){
     </div>
 
     <div class="ba-off-hint ${b.enabled?'':'show'}">
-      ${ic('info')}<span>Der Buddy ist ausgeschaltet. Die Einstellungen darunter wirken erst, wenn du ihn oben einschaltest.</span>
+      ${ic('info')}<span>Der Buddy ist aus. Schalte ihn oben ein, dann kannst du festlegen, wann und wo er erscheint.</span>
     </div>
 
     <div class="ba-sub ${b.enabled?'':'off'}">
@@ -7563,6 +7562,7 @@ async function renderBuddy(){
         <button class="btn accent" onclick="buddyPlace()">Buddy platzieren…</button>
       </div>
     </div>
+    </div>
 
     <div class="card">
       <h2>${ic('play')}Animationen ausprobieren</h2>
@@ -7575,7 +7575,6 @@ async function renderBuddy(){
           <div class="toggle ${b.party?'on':''}" onclick="buddySetToggle('party')"></div>
         </div>
       </div>
-    </div>
     </div>
   `;
   translateDom(document.getElementById('buddy-panel'));

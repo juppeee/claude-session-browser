@@ -281,8 +281,8 @@ TRANSLATIONS = {
             "The very first message of the session (hidden by default).",
         "Der Buddy erscheint nur, wenn das gewählte Fenster gerade im Vordergrund ist.":
             "Buddy only shows up when the selected window is in the foreground.",
-        "Der Buddy ist ausgeschaltet. Die Einstellungen darunter wirken erst, wenn du ihn oben einschaltest.":
-            "Buddy is turned off. The settings below only kick in once you turn it on above.",
+        "Der Buddy ist aus. Schalte ihn oben ein, dann kannst du festlegen, wann und wo er erscheint.":
+            "Buddy is off. Turn him on above to choose when and where he shows up.",
         "Der Buddy kann immer da sein oder nur wenn ein bestimmtes Programm gerade im Vordergrund ist – z.B. nur wenn Claude Code im Terminal läuft.":
             "Buddy can always be around, or only show up when a specific program is in the foreground – for example, only while Claude Code is running in the terminal.",
         "Details ansehen":
