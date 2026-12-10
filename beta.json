@@ -1,9 +1,9 @@
 {
-  "version": "1.8.2-beta.3",
-  "notes": "Turning \"Get test versions\" off now offers the regular version as the way back. Also: the \"limit is back\" card fits its text at higher display scaling and only appears after a limit that was really full.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.2-beta.3",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.3/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.3/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "6e8b63e92c3571da31476ce9772fb6c803bb1613f27d43cb4e6fb064f42de5fb",
-  "sha256": "0ab24718d635a14e1a41bf277c1b68a8472b8182a386bdb98c5a39f4b8b13886"
+  "version": "1.8.2-beta.4",
+  "notes": "Fixes two Session Browsers running side by side after an update: the update now really quits the old version, and a newer version that finds an older one still running ends it. Also contains the way back to the regular version, the reset card fix and the reset notification fix.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.2-beta.4",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.4/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.4/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "d8dc30527f8ea3097c59569fd3329b476e7a29cf86b94bcc2fa1f562cac28648",
+  "sha256": "076fa6e7f7a4565b09f63e74672e93108e9e30ea19c3697972ca9da4be32df94"
 }
