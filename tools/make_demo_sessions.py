@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Erzeugt einen Beispiel-Sessionordner fuer Screenshots.
+"""Creates a sample sessions folder for screenshots.
 
-    python tools/make_demo_sessions.py [zielordner]
+    python tools/make_demo_sessions.py [target folder]
 
-Ohne Angabe landet er unter %LOCALAPPDATA%\\csb-demo-sessions.
+Without one it goes to %LOCALAPPDATA%\\csb-demo-sessions.
 
-Danach in der App unter Einstellungen -> Sessions-Ordner diesen Pfad
-auswaehlen, Bild machen, und hinterher wieder auf "Auto" stellen. Die
-Beispiele sind erfunden - keine echten Pfade, keine echten Gespraeche.
+Then choose that path in the app under Settings -> Sessions folder, take the
+picture, and set it back to "Auto" afterwards. The examples are made up - no
+real paths, no real conversations.
 
-Aufbau wie bei Claude Code: ein Unterordner je Projekt, darin eine .jsonl
-je Session, eine Zeile je Nachricht.
+Laid out like Claude Code's: one folder per project, in it one .jsonl per
+session, one line per message.
 """
 
 import json
@@ -26,7 +25,7 @@ STANDARD = os.path.join(os.environ.get("LOCALAPPDATA")
 STUNDE = 3600
 TAG = 24 * STUNDE
 
-# (Projektpfad, Kennung, Titel, erste Frage, Nachrichten du/Claude, Alter)
+# (project path, id, title, first question, messages you/Claude, age)
 BEISPIELE = [
     (r"C:\Users\dev\projects\shop-frontend",
      "3f9a1c42-7b18-4d55-9e02-6a4c81d7e330",
@@ -112,7 +111,7 @@ BEISPIELE = [
 
 
 def ordnername(pfad):
-    """C:\\Users\\dev\\x -> C--Users-dev-x, so wie Claude Code es ablegt."""
+    """C:\\Users\\dev\\x -> C--Users-dev-x, the way Claude Code stores it."""
     return pfad.replace(":", "-").replace("\\", "-").replace("/", "-")
 
 
@@ -133,8 +132,8 @@ def schreibe(ziel, pfad, kennung, titel, frage, du, claude, alter):
                    "timestamp": zeitstempel(beginn),
                    "message": {"role": "user", "content": frage}})
 
-    # Der Rest traegt keinen Text - angezeigt werden nur die Anzahlen, und
-    # erfundene Gespraechsverlaeufe waeren nur Ballast.
+    # The rest carries no text - only the counts are shown, and made-up
+    # conversations would just be weight.
     t = beginn
     offen_du, offen_claude = du - 1, claude
     while offen_du or offen_claude:
@@ -158,7 +157,7 @@ def schreibe(ziel, pfad, kennung, titel, frage, du, claude, alter):
         for z in zeilen:
             fh.write(json.dumps(z, ensure_ascii=False) + "\n")
 
-    # Die Spalte „Zuletzt aktiv" liest die Dateizeit, nicht die Zeitstempel.
+    # The "last active" column reads the file time, not the timestamps.
     wann = time.time() - alter
     os.utime(datei, (wann, wann))
     return datei

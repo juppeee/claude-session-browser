@@ -1,20 +1,19 @@
 """
-Clawdmeter-Anbindung fuer den Claude Session Browser.
+Clawdmeter link for the Claude Session Browser.
 
 Replaces the separate Clawdmeter daemon: the Session Browser sends the usage
 to the device over BLE. The numbers come from Claude Code itself, through its
 status line (csb_statusline.py stores them in ~/.claude/csb/usage.json). The
 app reads no credentials and never calls the API itself.
 
-Protokoll (aus der Clawdmeter-Firmware):
+Protocol (from the Clawdmeter firmware):
   Service  4c41555a-4465-7669-6365-000000000001
-    ...0002  write     -> JSON-Payload mit den Usage-Werten
-    ...0003  read/notify
-    ...0004  notify    -> Geraet bittet um frische Daten
+    ...0002  write     -> JSON payload with the usage numbers
+    ...0003  read/notify (ack, with the power state on newer firmware)
+    ...0004  notify    -> the device asks for fresh data
 
-Das Geraet muss einmalig ueber die Windows-Bluetooth-Einstellungen gekoppelt
-werden (es ist zugleich eine BLE-HID-Tastatur). Danach findet dieses Modul
-die Adresse selbst ueber die PnP-Tabelle.
+The device has to be paired once in Windows' Bluetooth settings (it is also
+a BLE HID keyboard). After that this module finds its address on its own.
 """
 from __future__ import annotations
 
@@ -36,29 +35,28 @@ RX_CHAR_UUID = "4c41555a-4465-7669-6365-000000000002"
 # the power state: {"ack":true,"chg":<charging>,"usb":<cable in>}.
 TX_CHAR_UUID = "4c41555a-4465-7669-6365-000000000003"
 REQ_CHAR_UUID = "4c41555a-4465-7669-6365-000000000004"
-# Standard-Batteriedienst. Die Firmware haengt ihn ueber NimBLEs HID-Geraet
-# mit an (ble_set_battery_level -> hid_dev->setBatteryLevel), also nichts
-# Eigenes - jedes Werkzeug kann den Ladestand lesen.
+# Standard battery service. The firmware adds it through NimBLE's HID device
+# (ble_set_battery_level -> hid_dev->setBatteryLevel), so nothing of its own -
+# any tool can read the level.
 BATTERY_CHAR_UUID = "00002a19-0000-1000-8000-00805f9b34fb"
 
 POLL_INTERVAL = 60      # seconds between two updates to the device
-RETRY_INTERVAL = 15     # Obergrenze der Wartezeit nach einem Fehlschlag
-# Erster Versuch kurz: ein BLE-Geraet, das gerade wirklich erreichbar ist,
-# antwortet in wenigen Sekunden. Wartet man stattdessen 20 s in einen
-# Fehlversuch hinein und legt danach 15 s Pause ein, vergehen bis zum
-# zweiten Versuch mehr als 30 Sekunden - obwohl das Geraet vielleicht schon
-# nach fuenf wieder da war. Deshalb kurz anklopfen und zuegig nachfassen.
+RETRY_INTERVAL = 15     # upper bound of the wait after a failure
+# Short first attempt: a BLE device that really is in reach answers within a
+# few seconds. Waiting 20 s into a failed attempt and then pausing 15 s means
+# more than 30 seconds before the second one - although the device may have
+# been back after five. So knock briefly and follow up quickly.
 CONNECT_TIMEOUT_FIRST = 8
-CONNECT_TIMEOUT = 20    # Abbruch wenn das Geraet nicht antwortet
-RETRY_BACKOFF = (2, 4, 8, 15)   # Wartezeit nach dem 1., 2., 3., n-ten Fehlschlag
+CONNECT_TIMEOUT = 20    # give up when the device doesn't answer
+RETRY_BACKOFF = (2, 4, 8, 15)   # wait after the 1st, 2nd, 3rd, nth failure
 
 
 # --------------------------------------------------------------------------
 # Log-Datei
 # --------------------------------------------------------------------------
-# Ohne Protokoll sieht man nicht, warum das Geraet nicht mitzieht: jeder
-# Fehler landete bisher nur in der Statuszeile und war beim naechsten Versuch
-# ueberschrieben. Rotierend, damit die Datei nicht waechst.
+# Without a log there is no telling why the device doesn't follow: every
+# error used to land only in the status line and was overwritten by the next
+# attempt. Rotating, so the file doesn't grow.
 LOG_FILE = Path.home() / ".claude" / "csb_clawdmeter.log"
 _LOG_MAX_BYTES = 512 * 1024
 _logger = None
@@ -91,7 +89,7 @@ def _get_logger():
 
 
 def file_log(msg: str) -> None:
-    """Eine Zeile ins Clawdmeter-Log. Darf nie werfen."""
+    """One line into the Clawdmeter log. Must never raise."""
     try:
         _get_logger().info(msg)
     except Exception:
@@ -112,12 +110,12 @@ def _minutes_until(ts: float, now: float) -> int:
 
 
 def usage_windows(has_5h: bool, has_7d: bool) -> str:
-    """Welche Limit-Fenster das Konto hat: "sw", "w" oder "s".
+    """Which limit windows the account has: "sw", "w" or "s".
 
-    Anthropic hat das 5-Stunden-Fenster fuer manche Tarife gestrichen; solche
-    Konten liefern nur noch 7d-Header. Das Kuerzel geht als "lim" ans Geraet
-    und als "windows" an die Limit-Ueberwachung - beide richten ihre Anzeige
-    danach, statt ein Fenster zu zeigen, das es nicht gibt."""
+    Anthropic dropped the 5-hour window for some plans; those accounts only
+    report the 7-day window. The code goes to the device as "lim" and to the
+    limit watch as "windows" - both shape their display by it instead of
+    showing a window that doesn't exist."""
     return ("s" if has_5h else "") + ("w" if has_7d else "")
 
 
@@ -200,11 +198,11 @@ def usage_from_statusline(now: float | None = None,
 
 
 # --------------------------------------------------------------------------
-# Geraeteadresse
+# Device address
 # --------------------------------------------------------------------------
 
 def _mac_from_instance_id(instance_id: str) -> str | None:
-    # Gross-/Kleinschreibung variiert: PnP liefert "DEV_", die Registry "Dev_".
+    # Case varies: PnP gives "DEV_", the registry "Dev_".
     m = re.search(r"DEV_([0-9A-Fa-f]{12})(?![0-9A-Fa-f])", instance_id,
                   re.IGNORECASE)
     if not m:
@@ -213,23 +211,23 @@ def _mac_from_instance_id(instance_id: str) -> str | None:
     return ":".join(h[i:i + 2] for i in range(0, 12, 2))
 
 
-# Kurz zwischenspeichern -- die Liste aendert sich praktisch nie.
+# Cache briefly -- the list practically never changes.
 _devices_cache: dict = {"at": 0.0, "value": []}
 _DEVICES_TTL = 30.0
 
-# Hier fuehrt Windows jedes gekoppelte BLE-Geraet mit Namen und Adresse.
+# Where Windows keeps every paired BLE device with its name and address.
 _BTHLE_KEY = r"SYSTEM\CurrentControlSet\Enum\BTHLE"
 
 
 def list_paired_devices(force: bool = False) -> list[dict]:
-    """Alle in Windows gekoppelten BLE-Geraete: [{name, address}, ...].
+    """All BLE devices paired in Windows: [{name, address}, ...].
 
-    Liest die Registry direkt. Frueher lief das ueber PowerShell -- das
-    riss aber jedes Mal ein Konsolenfenster auf, egal welche Flags gesetzt
-    waren. Die Registry-Variante startet keinen Prozess und ist sofort da.
+    Reads the registry directly. This used to go through PowerShell -- which
+    flashed a console window every time, whatever flags were set. Reading the
+    registry starts no process and is instant.
 
-    Ein gekoppeltes UND verbundenes Geraet sendet keine Advertisements mehr,
-    ein normaler BLE-Scan findet es also nicht -- Windows kennt es aber."""
+    A paired AND connected device no longer advertises, so a normal BLE scan
+    doesn't find it -- but Windows knows it."""
     if sys.platform != "win32":
         return []
     now = time.time()
@@ -249,7 +247,7 @@ def list_paired_devices(force: bool = False) -> list[dict]:
                 if not mac or mac in seen:
                     continue
 
-                # Der Anzeigename haengt eine Ebene tiefer an der Instanz.
+                # The display name sits one level deeper, on the instance.
                 name = ""
                 try:
                     with winreg.OpenKey(root, dev) as devkey:
@@ -326,8 +324,8 @@ def _log_compare_text(msg: str) -> str:
     return _REQUEST_ID.sub("req_*", msg)
 
 
-# Als Funktionen, damit t() erst beim Melden uebersetzt - in der Sprache, die
-# dann eingestellt ist, nicht in der vom Programmstart.
+# Functions, so t() translates when the message is shown - in the language
+# set by then, not the one at program start.
 _BT_NICHT_VERFUEGBAR = {
     "POWERED_OFF": lambda: t("Bluetooth ist ausgeschaltet"),
     "NO_BLUETOOTH": lambda: t("Kein Bluetooth-Adapter gefunden"),
@@ -340,10 +338,10 @@ _BT_NICHT_VERFUEGBAR = {
 
 
 def _fehlertext(e: Exception) -> str:
-    """Lesbarer Grund fuer die Statuszeile.
+    """A readable reason for the status line.
 
-    bleak legt bei fehlendem Bluetooth Meldung und Grund zusammen in die
-    Exception. str(e) zeigt dann das rohe Tupel:
+    Without Bluetooth, bleak puts message and reason together into the
+    exception. str(e) then shows the raw tuple:
     ('Bluetooth radio is not powered on. ...', <...Reason.POWERED_OFF: 3>)
     """
     grund = getattr(getattr(e, "reason", None), "name", None)
@@ -355,16 +353,16 @@ def _fehlertext(e: Exception) -> str:
 
 
 def _ble_target(address: str):
-    """Was BleakClient zum Verbinden bekommt.
+    """What BleakClient gets to connect to.
 
-    Mit einer blossen Adresse sucht bleak unter Windows das Geraet erst per
-    Scan. Ein gekoppelter Clawdmeter haengt aber als HID-Tastatur schon an
-    Windows - und ein verbundenes BLE-Geraet wirbt nicht mehr. Der Scan fand
-    es dann nie ("Device ... was not found"), obwohl die Verbindung stand.
-    Windows kann ein gekoppeltes Geraet auch direkt ueber die Adresse
-    ansprechen; dafuer bekommt bleak ein BLEDevice mit der Adresse als Zahl
-    und laesst den Scan weg. Faellt das weg (anderes System, andere bleak-
-    Version), bleibt es bei der Adresse und damit beim Scan.
+    Given a bare address, bleak on Windows first looks for the device with a
+    scan. A paired Clawdmeter is already attached to Windows as a HID
+    keyboard, though - and a connected BLE device stops advertising. The scan
+    then never found it ("Device ... was not found") while the connection was
+    up. Windows can reach a paired device by its address directly; for that
+    bleak gets a BLEDevice with the address as a number and skips the scan.
+    Where that isn't available (other system, other bleak version), it stays
+    with the address and so with the scan.
     """
     if sys.platform != "win32":
         return address
@@ -384,56 +382,56 @@ def _ble_target(address: str):
 # --------------------------------------------------------------------------
 
 class ClawdmeterLink:
-    """Haelt die BLE-Verbindung zum Clawdmeter und schickt zyklisch Updates.
+    """Keeps the BLE connection to the Clawdmeter and sends updates regularly.
 
-    Laeuft in einem eigenen Thread mit eigener asyncio-Loop, damit die
-    pywebview-GUI davon nichts mitbekommt."""
+    Runs in its own thread with its own asyncio loop, so the pywebview GUI
+    is not affected by it."""
 
     def __init__(self, log=None, address_provider=None, on_usage=None,
                  anim_provider=None, on_battery=None):
-        """address_provider: Funktion die die gewuenschte Geraeteadresse liefert
-        (leer/None = automatisch suchen). Wird bei jedem Versuch neu gefragt,
-        damit eine Aenderung in den Einstellungen sofort greift.
+        """address_provider: function returning the chosen device address
+        (empty/None = find it automatically). Asked again on every attempt,
+        so a change in the settings takes effect at once.
 
         on_usage: called with the meta dict each time the usage is read
         (see usage_from_statusline).
 
-        anim_provider: liefert den Namen der Animation die das Geraet zeigen
-        soll (= was der Desktop-Buddy gerade zeigt), oder "" wenn das Geraet
-        selbst entscheiden soll. Wird oft gefragt, muss also billig sein."""
+        anim_provider: returns the name of the animation the device should
+        show (= what the desktop buddy shows right now), or "" to let the
+        device decide. Asked often, so it has to be cheap."""
         self._log = log or file_log
-        self._log_last = {}          # Schluessel -> letzte Meldung (Entprellung)
+        self._log_last = {}          # key -> last message (de-duplication)
         self._address_provider = address_provider or (lambda: None)
         self._on_usage = on_usage
         self._anim_provider = anim_provider or (lambda: "")
-        # Wird nur bei einer Aenderung gerufen, nicht bei jedem Nachlesen -
-        # sonst haengt an jedem Poll eine Auswertung.
+        # Called only on a change, not on every read - otherwise every poll
+        # would drag an evaluation along.
         self._on_battery = on_battery
-        self._last_payload = None    # letzte API-Antwort, fuer Anim-Updates
-        self._last_anim = ""         # "" = nichts vorgegeben, wie beim Geraet
-        # Naechster Verbindungsaufbau liest die Dienste vom Geraet statt aus
-        # dem Windows-Zwischenspeicher (siehe _session).
+        self._last_payload = None    # last usage payload, for animation updates
+        self._last_anim = ""         # "" = nothing chosen, as on the device
+        # The next connection reads the services from the device instead of
+        # Windows' cache (see _session).
         self._fresh_services = False
         self._thread = None
         self._stop = threading.Event()
         self._status = {"connected": False, "last_send": None,
                         "last_error": None, "address": None,
-                        "battery": None,   # Ladestand in %, None = unbekannt
+                        "battery": None,   # level in %, None = unknown
                         "charging": None,  # charging? None = firmware doesn't say
                         "usb": None,       # cable in? None = unknown
-                        "attempt": 0}      # laufender Verbindungsversuch
+                        "attempt": 0}      # current connection attempt
         self._lock = threading.Lock()
-        # Bricht eine laufende Wartezeit ab ("Jetzt verbinden").
+        # Cuts a running wait short ("Connect now").
         self._wake = threading.Event()
 
-    # -- oeffentliche API --------------------------------------------------
+    # -- public API --------------------------------------------------------
 
     def reconnect(self) -> bool:
-        """Sofort einen neuen Verbindungsversuch anstossen.
+        """Start a new connection attempt right away.
 
-        Laeuft der Thread schon, wird nur die Wartezeit abgekuerzt - ein
-        Neustart waere unnoetig und wuerde eine gerade aufgebaute Verbindung
-        wegwerfen. Laeuft er nicht, wird er gestartet.
+        If the thread is running, only the wait is cut short - a restart
+        would be pointless and throw away a connection that may just have
+        come up. If it isn't running, it is started.
         """
         if self._thread and self._thread.is_alive() and not self._stop.is_set():
             self._wake.set()
@@ -444,9 +442,9 @@ class ClawdmeterLink:
         old = self._thread
         if old and old.is_alive():
             if not self._stop.is_set():
-                return True          # laeuft schon
-            # Ein stop() ist noch im Gange: kurz auf das Ende warten, damit
-            # nicht zwei Threads parallel auf dasselbe Geraet zugreifen.
+                return True          # already running
+            # A stop() is still in progress: wait for it briefly, so two
+            # threads don't talk to the same device at once.
             old.join(timeout=CONNECT_TIMEOUT + 5)
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, daemon=True,
@@ -471,8 +469,8 @@ class ClawdmeterLink:
             self._status.update(kw)
 
     def _log_change(self, key: str, msg: str) -> None:
-        """Nur loggen, wenn sich die Meldung fuer diesen Schluessel aendert -
-        sonst schreibt eine Schleife alle paar Sekunden dieselbe Zeile."""
+        """Log only when the message for this key changes - otherwise a loop
+        writes the same line every few seconds."""
         same = _log_compare_text(msg)
         if self._log_last.get(key) == same:
             return
@@ -480,7 +478,7 @@ class ClawdmeterLink:
         self._log(msg)
 
     async def _sleep(self, seconds: float) -> None:
-        """Wartet, bricht aber sofort ab wenn stop() oder reconnect() kam."""
+        """Waits, but stops at once on stop() or reconnect()."""
         import asyncio
         waited = 0.0
         while waited < seconds and not self._stop.is_set():
@@ -522,8 +520,8 @@ class ClawdmeterLink:
             try:
                 await self._session(address)
                 fails = 0
-                # Sauber beendete Sitzung (Geraet weg / abgeschaltet):
-                # kurz warten, damit kein Reconnect-Karussell entsteht.
+                # Session ended cleanly (device gone / switched off):
+                # wait briefly so it doesn't turn into a reconnect carousel.
                 await self._sleep(3)
             except asyncio.CancelledError:
                 raise
@@ -549,19 +547,18 @@ class ClawdmeterLink:
         def on_refresh(_char, _data) -> None:
             refresh.set()
 
-        # Beim ersten Anlauf kurz anklopfen, danach laenger Geduld haben.
+        # Knock briefly on the first attempt, be more patient after that.
         with self._lock:
             erster = int(self._status.get("attempt") or 1) <= 1
         timeout = CONNECT_TIMEOUT_FIRST if erster else CONNECT_TIMEOUT
-        # Windows merkt sich die Dienste eines gekoppelten Geraets. Kommt das
-        # Geraet nach einem Neustart wieder, steht in dieser Liste mitunter
-        # der Clawdmeter-Dienst (noch) nicht. Die Firmware meldet Windows
-        # deshalb nach jedem Start "Dienste geaendert"; bis Windows neu
-        # gelesen hat, vergehen ein paar Sekunden. Nach einer Liste ohne den
-        # Dienst wird darum einmal gleich wieder verbunden und dabei direkt
-        # am Geraet gelesen, statt die volle Wartezeit abzusitzen. (Das
-        # frische Lesen allein behebt eine haengende Windows-Liste nicht -
-        # mit alter Firmware bleibt sie unvollstaendig.)
+        # Windows remembers the services of a paired device. When the device
+        # comes back after a restart, that list sometimes doesn't have the
+        # Clawdmeter service (yet). So the firmware tells Windows "services
+        # changed" after every boot; it takes a few seconds until Windows has
+        # re-read them. After a list without the service, the link therefore
+        # reconnects once right away and reads from the device directly,
+        # instead of sitting out the full wait. (Reading fresh alone doesn't
+        # fix a stuck Windows list - with old firmware it stays incomplete.)
         frisch = self._fresh_services
         self._log(f"Verbinde mit {address} (timeout {timeout}s"
                   f"{', Dienste frisch lesen' if frisch else ''})")
@@ -569,11 +566,10 @@ class ClawdmeterLink:
                 _ble_target(address), timeout=timeout,
                 winrt={"use_cached_services": False} if frisch else {},
         ) as client:
-            # Fehlt der Service, hat das mehrere moegliche Gruende: Windows
-            # hat eine veraltete Liste geliefert (siehe oben), falsches Geraet
-            # gewaehlt -- oder das Geraet haengt schon an einem anderen
-            # Programm. Nichts davon ist ein Grund aufzugeben, aber ein
-            # Schreibversuch waere zwecklos.
+            # A missing service can have several reasons: Windows returned a
+            # stale list (see above), the wrong device was chosen -- or the
+            # device is already attached to another program. None of that is
+            # a reason to give up, but writing to it would be pointless.
             if not any(s.uuid.lower() == SERVICE_UUID
                        for s in client.services):
                 if not frisch:
@@ -597,7 +593,7 @@ class ClawdmeterLink:
             try:
                 await client.start_notify(REQ_CHAR_UUID, on_refresh)
             except Exception as e:
-                # Refresh-Kanal ist optional, der Poll-Loop reicht
+                # The refresh channel is optional, the poll loop suffices
                 self._log(f"Refresh-Abo fehlgeschlagen (optional): {e!r}")
 
             def on_battery(_char, data) -> None:
@@ -613,25 +609,23 @@ class ClawdmeterLink:
             except Exception as e:
                 self._log(f"Ack-Abo fehlgeschlagen (optional): {e!r}")
 
-            # Ladestand: einmal lesen, danach auf Meldungen horchen. Das
-            # Abonnement ist nicht garantiert (aeltere Firmware, oder Windows
-            # gibt den Dienst nicht frei), deshalb wird im Poll-Loop zusaetzlich
-            # nachgelesen.
+            # Battery: read once, then listen for notifications. The
+            # subscription isn't guaranteed (older firmware, or Windows doesn't
+            # release the service), so the poll loop reads it as well.
             await self._read_battery(client)
             try:
                 await client.start_notify(BATTERY_CHAR_UUID, on_battery)
             except Exception:
                 pass
 
-            self._last_payload = None    # frische Sitzung, nichts zwischenlagern
+            self._last_payload = None    # fresh session, nothing carried over
             self._last_anim = ""
             while not self._stop.is_set() and client.is_connected:
                 await self._send_once(client)
                 await self._read_battery(client)
-                # Auf den naechsten Poll warten -- oder frueher, wenn das
-                # Geraet selbst um Daten bittet.
-                # In kleinen Scheiben warten, damit stop() sofort greift und
-                # damit ein Buddy-Wechsel schnell durchkommt.
+                # Wait for the next poll -- or less, when the device asks for
+                # data itself. Wait in small slices, so stop() takes effect
+                # at once and a buddy change gets through quickly.
                 refresh.clear()
                 waited = 0.0
                 while (waited < POLL_INTERVAL and not self._stop.is_set()
@@ -640,29 +634,27 @@ class ClawdmeterLink:
                         await asyncio.wait_for(refresh.wait(), 1.0)
                     except asyncio.TimeoutError:
                         waited += 1.0
-                        # Der Buddy wechselt viel haeufiger als die Nutzungs-
-                        # zahlen. Solche Wechsel gehen ohne neue API-Abfrage
-                        # raus -- sonst wuerde jedes Blinzeln einen echten
-                        # Request kosten.
+                        # The buddy changes far more often than the usage
+                        # numbers. Such changes go out with the last usage,
+                        # without reading it again.
                         if self._anim_changed():
                             await self._send_once(client, poll=False)
                         elif self._last_payload is None:
-                            # Genau hier haengt das Spiegeln: ohne eine
-                            # geglueckte API-Abfrage geht auch kein
-                            # Animationswechsel raus.
+                            # This is where mirroring waits: without usage
+                            # numbers no animation change goes out either.
                             self._log_change(
                                 "anim_blocked",
                                 f"Anim '{self._current_anim()}' wartet - "
                                 "noch keine Usage-Daten zum Mitschicken")
             self._log(f"Sitzung beendet (stop={self._stop.is_set()}, "
                       f"is_connected={client.is_connected})")
-        # Ohne Verbindung ist der Ladestand unbekannt, nicht "wie zuletzt" -
-        # ein stehengebliebener Wert waere schlimmer als gar keiner.
+        # Without a connection the battery level is unknown, not "as last
+        # time" - a stale value would be worse than none.
         self._set(connected=False, battery=None, charging=None, usb=None)
 
     async def _read_battery(self, client) -> None:
-        """Ladestand lesen. Fehlt der Dienst, bleibt der Wert None - das ist
-        kein Fehlerfall, aeltere Firmware meldet ihn schlicht nicht."""
+        """Read the battery level. Without the service the value stays None -
+        not an error, older firmware simply doesn't report it."""
         try:
             data = await client.read_gatt_char(BATTERY_CHAR_UUID)
         except Exception:
@@ -682,7 +674,7 @@ class ClawdmeterLink:
         self._set(charging=bool(d.get("chg")), usb=bool(d.get("usb")))
 
     def _battery(self, pct: int) -> None:
-        """Neuen Ladestand uebernehmen und nur bei Aenderung weitermelden."""
+        """Take a new battery level and pass it on only when it changed."""
         pct = max(0, min(100, int(pct)))
         with self._lock:
             if self._status.get("battery") == pct:
@@ -696,7 +688,7 @@ class ClawdmeterLink:
 
     def _anim_changed(self) -> bool:
         if self._last_payload is None:
-            return False            # noch keine Zahlen -> nichts zu ergaenzen
+            return False            # no numbers yet -> nothing to add to
         try:
             return self._current_anim() != self._last_anim
         except Exception:
@@ -728,7 +720,7 @@ class ClawdmeterLink:
 
         payload = dict(self._last_payload)
         anim = self._current_anim()
-        payload["a"] = anim          # "" = Geraet entscheidet selbst
+        payload["a"] = anim          # "" = the device decides itself
         prev_anim = self._last_anim
         self._last_anim = anim
 

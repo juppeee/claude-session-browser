@@ -29,7 +29,7 @@ def animationen():
 
 
 def belegt(frame):
-    """Koordinaten auf der Zeichenflaeche, die nicht Hintergrund sind."""
+    """Coordinates on the canvas that aren't background."""
     zellen = app.flaeche_zellen(frame, app._hintergrund_index(frame))
     return [(i % app.FLAECHE_W, i // app.FLAECHE_W, v)
             for i, v in enumerate(zellen) if v is not None]
@@ -37,8 +37,8 @@ def belegt(frame):
 
 class SurfaceTests(unittest.TestCase):
     def test_surface_is_wide_enough_for_an_odd_centre(self):
-        # Eine gerade Breite hat keine mittlere Spalte - genau daran ist die
-        # Zentrierung im 20er-Raster gescheitert.
+        # An even width has no middle column - that is exactly where centring
+        # in the 20-pixel grid failed.
         self.assertEqual(app.FLAECHE_W % 2, 1)
         self.assertGreaterEqual(app.FLAECHE_W, app.SPRITE_PX + 2)
         self.assertGreaterEqual(app.FLAECHE_H, app.SPRITE_PX + 2)
@@ -63,24 +63,24 @@ class EveryAnimationTests(unittest.TestCase):
         for a in animationen():
             if a["n"] in SCHIEF:
                 continue
-            # Je Frame mitteln, dann ueber die Frames - sonst zaehlen Frames
-            # mit mehr sichtbarem Koerper staerker als die anderen.
+            # Average per frame, then over the frames - otherwise frames with
+            # more of the body visible count more than the others.
             je_frame = []
             for f in a["f"]:
                 xs = [x for x, _y, v in belegt(f) if a["p"][v] == BODY]
                 if xs:
                     je_frame.append(sum(xs) / len(xs))
             if not je_frame:
-                continue              # limit malt die Figur nicht in Koerperfarbe
+                continue              # limit doesn't draw the figure in body colour
             with self.subTest(anim=a["n"]):
                 self.assertAlmostEqual(sum(je_frame) / len(je_frame), mitte,
                                        delta=ERLAUBTE_DRIFT)
 
     def test_a_still_animation_is_centred_in_every_frame(self):
-        """Wo sich die Figur nicht bewegt, muss jedes Frame mittig sein.
+        """Where the figure doesn't move, every frame has to be centred.
 
-        Trennt den Fall "schwankt um die Mitte" von "sitzt schief": eine
-        Animation ohne Seitwaertsbewegung hat keine Entschuldigung.
+        Separates "sways around the middle" from "sits off-centre": an
+        animation without sideways movement has no excuse.
         """
         mitte = (app.FLAECHE_W - 1) / 2
         for a in animationen():
@@ -92,7 +92,7 @@ class EveryAnimationTests(unittest.TestCase):
                 if xs:
                     je_frame.append(sum(xs) / len(xs))
             if not je_frame or max(je_frame) - min(je_frame) > 0.05:
-                continue              # bewegt sich absichtlich
+                continue              # moves on purpose
             with self.subTest(anim=a["n"]):
                 for x in je_frame:
                     self.assertAlmostEqual(x, mitte, delta=0.1)

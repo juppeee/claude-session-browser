@@ -1,63 +1,62 @@
 # -*- coding: utf-8 -*-
-"""
-Zweisprachigkeit fuer den Claude Session Browser.
+"""German and English for the Claude Session Browser.
 
-Der deutsche Satz ist der Schluessel:
+The German sentence is the key:
 
     t("Mit Windows starten")            -> "Start with Windows"
     t("Noch {pct}% Akku", pct=12)       -> "Battery at {pct}%" -> "Battery at 12%"
 
-Fehlt eine Uebersetzung, kommt der deutsche Satz zurueck. Die Oberflaeche
-bleibt damit immer bedienbar, auch waehrend die Tabelle noch waechst.
+Where a translation is missing, the German sentence comes back, so the
+interface always stays usable, also while the table is still growing.
 
-Dieselbe Tabelle bedient Python und JavaScript: `js_payload()` reicht sie
-beim Start in die Oberflaeche, `set_lang()` liefert sie beim Umschalten neu.
+Python and JavaScript share the table: `js_payload()` hands it to the interface
+at start-up, `set_lang()` sends it again when the language is switched.
 """
 
 import ctypes
 import json
 import re
 
-# Sprachen, die es gibt. Alles andere faellt auf Englisch zurueck.
+# Languages there are. Everything else falls back to English.
 LANGS = ("de", "en")
 
 _lang = "de"
 
-# Platzhalter der Form {name} - fuer die Pruefung in tools/check_i18n.py
+# Placeholders like {name} - for the check in tools/check_i18n.py
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
 # --------------------------------------------------------------------------- #
-#  Systemsprache
+#  System language
 # --------------------------------------------------------------------------- #
 def detect_system_lang():
-    """Deutsch, wenn die Windows-Oberflaeche deutsch ist - sonst Englisch.
+    """German if the Windows display language is German - English otherwise.
 
-    GetUserDefaultUILanguage() liefert eine LANGID; die unteren 10 Bit sind
-    die Hauptsprache, 0x07 steht fuer Deutsch. Damit sind alle Varianten
-    abgedeckt (de-DE, de-AT, de-CH), ohne sie einzeln aufzuzaehlen.
+    GetUserDefaultUILanguage() returns a LANGID; its lower 10 bits are the
+    primary language, 0x07 means German. That covers every variant (de-DE,
+    de-AT, de-CH) without listing them.
     """
     try:
         langid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
         return "de" if (langid & 0x3FF) == 0x07 else "en"
     except Exception:
-        # Kein Windows oder API nicht erreichbar: Englisch ist die
-        # sicherere Annahme, Deutsch waere ein Sonderfall.
+        # Not Windows, or the API isn't available: English is the safer
+        # assumption, German would be the special case.
         return "en"
 
 
 def resolve(setting):
-    """Einstellungswert ('auto' | 'de' | 'en') -> tatsaechliche Sprache."""
+    """Setting value ('auto' | 'de' | 'en') -> the language actually used."""
     if setting in LANGS:
         return setting
     return detect_system_lang()
 
 
 # --------------------------------------------------------------------------- #
-#  Umschalten und uebersetzen
+#  Switching and translating
 # --------------------------------------------------------------------------- #
 def set_lang(setting):
-    """Sprache setzen. Nimmt auch 'auto' und loest es auf."""
+    """Set the language. Also takes 'auto' and resolves it."""
     global _lang
     _lang = resolve(setting)
     return _lang
@@ -68,25 +67,25 @@ def current():
 
 
 def table(lang=None):
-    """Die Tabelle der gerade aktiven Sprache. Fuer Deutsch leer - dort ist
-    der Schluessel schon der fertige Satz."""
+    """The table of the active language. Empty for German - there the key already is the finished sentence.
+    """
     return TRANSLATIONS.get(lang or _lang) or {}
 
 
 def t(text, **vars):
-    """Uebersetzt und setzt Platzhalter ein.
+    """Translates and fills in placeholders.
 
-    Die Platzhalter bleiben Teil des Schluessels, damit die Wortstellung im
-    Englischen frei ist: "Frei in {mins} Minuten" kann zu "{mins} minutes to
-    go" werden, ohne dass der Code etwas davon merkt.
+    The placeholders stay part of the key, so the English word order is free:
+    "Frei in {mins} Minuten" can become "{mins} minutes to go" without the code
+    noticing.
     """
     out = TRANSLATIONS.get(_lang, {}).get(text, text)
     if vars:
         try:
             return out.format(**vars)
         except (KeyError, IndexError, ValueError):
-            # Kaputte Uebersetzung soll die App nicht mitreissen. Lieber der
-            # deutsche Satz als eine Ausnahme mitten im Tray-Menue.
+            # A broken translation must not take the app down. Better the
+            # German sentence than an exception in the middle of the tray menu.
             try:
                 return text.format(**vars)
             except Exception:
@@ -95,48 +94,48 @@ def t(text, **vars):
 
 
 def js_payload(setting=None):
-    """Sprache + Tabelle als JSON fuer die Oberflaeche."""
+    """Language + table as JSON for the interface."""
     lang = resolve(setting) if setting is not None else _lang
     return json.dumps({"lang": lang, "table": TRANSLATIONS.get(lang) or {}},
                       ensure_ascii=False)
 
 
 def placeholders(text):
-    """Menge der Platzhalternamen in einem Satz - fuer die Pruefung."""
+    """The set of placeholder names in a sentence - for the check."""
     return set(_PLACEHOLDER.findall(text or ""))
 
 
 # --------------------------------------------------------------------------- #
-#  Die Tabelle
+#  The table
 # --------------------------------------------------------------------------- #
-# Deutsch braucht keinen Eintrag: der Schluessel ist der deutsche Satz.
+# German needs no entry: the key is the German sentence.
 #
-# Regeln fuer neue Eintraege:
-#   - natuerliches Englisch, keine Wort-fuer-Wort-Uebertragung
-#   - Fachbegriffe wie Claude Code sie benutzt: Session bleibt Session
-#   - Platzhalter muessen links und rechts dieselben sein ({pct} bleibt {pct})
-#   - Namen bleiben: Clawd, Buddy, Clawdmeter, Claude Session Browser
+# Rules for new entries:
+#   - natural English, not word for word
+#   - terms as Claude Code uses them: a session stays a session
+#   - placeholders must be the same on both sides ({pct} stays {pct})
+#   - names stay: Clawd, Buddy, Clawdmeter, Claude Session Browser
 TRANSLATIONS = {
     "en": {
-        # ---- Zeitangaben -------------------------------------------------
+        # ---- Dates and times ---------------------------------------------
         "heute {zeit}": "today {zeit}",
         "gestern {zeit}": "yesterday {zeit}",
         "vor {tage} Tagen": "{tage} days ago",
-        # Im Englischen steht der Monat vorn. %b liefert ohne gesetztes Locale
-        # die englischen Kuerzel (Jul, Aug …), genau richtig hier.
+        # In English the month comes first. Without a locale set, %b gives the
+        # English abbreviations (Jul, Aug …), exactly right here.
         "%d.%m.%Y": "%b %d, %Y",
 
-        # ---- Monitore ----------------------------------------------------
+        # ---- Monitors ----------------------------------------------------
         "Primär": "Primary",
         "Monitor {nr}": "Display {nr}",
 
-        # ---- Session starten ---------------------------------------------
+        # ---- Starting a session ------------------------------------------
         "Ungültige Session-ID.": "Invalid session ID.",
         "Unsicherer claude_cmd-Wert.": "Unsafe value for claude_cmd.",
         "Windows Terminal (wt) nicht gefunden.":
             "Windows Terminal (wt) not found.",
 
-        # ---- Tray und Benachrichtigungen ---------------------------------
+        # ---- Tray and notifications ------------------------------------
         "Öffnen": "Open",
         "Beenden": "Quit",
         "Dein Claude-Limit ist zurück – weitermachen!":
@@ -174,7 +173,7 @@ TRANSLATIONS = {
         "Download unvollständig – bitte erneut versuchen.":
             "The download is incomplete – please try again.",
 
-        # ---- Oberflaeche (uebersetzt in Bloecken) -------------------------
+        # ---- Interface (translated in blocks) --------------------------
         "(erkennt Terminal +":
             "(detects terminal +",
         "(ohne Titel)":
@@ -565,7 +564,7 @@ TRANSLATIONS = {
             "Opens the currently selected session (when the search field isn't active).",
         "Übernehmen":
             "Apply",
-        # ---- Zustandstexte mit eingesetzten Werten -----------------------
+        # ---- Status texts with values filled in -------------------------
         " ({nr}. Versuch)": " (attempt {nr})",
         "5 Stunden": "5 hours",
         "Aktuell ✓": "Up to date ✓",
@@ -640,7 +639,7 @@ TRANSLATIONS = {
         "{name} · {n} Frames · Klick zum Vorspielen":
             "{name} · {n} frames · click to play it",
 
-        # ---- Einstellungen: Abschnitte und Karten -------------------------
+        # ---- Settings: sections and cards -------------------------------
         "Datenquelle": "Data source",
         "Über": "About",
         "Clawdmeter-Akku": "Clawdmeter battery",
@@ -696,7 +695,7 @@ TRANSLATIONS = {
             "Plugin “{name}” switched off: {grund}",
         "Plugin hat keinen Python-Teil": "This plugin has no Python part",
 
-        # ---- Clawdmeter-Status (aus clawdmeter.py) ------------------------
+        # ---- Clawdmeter status (from clawdmeter.py) ---------------------
         "Bluetooth ist ausgeschaltet": "Bluetooth is turned off",
         "Kein Bluetooth-Adapter gefunden": "No Bluetooth adapter found",
         "Der Bluetooth-Adapter unterstützt kein Bluetooth LE":
@@ -710,12 +709,12 @@ TRANSLATIONS = {
             "The device reports no Clawdmeter service — wrong device, "
             "or another program is using it",
 
-        # ---- Ueber Umwege uebersetzt -------------------------------------
-        # Diese Saetze stehen nicht im Markup, sondern als Wert in einer
-        # Liste und laufen ueber t(variable). Weder die Suche im Markup noch
-        # die nach t("…") findet sie - deshalb hier von Hand.
+        # ---- Translated in a roundabout way -----------------------------
+        # These sentences aren't in the markup but values in a list that go
+        # through t(variable). Neither the search in the markup nor the one for
+        # t("…") finds them - hence by hand.
         #
-        # Farbtoene der Oberflaeche
+        # Interface colour tones
         "Warm": "Warm",
         "Neutral": "Neutral",
         "Kühl": "Cool",
@@ -723,7 +722,7 @@ TRANSLATIONS = {
         "Violett": "Violet",
         "Wald": "Forest",
         "Schwarz": "Black",
-        # Tastenkuerzel-Fusszeile
+        # Shortcut footer
         "einsteigen": "resume",
         "umbenennen": "rename",
         "Menü": "menu",
@@ -733,7 +732,7 @@ TRANSLATIONS = {
         "verschieben": "move him",
         "Dialog schließen": "close the dialog",
 
-        # ---- Zuvor uebersehen: Text als Funktionsargument ----------------
+        # ---- Missed before: text as a function argument -----------------
         "Woche": "Week",
         "Buddy läuft": "Buddy is running",
         "Buddy läuft · {grund}": "Buddy is running · {grund}",
@@ -752,10 +751,10 @@ TRANSLATIONS = {
         "Einstellungen festlegen.":
             "No sessions folder found – you can set it later in the settings.",
 
-        # ---- Karten-Ueberschriften ---------------------------------------
-        # Vor jeder steht ein Symbol. Der Sammler hielt den Text deshalb fuer
-        # untrennbar mit einem eingesetzten Wert verbunden und liess ihn aus -
-        # im Baum sind Symbol und Text aber getrennt.
+        # ---- Card headings ---------------------------------------------
+        # Each has an icon in front. The collector therefore took the text to be
+        # tied to a value filled in and left it out - in the tree, icon and text
+        # are separate.
         "Sessions-Ordner": "Sessions folder",
         "Anzeige": "Display",
         "Weitere ausgeblendete Ordner": "More hidden folders",
@@ -784,14 +783,14 @@ TRANSLATIONS = {
             "You have v{v} — the app checks for updates on start, and skips "
             "the check when you're offline.",
 
-        # Tastennamen in der Fusszeile
+        # Key names in the footer
         "Doppelklick": "Double-click",
         "Rechtsklick": "Right-click",
 
-        # ---- In Bedingungen versteckt ------------------------------------
-        # Diese stehen als 'a' : 'b' mitten in einer Abfrage. Im fertigen
-        # Baum sind sie normaler Text und werden dort ersetzt, aber keine
-        # Suche im Quelltext kann sie als uebersetzungspflichtig erkennen.
+        # ---- Hidden in conditions ---------------------------------------
+        # These sit as 'a' : 'b' in the middle of an expression. In the finished
+        # tree they are plain text and get replaced there, but no search of the
+        # source can tell they need translating.
         "An": "On",
         "Aus": "Off",
         "Gefunden": "Found",
@@ -815,7 +814,7 @@ TRANSLATIONS = {
         "lädt": "charging",
         "am Kabel": "on the cable",
 
-        # Schnellwahl der Ecken und Kanten
+        # Quick choice of corners and edges
         "Oben links": "Top left",
         "Oben Mitte": "Top centre",
         "Oben rechts": "Top right",
@@ -826,10 +825,10 @@ TRANSLATIONS = {
         "Unten Mitte": "Bottom centre",
         "Unten rechts": "Bottom right",
 
-        # ---- Rueckfrage-Erkennung ueber Hooks ----------------------------
+        # ---- Permission-prompt detection through hooks ------------------
         "Rückfragen zuverlässig erkennen": "Spot permission prompts reliably",
-        # Der Satz ist im Markup von einem <code> unterbrochen, deshalb zwei
-        # Bruchstuecke - die Reihenfolge bleibt im Englischen dieselbe.
+        # The sentence is interrupted by a <code> in the markup, hence two
+        # fragments - the order stays the same in English.
         "Claude Code meldet dem Buddy selbst, wenn es auf deine Antwort wartet.":
             "Claude Code tells the buddy itself when it's waiting on you.",
         "Was das genau tut": "What it actually does",
@@ -854,7 +853,7 @@ TRANSLATIONS = {
         "Hook entfernt": "Hook removed",
         "Hook konnte nicht gesetzt werden": "Couldn't set the hook",
 
-        # ---- Rundgang nach einem Update ----------------------------------
+        # ---- Tour after an update ---------------------------------------
         "Neu in dieser Version ✨": "New in this version ✨",
         "Neu:": "New:",
         "Kurzer Rundgang – deine Einstellungen bleiben unberührt.":
@@ -866,7 +865,7 @@ TRANSLATIONS = {
             "is doing. A new \"Buddy\" tab holds every setting – position, "
             "size, frame, and showing up only while Claude Code is running.",
 
-        # ---- Einstellungen: Sprache --------------------------------------
+        # ---- Settings: language -----------------------------------------
         "Darstellung": "Appearance",
         "Sprache": "Language",
         "Sprache der Oberfläche": "Interface language",

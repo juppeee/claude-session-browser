@@ -1,10 +1,10 @@
 @echo off
-REM Build-Script fuer Claude Session Browser
+REM Build script for Claude Session Browser
 REM ---------------------------------------
-REM Baut die App als "onedir" (schnelle Startzeit, kein Temp-Extract)
-REM und verpackt sie mit Inno Setup zu einem echten Installer.
+REM Builds the app as "onedir" (fast start, nothing unpacked to temp)
+REM and packs it into a real installer with Inno Setup.
 REM
-REM Voraussetzungen (einmalig):
+REM Prerequisites (once):
 REM   pip install pyinstaller pywebview pystray Pillow bleak truststore certifi
 REM   (bleak, truststore and certifi are imported lazily: without them the
 REM   build succeeds but the Clawdmeter link and Windows TLS store are missing)
@@ -19,8 +19,8 @@ if not defined ISCC set ISCC="%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
 
 echo.
 echo [0/5] Uebersetzungen pruefen...
-REM Faengt fehlende englische Saetze und vertauschte Platzhalter ab, bevor
-REM sie in einem Release landen.
+REM Catches missing English sentences and mixed-up placeholders before they
+REM end up in a release.
 set PYTHONIOENCODING=utf-8
 python tools\check_i18n.py
 if errorlevel 1 goto :error
@@ -60,10 +60,10 @@ if errorlevel 1 goto :error
 
 echo.
 echo [5/5] PyInstaller: Onefile-Fallback (fuer alte v1.0.x-Auto-Updater)...
-REM Zweiter Build als Onefile - alte Versionen die noch keinen installer_url
-REM kennen laden diesen via exe_url wie eine normale App-EXE. Diese Version
-REM checkt beim Start ob eine echte Installation da ist und delegiert sonst
-REM an den Installer.
+REM Second build as onefile - old versions that don't know installer_url yet
+REM download it through exe_url like a plain app exe. This build checks at
+REM start whether a real installation exists and hands over to the
+REM installer otherwise.
 pyinstaller ^
   --onefile ^
   --noconsole ^
@@ -75,7 +75,7 @@ pyinstaller ^
   --hidden-import PIL ^
   claude_sessions.py
 if errorlevel 1 goto :error
-REM Zum Ausliefern umbenennen (exe_url zeigt in alten Versionen auf diesen Namen)
+REM Rename for shipping (exe_url in old versions points to this name)
 if exist dist\ClaudeSessionBrowser.exe del /f /q dist\ClaudeSessionBrowser.exe
 move /y dist\ClaudeSessionBrowser-Onefile.exe dist\ClaudeSessionBrowser.exe
 

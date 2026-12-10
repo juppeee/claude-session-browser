@@ -1,16 +1,11 @@
 #!/usr/bin/env python3
-"""
-CSB Updater - Separater Update-Prozess für Claude Session Browser.
+"""CSB updater - a separate update process for the Claude Session Browser.
 
-Ablauf:
-1. App ruft: updater.exe --install <setup.exe>
-2. App beendet sich
-3. Updater wartet bis App-Prozess weg ist
-4. Updater führt Installer aus
-5. Updater startet neue App
-6. Updater beendet sich
+Sequence: 1. The app calls: updater.exe --install <setup.exe> 2. The app quits
+3. The updater waits until the app process is gone 4. The updater runs the
+installer 5. The updater starts the new app 6. The updater exits
 
-So wie Chrome, VS Code, Discord es machen.
+The way Chrome, VS Code and Discord do it.
 """
 import os
 import sys

@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Prueft die Uebersetzungstabelle gegen den Code.
+"""Checks the translation table against the code.
 
     python tools/check_i18n.py
 
-Meldet drei Dinge:
+Reports three things:
 
-1. Saetze, die im Code uebersetzt werden sollen, aber in der englischen
-   Tabelle fehlen
-2. Eintraege in der Tabelle, die im Code nicht mehr vorkommen (Altlasten)
-3. Platzhalter, die links und rechts nicht zusammenpassen - {pct} gegen
-   {percent} faellt sonst erst zur Laufzeit auf, und zwar dem Nutzer
+1. Sentences the code wants translated that are missing from the English
+   table
+2. Table entries that no longer occur in the code (leftovers)
+3. Placeholders that don't match on both sides - {pct} against {percent}
+   would otherwise only show at runtime, to the user
 
-Rueckgabewert 1, wenn etwas fehlt oder nicht zusammenpasst.
+Exit code 1 if something is missing or doesn't match.
 """
 
 import ast
@@ -30,16 +29,15 @@ sys.path.insert(0, ROOT)
 import i18n  # noqa: E402
 
 QUELLE = os.path.join(ROOT, "claude_sessions.py")
-# Weitere Module mit t()-Aufrufen - nur Python, ohne Oberflaeche.
+# Other modules with t() calls - Python only, no interface.
 WEITERE = [os.path.join(ROOT, "clawdmeter.py")]
 
 
 def python_keys(baum):
-    """t("…") im Python-Teil.
+    """t("…") in the Python part.
 
-    Ueber den Syntaxbaum statt per Suchmuster - damit sind ueber mehrere
-    Zeilen verteilte Texte automatisch zusammengesetzt, so wie Python es
-    auch zur Laufzeit tut.
+    Through the syntax tree rather than a search pattern - so texts spread over
+    several lines are joined automatically, the way Python does it at runtime.
     """
     out = set()
     for knoten in ast.walk(baum):
@@ -55,20 +53,20 @@ def python_keys(baum):
     return out
 
 
-# t('…') und t("…") im JavaScript. Template-Literale mit ${…} sind bewusst
-# nicht dabei: ein Schluessel mit eingesetztem Wert waere in der Tabelle nicht
-# wiederzufinden. Dafuer gibt es die Platzhalter-Form t('… {x} …', {x: …}).
+# t('…') and t("…") in the JavaScript. Template literals with ${…} are left out
+# on purpose: a key with a value filled in could never be found in the table.
+# That is what the placeholder form t('… {x} …', {x: …}) is for.
 JS_AUFRUF = re.compile(r"\bt\(\s*(['\"])((?:\\.|(?!\1).)*?)\1")
 
 
 class MarkupTexte(HTMLParser):
-    """Sammelt aus dem festen Markup dasselbe ein wie collectStaticT() zur
-    Laufzeit: sichtbare Texte sowie placeholder- und title-Attribute."""
+    """Collects from the fixed markup the same as collectStaticT() at runtime: visible texts and placeholder and title attributes.
+    """
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.texte = set()
-        self._stumm = 0   # in <script>/<style> stehen keine Nutzertexte
+        self._stumm = 0   # <script>/<style> hold no user texts
 
     def handle_starttag(self, tag, attrs):
         if tag in ("script", "style"):
@@ -98,8 +96,8 @@ def js_keys(quelltext):
     for _, text in JS_AUFRUF.findall(block):
         out.add(text.replace("\\'", "'").replace('\\"', '"'))
 
-    # Festes Markup: von </style> bis <script>. Was danach kommt, baut sich
-    # zur Laufzeit auf und geht ohnehin durch t().
+    # Fixed markup: from </style> to <script>. What comes after is built at
+    # runtime and goes through t() anyway.
     von = block.find("</style>")
     bis = block.find("<script>")
     if von < 0 or bis < 0 or bis < von:
@@ -108,19 +106,18 @@ def js_keys(quelltext):
     p.feed(block[von:bis])
     out |= p.texte
 
-    # Rohtext in den JavaScript-Vorlagen. Der steht nicht in t(), sondern
-    # wird zur Laufzeit von translateDom() im fertigen Baum nachgeschlagen -
-    # ohne ihn hier hielte die Pruefung jeden zweiten Eintrag fuer eine
-    # Karteileiche.
+    # Raw text in the JavaScript templates. It isn't in t(); translateDom()
+    # looks it up at runtime in the finished tree - without it the check would
+    # take every other entry for a dead one.
     out |= js_rohtexte(block)
     out |= js_attribute(block)
     return out, None
 
 
-# Einfache Zeichenketten im JavaScript. NICHT als „muss uebersetzt werden"
-# zu verstehen - darunter ist jeder CSS-Klassenname. Nur dazu da, eine
-# Karteileiche von einem Text zu unterscheiden, der ueber t(variable) laeuft:
-# steht er irgendwo im Quelltext, ist er in Gebrauch.
+# Plain strings in the JavaScript. NOT to be read as "must be translated" -
+# every CSS class name is among them. Only there to tell a dead entry from a
+# text that goes through t(variable): if it occurs anywhere in the source, it
+# is in use.
 JS_LITERAL = re.compile(r"""(['"])((?:\\.|(?!\1).)*)\1""")
 
 
@@ -136,8 +133,8 @@ def js_literale(block):
     return out
 
 
-# title= und placeholder= innerhalb der Vorlagen. Die landen im fertigen
-# Baum und werden dort uebersetzt - gebraucht wird also ein Eintrag dafuer.
+# title= and placeholder= inside the templates. They end up in the finished
+# tree and are translated there - so they need an entry.
 JS_ATTR = re.compile(r'(?:title|placeholder)="([^"${}]+)"')
 
 
@@ -156,17 +153,16 @@ def js_attribute(block):
 
 
 def template_literale(block):
-    """Alle `…`-Zeichenketten, auch die ineinander verschachtelten.
+    """All `…` strings, including nested ones.
 
-    Ein Durchlauf statt eines Suchmusters: Backticks laufen ueber viele Zeilen
-    und enthalten ${…}, in denen wieder ein Template-String stehen kann. Der
-    fruehere Scanner hielt den inneren Backtick fuer das Ende des aeusseren
-    und hat alles danach als Code gelesen - die Texte in Bloecken wie
-    `${an ? `…` : ''}` waren fuer die Pruefung unsichtbar und blieben
-    unuebersetzt, ohne dass hier etwas aufgefallen waere.
+    One pass instead of a search pattern: backticks span many lines and contain
+    ${…}, which can hold another template string. The earlier scanner took the
+    inner backtick for the end of the outer one and read everything after it as
+    code - the texts in blocks like `${an ? `…` : ''}` were invisible to the
+    check and stayed untranslated without anything showing here.
 
-    Zurueck kommt der Inhalt jedes Literals, der aeusseren wie der inneren;
-    die eingesetzten ${…} bleiben darin stehen und werden spaeter ersetzt.
+    Returned is the content of every literal, outer and inner; the ${…} in it
+    stay and are replaced later.
     """
     out = []
     i, n = 0, len(block)
@@ -180,10 +176,10 @@ def template_literale(block):
 
 
 def _literal_ab(block, i, out):
-    """Liest ein Template-Literal ab Position i (hinter dem Backtick).
+    """Reads a template literal from position i (after the backtick).
 
-    Rueckgabe (Inhalt, Position hinter dem schliessenden Backtick). Literale
-    innerhalb von ${…} landen direkt in `out`.
+    Returns (content, position after the closing backtick). Literals inside
+    ${…} go straight into `out`.
     """
     teile = []
     n = len(block)
@@ -207,8 +203,8 @@ def _literal_ab(block, i, out):
                 elif block[j] == "}":
                     tiefe -= 1
                 j += 1
-            # Der eingesetzte Wert bleibt als Platzhalter stehen, damit
-            # js_rohtexte() ihn wie bisher ausblenden kann.
+            # The value filled in stays as a placeholder, so js_rohtexte() can
+            # leave it out as before.
             teile.append(block[i:j])
             i = j
             continue
@@ -219,24 +215,25 @@ def _literal_ab(block, i, out):
 
 HAT_BUCHSTABE = re.compile(r"[A-Za-zÄÖÜäöüß]")
 ZWISCHEN_TAGS = re.compile(r">([^<>`]+)<")
-# Eingesetzte Werte, auch mit einer Ebene geschweifter Klammern darin -
-# ${t('…', {n: x})} muss als Ganzes erkannt werden.
+# Values filled in, also with one level of braces inside - ${t('…', {n: x})}
+# has to be recognised as a whole.
 WERT = re.compile(r"\$\{(?:[^{}]|\{[^{}]*\})*\}")
 UNINTERESSANT = re.compile(
     r"^(?:[\d\s.,:;%/–—·✓✕▲▼…]+|[A-Za-z_]+\s*=|https?://\S+)$")
-# Erkennungsmerkmale von Quelltext, der zufaellig zwischen zwei spitzen
-# Klammern steht - etwa die Ersetzungstabelle in esc().
+# Signs of source code that happens to sit between two angle brackets - such as
+# the replacement table in esc().
 CODE = re.compile(r"['\"]\s*:\s*['\"]|=>|\bfunction\b|\breturn\b")
 
 
 def template_escapes(text):
-    """Loest die Escapes auf, die ein JS-Template-String aufloest: \\X wird X.
+    """Resolves the escapes a JS template string resolves: a backslash before a character is dropped.
 
-    HTML_TEMPLATE ist ein roher Python-String, der Browser bekommt die
-    Backslashes also unveraendert - und der Template-String frisst sie dann.
-    Aus `HKCU\\Run` im Quelltext wird auf der Seite HKCU\Run, aus `HKCU\Run`
-    sogar HKCURun. Verglichen werden muss, was im Baum landet, sonst meldet
-    die Pruefung eine Uebereinstimmung, die es im Fenster nie gibt.
+    HTML_TEMPLATE is a raw Python string, so the browser gets the backslashes
+    unchanged - and the template string then eats them. A doubled backslash in
+    the source becomes a single one on the page, and a single one disappears
+    altogether (HKCU, backslash, Run turns into HKCURun). What has to be
+    compared is what lands in the tree, otherwise the check reports a match
+    that never appears in the window.
     """
     out = []
     i = 0
@@ -260,23 +257,23 @@ def js_rohtexte(block):
         ohne_werte = WERT.sub("\x00", lit)
         for treffer in ZWISCHEN_TAGS.findall(ohne_werte):
             kern = re.sub(r"\s+", " ", treffer).strip()
-            # Ein eingesetzter Wert am Rand ist harmlos: `<h2>${ic('x')}Titel`
-            # ergibt im Baum ein Symbol und daneben den reinen Text "Titel" -
-            # genau das schlaegt translateDom() nach. Steckt der Wert dagegen
-            # mitten im Satz, ist der Textknoten samt Wert eine Einheit und
-            # niemals in der Tabelle zu finden; solche Stellen brauchen ein
-            # ausgeschriebenes t() mit Platzhalter und werden hier uebergangen.
+            # A value filled in at the edge is harmless: `<h2>${ic('x')}Title`
+            # gives an icon and next to it the plain text "Title" in the tree -
+            # exactly what translateDom() looks up. A value in the middle of a
+            # sentence makes the text node and value one unit that is never in
+            # the table; such places need a written-out t() with a placeholder
+            # and are skipped here.
             kern = kern.strip("\x00").strip()
             if not kern or "\x00" in kern:
                 continue
             if not HAT_BUCHSTABE.search(kern) or UNINTERESSANT.match(kern):
                 continue
-            # Masseinheiten und Codeschnipsel sind kein Anzeigetext. „px"
-            # steht immer hinter einer Zahl, im Baum also nie allein.
+            # Units and code snippets aren't display text. "px" always follows
+            # a number, so it is never alone in the tree.
             if len(kern) < 3 or CODE.search(kern):
                 continue
-            # Im Quelltext steht &amp;, im Fenster ein & - nachgeschlagen
-            # wird der Text, wie er im Baum steht.
+            # The source has &amp;, the window shows & - the text is looked up
+            # as it stands in the tree.
             out.add(unescape(template_escapes(kern)))
     return out
 
@@ -299,9 +296,9 @@ def main():
     tabelle = i18n.TRANSLATIONS.get("en") or {}
 
     fehlend = sorted(k for k in im_code if k not in tabelle)
-    # Fuer die Karteileichen zaehlt jedes Vorkommen im Quelltext, auch als
-    # blosser Listenwert - sonst gaelte alles als Altlast, was ueber
-    # t(variable) laeuft.
+    # For dead entries every occurrence in the source counts, even as a mere
+    # list value - otherwise everything that goes through t(variable) would
+    # count as a leftover.
     in_gebrauch = im_code | js_literale(quelltext)
     verwaist = sorted(k for k in tabelle if k not in in_gebrauch)
 
@@ -340,8 +337,8 @@ def main():
     if not (fehlend or verwaist or schief):
         print("Alles vollstaendig.")
         return 0
-    # Verwaiste Eintraege allein sind kein Grund zu scheitern - sie stoeren
-    # niemanden, sie sind nur unnoetiger Ballast.
+    # Orphaned entries alone are no reason to fail - they bother nobody,
+    # they're just unnecessary weight.
     return 1 if (fehlend or schief) else 0
 
 
