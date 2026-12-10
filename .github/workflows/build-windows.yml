@@ -190,7 +190,7 @@ jobs:
             $t0 = Tree $p.Id; $cpu0 = ($t0 | Measure-Object CPU -Sum).Sum
             Start-Sleep -Seconds 30
             $t1 = Tree $p.Id
-            if (-not $t1) { throw "$label: app not running" }
+            if (-not $t1) { throw "${label}: app not running" }
             $cpu1 = ($t1 | Measure-Object CPU -Sum).Sum
             $ws = [math]::Round((($t1 | Measure-Object WorkingSet64 -Sum).Sum) / 1MB)
             $own = Get-Process -Id $p.Id
