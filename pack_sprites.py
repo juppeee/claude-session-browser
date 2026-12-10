@@ -167,8 +167,8 @@ def main():
 
     # Write clawd_sprites.py
     content = (
-        "# Automatisch generiert aus clawdmeter clawd-animations-viewer.html\n"
-        f"# {len(result)} x 20x20 Sprites, zlib+base64. Nicht editieren.\n"
+        "# Generated from clawdmeter clawd-animations-viewer.html\n"
+        f"# {len(result)} x 20x20 sprites, zlib+base64. Do not edit.\n"
         f'BLOB = "{blob}"\n'
     )
     with open(OUT, "w", encoding="utf-8") as f:

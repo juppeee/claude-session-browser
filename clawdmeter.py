@@ -52,7 +52,7 @@ RETRY_BACKOFF = (2, 4, 8, 15)   # wait after the 1st, 2nd, 3rd, nth failure
 
 
 # --------------------------------------------------------------------------
-# Log-Datei
+# Log file
 # --------------------------------------------------------------------------
 # Without a log there is no telling why the device doesn't follow: every
 # error used to land only in the status line and was overwritten by the next
@@ -378,7 +378,7 @@ def _ble_target(address: str):
 
 
 # --------------------------------------------------------------------------
-# Hintergrund-Link
+# Background link
 # --------------------------------------------------------------------------
 
 class ClawdmeterLink:
