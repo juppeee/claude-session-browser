@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""
-Claude Session Browser  (pywebview-Edition)
-===========================================
-Modernes natives Fenster (HTML/CSS/JS-Oberflaeche, Python-Backend) zum
-Durchsuchen aller lokalen Claude-Code-Sessions und Wiedereinstieg per Klick.
+"""Claude Session Browser
+======================
+A native window (HTML/CSS/JS interface, Python backend) to browse all local
+Claude Code sessions and continue one with a click.
 
-Start:   python claude_sessions.py
-Bauen:   pyinstaller --onefile --noconsole --name ClaudeSessionBrowser \
-                      --icon claude_sessions.ico \
-                      --add-data "logo.png;." claude_sessions.py
+Run:     python claude_sessions.py
+Build:   build.bat (Windows; also what CI runs)
 """
 
 import os
@@ -35,20 +32,20 @@ import webview
 import i18n
 from i18n import t
 
-# Nur damit PyInstaller die Tcl/Tk-Daten mit-buendelt (der eigentliche Import
-# passiert lazy im BuddyController-Thread).
+# Only so PyInstaller bundles the Tcl/Tk data (the real import happens lazily
+# in the BuddyController thread).
 try:
     import tkinter as _tk_probe  # noqa: F401
     import _tkinter as _tkc_probe  # noqa: F401
 except Exception:
     pass
 
-# pywebview-Introspektions-Geschwaetz daempfen (harmlose COM-/Rekursionswarnungen)
+# Quiet pywebview's introspection chatter (harmless COM/recursion warnings)
 logging.getLogger("pywebview").setLevel(logging.CRITICAL)
 
 # ----- Version & Update ---------------------------------------------------- #
 VERSION = "1.8.2"
-# Wird beim GitHub-Setup auf dein echtes Repo gesetzt (OWNER/REPO):
+# The in-app updater reads this manifest (version, download URLs, checksums):
 UPDATE_URL = "https://raw.githubusercontent.com/juppeee/claude-session-browser/main/version.json"
 # Test channel: the same manifest format for pre-releases, on the unprotected
 # "beta" branch. Only read when the user opted in to test versions.
@@ -103,22 +100,23 @@ def _beta_manifest_ok(data):
 
 
 # --------------------------------------------------------------------------- #
-#  Pfade / Hilfen
+#  Paths / helpers
 # --------------------------------------------------------------------------- #
 HOME = os.path.expanduser("~")
 TITLES_FILE = os.path.join(HOME, ".claude", "session_titles.json")
 SETTINGS_FILE = os.path.join(HOME, ".claude", "session_browser_settings.json")
 CLAUDE_SETTINGS_FILE = os.path.join(HOME, ".claude", "settings.json")
 
-# Hier legt der Hook ab, was Claude Code gerade meldet - eine Datei je
-# Session. Siehe _hook_entry().
+# Where the hook stores what Claude Code reports - one file per session. See
+# csb_statusline.run_hook().
 HOOK_DIR = os.path.join(HOME, ".claude", "csb_hooks")
-HOOK_FRESH_S = 300.0        # aeltere Meldungen gelten als abgestanden
+HOOK_FRESH_S = 300.0        # older reports count as stale
 
 
 def _resource(name):
-    """Pfad zu mitgelieferter Datei – als .py (neben dem Script) und als
-    gebaute .exe (PyInstaller entpackt nach sys._MEIPASS)."""
+    """Path of a bundled file - as .py (next to the script) and as the built
+    .exe (PyInstaller unpacks to sys._MEIPASS).
+    """
     base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
     return os.path.join(base, name)
 
@@ -128,18 +126,17 @@ def norm(p):
 
 
 # --------------------------------------------------------------------------- #
-#  Hook: Claude Code meldet selbst, wenn es auf eine Antwort wartet
+#  Hook: Claude Code reports itself when it waits for an answer
 # --------------------------------------------------------------------------- #
-# Ohne Hook muss die App raten, ob ein Werkzeug noch laeuft oder ob die
-# Rueckfrage im Terminal steht - Claude Code schreibt sie nur dorthin, nicht
-# ins Protokoll. Geraten wird ueber die Laufanzeige im Fenstertitel, und das
-# geht schief, sobald mehrere Terminals offen sind: eines arbeitet, das
-# andere fragt, und der Titel gehoert dem Fenster, nicht dem Reiter.
+# Without a hook the app has to guess whether a tool is still running or a
+# permission prompt is waiting in the terminal - Claude Code writes it only
+# there, not into the transcript. The guess goes by the spinner in the window
+# title, and that fails as soon as several terminals are open: one works, the
+# other asks, and the title belongs to the window, not the tab.
 #
-# Der Hook beseitigt das Raten. Eingehaengt wird bewusst nur "Notification" -
-# das ist genau der Moment, in dem Claude Code auf dich wartet. Haeufige
-# Ereignisse wie PreToolUse waeren jedes Mal ein Prozessstart und wuerden
-# Claude bei jedem Werkzeugaufruf ausbremsen.
+# The hook removes the guessing. Claude Code reports a few rare events (see
+# HOOK_EREIGNISSE); frequent ones like PreToolUse would start a process on
+# every tool call and slow Claude down.
 def _hook_entry():
     """Runs as its own short-lived process when Claude Code starts the app
     with --csb-hook (hooks set up before the helper took this over). Same
@@ -152,19 +149,19 @@ def _hook_entry():
 
 
 def _hook_wartet(session_id, seit):
-    """Wartet Claude Code in dieser Session auf eine Antwort?
+    """Is Claude Code waiting for an answer in this session?
 
-    None = keine Auskunft (kein Hook eingerichtet oder nichts gemeldet), dann
-    bleibt es beim Raten. True/False = der Hook weiss es.
+    None = no information (no hook set up or nothing reported); then it stays
+    with guessing. True/False = the hook knows.
 
-    Eine Meldung gilt nur, solange danach nichts mehr ins Protokoll
-    geschrieben wurde: kam eine neue Zeile, ist die Frage beantwortet.
+    A report counts only as long as nothing was written to the transcript after
+    it: a new line means the question was answered.
     """
     d = hook_meldung(session_id)
     if not d:
         return None
-    # Nur die Rueckfrage bedeutet "wartet". Die uebrigen Ereignisse kommen
-    # ueber denselben Weg herein, sagen darueber aber nichts aus.
+    # Only the permission prompt means "waiting". The other events come in the
+    # same way but say nothing about that.
     if d.get("ereignis") not in ("", "Notification"):
         return None
     zeit = float(d.get("zeit") or 0)
@@ -174,17 +171,17 @@ def _hook_wartet(session_id, seit):
 
 
 # ---------------------------------------------------------------------------
-# Welche Hook-Ereignisse die App abonniert.
+# Which hook events the app subscribes to.
 #
-# Claude Code startet fuer jedes Ereignis ein Programm. Am fertigen Build
-# gemessen sind das rund 440 ms pro Aufruf - fuer diese Liste hier
-# unbedenklich: die Rueckfrage kommt laut Doku ohnehin erst etwa sechs
-# Sekunden nach dem Prompt, Verdichtungen gab es in einer langen Sitzung
-# vierzehn, Subagent und Fehler noch seltener.
+# Claude Code starts a program for each event: the small helper
+# (csb_statusline.exe --csb-hook, about 100 ms; the whole app used to take
+# ~440 ms). Fine for this list: the permission prompt comes about six seconds
+# after the prompt at the earliest, a long session had fourteen compactions,
+# subagents and failures are rarer still.
 #
-# Fuer PreToolUse und PostToolUse waere derselbe Weg untragbar - eine Sitzung
-# hier hatte 3707 Werkzeugaufrufe. Die stehen aber ohnehin im Protokoll, das
-# die App liest, also brauchen wir sie hier gar nicht.
+# For PreToolUse and PostToolUse the same way would still be too much - one
+# session here had 3707 tool calls. Those are in the transcript the app reads
+# anyway, so they aren't needed here.
 HOOK_EREIGNISSE = ("Notification", "SubagentStart", "SubagentStop",
                    "PreCompact", "PostCompact", "StopFailure")
 
@@ -200,7 +197,7 @@ def hook_eintrag(daten):
 
 
 def hook_meldung(session_id):
-    """Letzte Meldung zu einer Sitzung, oder None."""
+    """The last report for a session, or None."""
     if not session_id:
         return None
     try:
@@ -211,12 +208,12 @@ def hook_meldung(session_id):
         return None
     if not isinstance(d, dict):
         return None
-    # Aeltere Dateien kennen das Feld noch nicht.
+    # Older files don't have the field yet.
     d.setdefault("zustand", HOOK_ZUSTAND.get(d.get("ereignis") or ""))
     return d
 
 
-# Woran wir unsere eigenen Eintraege in fremden Einstellungen wiedererkennen.
+# How we recognise our own entries in someone else's settings.
 _HOOK_MARKE = "--csb-hook"
 
 
@@ -243,16 +240,16 @@ def _claude_settings_lesen():
 
 
 def _ist_unser_hook(h):
-    """Gehoert dieser Eintrag uns? Fremde Hooks fasst die App nie an."""
+    """Is this entry ours? The app never touches other hooks."""
     if not isinstance(h, dict):
         return False
     if _HOOK_MARKE in str(h.get("command", "")):
-        return True            # der alte Weg ueber einen Programmstart
+        return True            # the old way, through a program start
     return "/csb/" in str(h.get("url", ""))
 
 
 def hooks_eingerichtet():
-    """Steht mindestens ein Eintrag von uns in den Claude-Code-Einstellungen?"""
+    """Is at least one entry of ours in Claude Code's settings?"""
     hooks = _claude_settings_lesen().get("hooks")
     if not isinstance(hooks, dict):
         return False
@@ -265,7 +262,7 @@ def hooks_eingerichtet():
 
 
 def _ohne_unsere(gruppen):
-    """Eine Hook-Gruppe ohne unsere Eintraege; fremde bleiben, wie sie sind."""
+    """A hook group without our entries; other entries stay as they are."""
     sauber = []
     for g in gruppen if isinstance(gruppen, list) else []:
         if not isinstance(g, dict):
@@ -277,19 +274,19 @@ def _ohne_unsere(gruppen):
             g["hooks"] = rest
             sauber.append(g)
         elif not g.get("hooks"):
-            sauber.append(g)   # leere Gruppe war schon vorher leer
+            sauber.append(g)   # the group was empty before
     return sauber
 
 
 def hooks_einrichten(an):
-    """Traegt unsere Hooks in ~/.claude/settings.json ein oder entfernt sie.
+    """Adds our hooks to ~/.claude/settings.json or removes them.
 
-    Fremde Hooks bleiben unangetastet - erkannt wird ausschliesslich der
-    eigene Eintrag. Eingetragen wird je Ereignis derselbe Aufruf; welches
-    Ereignis es war, steht in der Meldung auf der Standardeingabe.
+    Other hooks stay untouched - only our own entry is recognised. Every event
+    gets the same command; which event it was is in the message on standard
+    input.
 
-    Raeumt nebenbei Eintraege frueherer Fassungen weg, auch den HTTP-Eintrag
-    aus der Zwischenversion.
+    Also removes entries of earlier versions, including the HTTP entry of the
+    interim version.
     """
     d = _claude_settings_lesen()
     hooks = d.get("hooks")
@@ -512,84 +509,86 @@ DEFAULT_SETTINGS = {
     "session_colors": {},
     "sort_col": "when",
     "sort_rev": True,
-    "projects_dir": "",          # leer = automatisch suchen
-    "accent": "#ec7456",         # Akzentfarbe der Oberflaeche (Koralle, passend zum Logo)
-    "bg_base": "#4a3a30",        # Grundton -> daraus wird die Hintergrund-Palette abgeleitet (warm)
-    "language": "auto",          # auto (= Windows-Sprache) | de | en
+    "projects_dir": "",          # empty = find it automatically
+    "accent": "#ec7456",         # accent colour of the interface (coral, matching the logo)
+    "bg_base": "#4a3a30",        # base tone -> the background palette is derived from it (warm)
+    "language": "auto",          # auto (= Windows language) | de | en
     "terminal": "auto",          # auto | wt | cmd
-    "claude_cmd": "claude",      # Befehl/Pfad zur Claude-CLI
-    "columns": [                 # sichtbare Spalten + Reihenfolge
+    "claude_cmd": "claude",      # command/path of the Claude CLI
+    "columns": [                 # visible columns + order
         {"key": "title", "on": True}, {"key": "project", "on": True},
         {"key": "msgs", "on": True}, {"key": "when", "on": True},
         {"key": "id", "on": False}, {"key": "first", "on": False},
     ],
-    "win_w": 0, "win_h": 0,      # gemerkte Fenstergroesse (0 = noch nicht gesetzt)
-    "win_x": None, "win_y": None,  # gemerkte Position
-    "plugins": {},               # je Plugin-Kennung: {"enabled": bool, "data": {...}}
-    "win_max": False,            # war das Fenster maximiert?
-    "close_to_tray": True,       # X = App verstecken (Tray-Icon) statt beenden
-    "autostart": True,           # Beim Windows-Start automatisch mitstarten
-    "autostart_registered": False,  # Merker: Registry-Eintrag beim ersten Mal setzen
+    "win_w": 0, "win_h": 0,      # remembered window size (0 = not set yet)
+    "win_x": None, "win_y": None,  # remembered position
+    "plugins": {},               # per plugin id: {"enabled": bool, "data": {...}}
+    "win_max": False,            # was the window maximised?
+    "close_to_tray": True,       # X = hide the app (tray icon) instead of quitting
+    "autostart": True,           # start with Windows
+    "autostart_registered": False,  # marker: set the registry entry the first time
     "desktop_shortcut": None,    # None = left as the installer made it; True/False = user's choice
-    "notify_limit_reset": True,  # Windows-Notification wenn Claude-Limit sich zurueckgesetzt hat
-    "limit_reset_at": 0,         # Epoche wann Limit zurueckgesetzt wird (aus JSONL geparst, 0 = unbekannt)
-    "limit_reset_notified_for": 0,  # Fuer welche limit_reset_at wurde schon benachrichtigt (verhindert Doppel-Feuer)
+    "notify_limit_reset": True,  # Windows notification when the Claude limit has reset
+    "limit_reset_at": 0,         # epoch when the limit resets (from the transcript, 0 = unknown)
+    "limit_reset_notified_for": 0,  # which limit_reset_at was already announced (prevents firing twice)
     "update_channel": "stable",  # stable | beta (offer test versions)
-    "notify_limit_near": True,   # Warnen bevor das Limit (5h bzw. Woche) voll ist
-    "limit_warn_pct": 90,        # ab wieviel Prozent gewarnt wird
+    "notify_limit_near": True,   # warn before the limit (5 h or week) is full
+    "limit_warn_pct": 90,        # from what percentage to warn
     "keep_sessions_decided": False,  # keep-sessions default applied once
     "keep_sessions_notice": False,   # tell the user once that sessions are kept
     "usage_notice_seen": False,  # notice "usage now comes from the status line" shown
-    "notify_clawd_battery": True,  # Warnen wenn der Clawdmeter leer wird
-    "clawd_battery_pct": 15,       # ab wieviel Prozent Restladung
-    "clawd_battery_warned": False,  # Sperre, damit es nicht dauernd meldet
+    "notify_clawd_battery": True,  # warn when the Clawdmeter runs low
+    "clawd_battery_pct": 15,       # from what percentage of charge left
+    "clawd_battery_warned": False,  # lock, so it doesn't keep reporting
     # --- internal, kept from the usage Claude Code reports ---
-    "limit_window_at": 0,        # Reset-Zeitpunkt des ueberwachten Fensters (Epoche)
-    "limit_window_kind": "s",    # Welches Fenster ueberwacht wird: "s" = 5h, "w" = Woche
-    "limit_window_peak": 0,      # hoechste Auslastung in diesem Fenster (Prozent)
-    "limit_warned_for": 0,       # fuer welches Fenster schon gewarnt wurde
-    "onboarded": False,          # Erst-Einrichtung schon durchlaufen?
-    "onboarded_version": "",     # zuletzt gesehene Onboarding-Version (fuer Re-Onboarding nach Updates)
-    "buddy": {                   # Clawd-Buddy: kleines animiertes Desktop-Maskottchen
+    "limit_window_at": 0,        # reset time of the watched window (epoch)
+    "limit_window_kind": "s",    # which window is watched: "s" = 5 h, "w" = week
+    "limit_window_peak": 0,      # highest usage in this window (percent)
+    "limit_warned_for": 0,       # which window was already warned about
+    "onboarded": False,          # first-run setup done?
+    "onboarded_version": "",     # onboarding version last seen (for re-onboarding after updates)
+    "buddy": {                   # Clawd buddy: a small animated desktop mascot
         "enabled": False,
-        "size": 4,               # Skalierung: 20 px * size -> tatsaechliche Kantenlaenge
+        "size": 4,               # scale: 20 px * size -> actual edge length
         "visibility": "when_claude",  # "when_claude" | "always" | "when_window"
-        "target_window": "",     # Titel-Substring (Kleinschreibung) fuer visibility=when_window
-        "x": 200, "y": 200,      # gemerkte Position auf dem Desktop
-        "opacity": 100,          # 20..100 (Prozent) – 100 = voll deckend
-        "party": False,          # Party-Modus: nur Tanz-Animation
-        "party_style": "bounce", # Party-Stil: "bounce" (hopsend) oder "sway" (schaukelnd)
-        "frame": False,          # (legacy) duenner Rahmen um den Buddy
+        "target_window": "",     # title substring (lower case) for visibility=when_window
+        "x": 200, "y": 200,      # remembered position on the desktop
+        "opacity": 100,          # 20..100 (percent) - 100 = fully opaque
+        "party": False,          # party mode: dance animation only
+        "party_style": "bounce", # party style: "bounce" or "sway"
+        "frame": False,          # (legacy) thin frame around the buddy
         "frame_style": "off",    # "off" | "line" | "webcam"
         "frame_color": "#ec7456",
         "frame_label": "CLAWD",
     },
-    "clawdmeter": False,         # Usage-Werte per BLE ans Clawdmeter-Geraet schicken
-    "clawdmeter_addr": "",       # gewaehltes Geraet (leer = automatisch suchen)
-    # Zeigt das Geraet dieselbe Animation wie der Buddy? Aus = es waehlt selbst
-    # nach Auslastung aus (Originalverhalten der Firmware).
+    "clawdmeter": False,         # send the usage to the Clawdmeter over BLE
+    "clawdmeter_addr": "",       # chosen device (empty = find it automatically)
+    # Does the device show the same animation as the buddy? Off = it picks by
+    # usage itself (the firmware's original behaviour).
     "clawdmeter_buddy": True,
 }
 
-# Wenn diese Konstante sich aendert, sehen bestehende Nutzer das Onboarding erneut
-# (ohne dass ihre Einstellungen ueberschrieben werden – die Schritte zeigen die
-# aktuellen Werte an, ein Klick auf "Weiter" ohne Aenderung laesst alles wie es ist).
+# When this constant changes, existing users see the onboarding again (without
+# their settings being overwritten - the steps show the current values, and
+# "Next" without a change leaves everything as it is).
 ONBOARDING_VERSION = "1.0.12"
 
 # --------------------------------------------------------------------------- #
-#  Buddy (Clawd-Maskottchen) – Sprite-Daten + Steuerung
+#  Buddy (Clawd mascot) - sprite data + control
 # --------------------------------------------------------------------------- #
-# Komprimierte 20x20-Pixel-Sprites aus dem Clawdmeter-Projekt
-# (zlib + base64). 14 Animationen, entpackt ~192 KB. Ausgelagert in ein
-# eigenes Modul, weil der Blob 3 KB gross ist.
+# Compressed 20x20-pixel sprites, shared with the Clawdmeter firmware
+# (zlib + base64). 22 animations. Kept in a module of their own because of
+# the size of the blob.
 try:
     from clawd_sprites import BLOB as BUDDY_BLOB
 except Exception:
     BUDDY_BLOB = ""
 
 def _decode_buddy_anims():
-    """Entpackt die eingebetteten Sprites zu einer Dict-Struktur:
-       {name: {"palette": [10 hex-Farben], "frames": [[400 ints], ...]}}"""
+    """Unpacks the embedded sprites into a dict:
+
+    {name: {"palette": [10 hex colours], "frames": [[400 ints], ...]}}
+    """
     try:
         raw = zlib.decompress(base64.b64decode(BUDDY_BLOB))
         arr = json.loads(raw.decode("utf-8"))
@@ -600,26 +599,26 @@ def _decode_buddy_anims():
 
 BUDDY_ANIMS = _decode_buddy_anims()
 
-# Mapping von "detektiertem Zustand" -> Animations-Name.
+# Mapping "detected state" -> animation name.
 BUDDY_STATE_MAP = {
-    "limit":    "limit",             # Rate/Usage-Limit erreicht (sauer!)
-    "active":   "work coding",       # Claude schreibt gerade (mtime < 3 s)
-    "thinking": "work think",        # kurz danach, wenn's noch zappelt
-    "awaiting_approval": "allow",    # Claude will Tool-Use, braucht dein Y/N
-    "waiting":  "done",              # Claude fertig, wartet auf User-Input
-    "recent":   "idle blink",        # zwischendurch mal blinzeln
-    "idle":     "idle breathe",      # entspannt atmen
-    "sleep":    "expression sleep",  # lange nichts los -> schlaeft
-    "none":     "idle look around",  # kein Claude installiert / kein Projekt
-    "party":    "dance bounce",      # Party-Modus (bounce)
-    "party_sway": "dance sway",      # Party-Modus (sway - sanfter)
+    "limit":    "limit",             # rate/usage limit reached (angry!)
+    "active":   "work coding",       # Claude is writing (mtime < 3 s)
+    "thinking": "work think",        # shortly after, while it still wiggles
+    "awaiting_approval": "allow",    # Claude wants to use a tool and needs your yes/no
+    "waiting":  "done",              # Claude is done, waiting for your input
+    "recent":   "idle blink",        # blink now and then
+    "idle":     "idle breathe",      # relaxed breathing
+    "sleep":    "expression sleep",  # nothing going on for long -> sleeps
+    "none":     "idle look around",  # no Claude installed / no project
+    "party":    "dance bounce",      # party mode (bounce)
+    "party_sway": "dance sway",      # party mode (sway - gentler)
     "surprise": "expression surprise",
-    "wink":     "expression wink",   # Easter-Egg bei langem Maus-Hover
-    # Alternate-Anims fuer Variety (werden alle ~30s durchgemischt)
-    "active_alt":   "write",         # Rotation-Alternative zu work coding
-    "thinking_alt": "think",         # Rotation-Alternative zu work think
-    # Was Claude Code gerade tut. Die Werkzeugphasen kommen aus dem
-    # Protokoll, die drei darunter ueber Hooks.
+    "wink":     "expression wink",   # easter egg on a long mouse hover
+    # Alternative animations for variety (rotated about every 30 s)
+    "active_alt":   "write",         # rotation alternative to work coding
+    "thinking_alt": "think",         # rotation alternative to work think
+    # What Claude Code is doing. The tool phases come from the transcript, the
+    # three below through hooks.
     "tool_read":    "tool read",
     "tool_search":  "tool search",
     "tool_bash":    "tool bash",
@@ -629,9 +628,9 @@ BUDDY_STATE_MAP = {
     "error":        "error",
 }
 
-# Welches Werkzeug zeigt welche Phase. Nur Werkzeuge, die lange genug
-# laufen, um sichtbar zu sein - ein Edit ist vorbei, bevor ein Bild steht.
-# Was hier fehlt, faellt auf "arbeitet" zurueck.
+# Which tool shows which phase. Only tools that run long enough to be seen - an
+# Edit is over before a frame is drawn. Anything missing here falls back to
+# "working".
 WERKZEUG_ZUSTAND = {
     "read": "tool_read", "notebookread": "tool_read",
     "glob": "tool_search", "grep": "tool_search", "toolsearch": "tool_search",
@@ -667,10 +666,10 @@ def gehaltene_werkzeug_phase(name, at, now):
 
 
 def werkzeug_zustand(name):
-    """Zustand zu einem Werkzeugnamen, oder None.
+    """State for a tool name, or None.
 
-    MCP-Werkzeuge heissen `mcp__server__werkzeug`; sie kommen aus dem Netz
-    und zaehlen deshalb als Netz-Zugriff.
+    MCP tools are called `mcp__server__tool`; they come from the network and
+    therefore count as network access.
     """
     n = str(name or "").strip().lower()
     if not n:
@@ -679,12 +678,9 @@ def werkzeug_zustand(name):
         return "tool_web"
     return WERKZEUG_ZUSTAND.get(n)
 
-# Sehr spezifische Muster in der neuesten .jsonl-Datei die eindeutig auf ein
-# erreichtes Claude-Nutzungslimit hindeuten. Absichtlich streng gewaehlt
-# damit normale Chat-Erwaehnungen von „rate limit" o.ae. NICHT triggern.
-# Wie lange ein Werkzeug ohne Ergebnis laufen darf, bevor der Buddy es als
-# Rueckfrage deutet. Grosszuegig gewaehlt: die meisten Aufrufe sind in
-# Sekunden durch, eine echte Rueckfrage steht dagegen bis jemand antwortet.
+# How long a tool may run without a result before the buddy reads it as a
+# permission prompt. Generous on purpose: most calls are done in seconds, a
+# real prompt stays until someone answers.
 APPROVAL_AFTER_S = 30.0
 
 
@@ -692,29 +688,29 @@ _BUSY_CACHE = {"t": 0.0, "v": False}
 
 
 def _is_spinner(ch):
-    """Laufanzeige am Titelanfang? Kennt beide Formen, die Claude Code bisher
-    benutzt hat - kennt sie eine nicht, gilt Claude nie als beschaeftigt, und
-    jedes laengere Werkzeug sieht nach 30 s wie eine Rueckfrage aus."""
+    """Spinner at the start of the title? Knows both forms Claude Code has used
+    so far - if it knew neither, Claude would never count as busy and every
+    longer tool would look like a prompt after 30 s.
+    """
     o = ord(ch)
     return 0x2800 <= o <= 0x28FF or 0x25D0 <= o <= 0x25D3
 
 
 def _claude_is_busy():
-    """True wenn irgendein Claude-Terminal gerade sichtbar arbeitet.
+    """True if any Claude terminal is visibly working right now.
 
-    Claude Code stellt dem Fenstertitel waehrend der Arbeit eine Laufanzeige
-    voran. Aeltere Versionen nahmen Braille-Zeichen (U+2800..U+28FF, z.B.
-    '⠂ Mein Projekt'), neuere drehen einen Halbkreis (U+25D0..U+25D3,
-    '◐ Mein Projekt'). Sobald Claude auf eine Eingabe oder eine Erlaubnis
-    wartet, verschwindet sie.
+    While working, Claude Code puts a spinner in front of the window title.
+    Older versions used Braille characters (U+2800..U+28FF, e.g. '⠂ My
+    project'), newer ones spin a half circle (U+25D0..U+25D3, '◐ My project').
+    As soon as Claude waits for input or a permission, it disappears.
 
-    Das ist das einzige Lebenszeichen von aussen: waehrend ein Werkzeug laeuft,
-    schreibt Claude Code nichts ins Protokoll, und die Rueckfrage steht nur im
-    Terminal. Cache 1,5 s - der Aufruf zaehlt alle Fenster durch.
+    That is the only sign of life from outside: while a tool runs, Claude Code
+    writes nothing to the transcript, and the permission prompt is only in the
+    terminal. Cached for 1.5 s - the call goes through all windows.
 
-    Vorsicht: der Titel gehoert zum Fenster, nicht zum Tab. Arbeitet Claude in
-    einem Hintergrund-Tab, fehlt die Laufanzeige. Deshalb ist das hier nur ein
-    zusaetzliches Indiz und nicht die alleinige Entscheidung.
+    Careful: the title belongs to the window, not the tab. If Claude works in a
+    background tab, the spinner is missing. So this is only an extra hint, not
+    the decision on its own.
     """
     now = time.time()
     if now - _BUSY_CACHE["t"] < 1.5:
@@ -736,8 +732,9 @@ def _claude_is_busy():
 
 
 def _line_age(obj):
-    """Alter einer Protokollzeile in Sekunden. Ohne brauchbaren Zeitstempel
-    0.0 - dann gilt sie als frisch, und im Zweifel heisst das "arbeitet"."""
+    """Age of a transcript line in seconds. Without a usable timestamp 0.0 -
+    then it counts as fresh, and when in doubt that means "working".
+    """
     ts = obj.get("timestamp") if isinstance(obj, dict) else None
     if not isinstance(ts, str) or not ts:
         return 0.0
@@ -751,24 +748,24 @@ def _line_age(obj):
 
 
 _LIMIT_PATTERNS = re.compile(
-    # Klare "erreicht"-Phrasen (5h / weekly / session / max)
+    # Clear "reached" phrases (5h / weekly / session / max)
     r"(?:you'?ve (?:reached|hit) your (?:5.?hour|weekly|daily|24.?hour|max|session) limit)"
-    # Explizites "reached"
+    # Explicit "reached"
     r"|(?:(?:5.?hour|weekly|daily|24.?hour|session|usage) limit reached)"
-    # "session limit · resets ..." wie in der Claude-CLI-Statuszeile
+    # "session limit · resets ..." as in the Claude CLI status line
     r"|(?:session limit[^\n]{0,40}resets?)"
-    # Ganz nah dran (>= 90% verbraucht) – triggert auch die Vorwarn-Phase
+    # Very close (>= 90 % used) - also triggers the warning phase
     r"|(?:used 9\d%[^\n]{0,20}session limit)"
     r"|(?:used 100%[^\n]{0,20}session limit)"
     # Claude Max Plan Limit
     r"|(?:claude max plan[^\n]{0,80}limit reached)"
-    # API-Fehler die Claude oft bei Ueberlast/Rate-Limit wirft
+    # API errors Claude often throws on overload / rate limit
     r"|(?:api error[^\n]{0,40}server error mid.?response)"
     r"|(?:api error[^\n]{0,40}overloaded)"
     r"|(?:\"type\":\s*\"overloaded_error\")"
     r"|(?:rate_limit_error)"
     r"|(?:429[^\n]{0,20}too many requests)"
-    # Auth-Fehler (Token abgelaufen/widerrufen) – User kann nicht arbeiten
+    # Auth errors (token expired/revoked) - the user can't work
     r"|(?:please run /login)"
     r"|(?:401[^\n]{0,60}(?:oauth|access token|unauthori[sz]ed))"
     r"|(?:access token has been revoked)"
@@ -787,10 +784,11 @@ _RESET_REL_RE = re.compile(
 
 
 def limit_near_text(pct, reset_at, weekly=False, now=None):
-    """Text der Vorwarnung, fuer das 5-Stunden- oder das Wochenfenster.
+    """Warning text for the 5-hour or the weekly window.
 
-    Die Woche bekommt eine Restdauer statt einer Uhrzeit: "um 14:00" sagt bei
-    einem Reset in vier Tagen nichts."""
+    The week gets a remaining duration instead of a time of day: "at 14:00"
+    says nothing about a reset in four days.
+    """
     now = time.time() if now is None else now
     rest = max(0, int(reset_at - now))
     if weekly:
@@ -806,9 +804,10 @@ def limit_near_text(pct, reset_at, weekly=False, now=None):
 
 
 def _parse_reset_epoch(text):
-    """Aus einem Text wie 'resets 2pm (Europe/Berlin)' oder 'resets in 3h 12m'
-    versuchen, einen absoluten Unix-Timestamp fuer die Reset-Zeit zu bauen.
-    Rueckgabe: epoch (float) oder 0.0 wenn nichts erkannt."""
+    """From a text like 'resets 2pm (Europe/Berlin)' or 'resets in 3h 12m', try
+    to build an absolute Unix timestamp for the reset. Returns the epoch
+    (float), or 0.0 if nothing was recognised.
+    """
     if not text:
         return 0.0
     m = _RESET_REL_RE.search(text)
@@ -840,16 +839,15 @@ def _parse_reset_epoch(text):
 
 
 def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
-    """Liest die neuesten Zeilen der zuletzt geaenderten .jsonl-Datei und
-    liefert einen detaillierten Status-Dict zurueck.
+    """Reads the newest lines of the most recently written .jsonl file and
+    returns a detailed status dict.
 
-    Verbesserte Logik nach Codex-Analyse:
-    - Limit-Detection: rueckwaerts scannen, nicht nur letzte Zeile
-    - Allow-Detection: nur wenn tool_use OHNE folgendes tool_result
-    - Interne States fuer stabilere Animation-Zuordnung
+    - limit detection: scans backwards, not just the last line
+    - permission detection: only a tool_use WITHOUT a following tool_result
+    - internal states for a steadier choice of animation
     """
     empty = {
-        "internal_state": "no_session",  # Neuer interner State
+        "internal_state": "no_session",  # new internal state
         "is_limit": False,
         "limit_type": None,  # "rate_limited" | "auth_required" | "api_overloaded"
         "reset_at": 0.0,
@@ -880,21 +878,23 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         return empty
 
     def _classify_error(obj, line_text):
-        """Klassifiziert einen Fehler in: rate_limited, auth_required, api_overloaded, oder None."""
+        """Classifies an error as rate_limited, auth_required, api_overloaded,
+        or None.
+        """
         if not isinstance(obj, dict):
             return None
-        # Strukturelle Fehler-Marker pruefen
+        # Check the structural error markers
         typ = obj.get("type")
         is_struct_error = typ in ("error", "tool_use_error", "system_error")
         is_struct_error = is_struct_error or obj.get("isError") is True
         is_struct_error = is_struct_error or obj.get("is_error") is True
         is_struct_error = is_struct_error or obj.get("isApiError") is True
-        # Die echte Limit-Meldung von Claude Code sieht so aus:
+        # Claude Code's real limit message looks like this:
         #   type="assistant", isApiErrorMessage=True, apiErrorStatus=429,
-        #   error="rate_limit", Text "You've hit your session limit · resets ..."
-        # Bisher wurde nur auf isApiError geprueft - ohne "Message". Wegen
-        # dieses einen Wortes galt die Zeile nie als Fehler, und der Buddy
-        # blieb beim Limit ahnungslos.
+        #   error="rate_limit", text "You've hit your session limit · resets ..."
+        # The check used to look for isApiError - without "Message". Because of that
+        # one word the line never counted as an error, and the buddy had no idea
+        # about the limit.
         is_struct_error = is_struct_error or obj.get("isApiErrorMessage") is True
         status_code = obj.get("apiErrorStatus")
         if isinstance(status_code, int):
@@ -912,7 +912,7 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
                             is_struct_error = True
                         if it.get("type") in ("tool_use_error", "error"):
                             is_struct_error = True
-        # `error` kommt mal als Objekt, mal als blosser Text ("rate_limit").
+        # `error` comes as an object or as plain text ("rate_limit").
         err = obj.get("error")
         err_name = ""
         if isinstance(err, dict) and err.get("type"):
@@ -924,8 +924,8 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         if not is_struct_error:
             return None
 
-        # Eindeutige Signale zuerst - die haengen nicht am Wortlaut und
-        # ueberleben eine geaenderte Formulierung.
+        # Unambiguous signals first - they don't depend on the wording and
+        # survive a change of phrasing.
         if status_code == 429 or "rate_limit" in err_name:
             return "rate_limited"
         if status_code == 401 or "auth" in err_name:
@@ -933,7 +933,7 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         if status_code in (500, 502, 503, 529) or "overload" in err_name:
             return "api_overloaded"
 
-        # Jetzt klassifizieren basierend auf Text-Patterns
+        # Now classify by text patterns
         lt = line_text.lower()
         if "authentication" in lt or "auth" in lt and "error" in lt:
             return "auth_required"
@@ -943,12 +943,12 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
             return "rate_limited"
         if "rate" in lt and "limit" in lt:
             return "rate_limited"
-        # Generischer API-Error
+        # Generic API error
         if obj.get("isApiError"):
             return "api_overloaded"
         return None
 
-    # Alle Zeilen parsen
+    # Parse all lines
     parsed_lines = []
     raw_lines = []
     for line in text.splitlines():
@@ -965,8 +965,8 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
     if not parsed_lines:
         return empty
 
-    # LIMIT-DETECTION: Rueckwaerts die letzten 20 Zeilen nach Fehlern scannen
-    # Nicht nur die letzte Zeile! Limit kann von spaeterem tool_result ueberdeckt sein.
+    # LIMIT DETECTION: scan the last 20 lines backwards for errors, not only
+    # the last line - a limit can be covered by a later tool_result.
     is_limit = False
     limit_type = None
     reset_at = 0.0
@@ -979,13 +979,13 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
             limit_type = err_type
             reset_at = _parse_reset_epoch(line_text)
             break
-        # Wenn wir eine erfolgreiche assistant-Nachricht finden, Limit aufheben
+        # A successful assistant message lifts the limit
         if isinstance(obj, dict) and obj.get("type") == "assistant":
             msg = obj.get("message")
             if isinstance(msg, dict):
                 sr = msg.get("stop_reason")
                 if sr in ("end_turn", "stop_sequence", "tool_use"):
-                    # Erfolgreiche Antwort - kein Limit
+                    # Successful answer - no limit
                     break
 
     result = {
@@ -1018,12 +1018,12 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
             result["recent_tool_at"] = _zeitstempel(cand.get("timestamp"))
             break
 
-    # Verdichtung, Subagent und Fehler meldet nur der Hook. Im Protokoll
-    # stehen sie entweder gar nicht oder erst, wenn sie vorbei sind - waehrend
-    # einer Verdichtung sieht die Datei aus, als sei nichts los.
+    # Compacting, subagent and failure are reported only by the hook. The
+    # transcript either doesn't have them at all or only once they're over -
+    # during a compaction the file looks as if nothing is happening.
     #
-    # Das gehoert hierher und nicht in den Zweig fuer laufende Werkzeuge:
-    # keins der drei Ereignisse hat etwas mit einem Werkzeug zu tun.
+    # This belongs here and not in the branch for running tools: none of the
+    # three events has anything to do with a tool.
     meldung = hook_meldung(os.path.splitext(os.path.basename(newest_path))[0])
     if (meldung and meldung.get("zustand")
             and meldung["zustand"] != "awaiting_approval"
@@ -1034,7 +1034,7 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         result["internal_state"] = limit_type or "rate_limited"
         return result
 
-    # Letzte echte user/assistant-Zeile finden (nicht interne queue-ops)
+    # Find the last real user/assistant line (not internal queue ops)
     real_last = None
     real_last_idx = -1
     for i in range(len(parsed_lines) - 1, -1, -1):
@@ -1049,10 +1049,10 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
 
     top_type = real_last.get("type")
 
-    # ALLOW-DETECTION verbessert: Nur wenn tool_use OHNE folgendes tool_result
-    # Schauen ob nach der letzten assistant-Zeile ein tool_result kam
+    # PERMISSION DETECTION: only a tool_use WITHOUT a following tool_result.
+    # Check whether a tool_result came after the last assistant line.
     def _has_tool_result_after(assistant_idx):
-        """Prueft ob nach assistant_idx ein tool_result kam."""
+        """Did a tool_result come after assistant_idx?"""
         for j in range(assistant_idx + 1, len(parsed_lines)):
             obj = parsed_lines[j]
             if not isinstance(obj, dict):
@@ -1080,10 +1080,10 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
                         has_tool_result = True
                         break
         if real_last.get("toolUseResult") is not None or has_tool_result:
-            # Claude verarbeitet Tool-Ergebnis
+            # Claude is processing a tool result
             result["last_block_type"] = "tool_use"
             result["internal_state"] = "processing_tool_result"
-            # Tool-Name aus vorheriger Assistant-Zeile
+            # Tool name from the preceding assistant line
             for prev in reversed(parsed_lines[:real_last_idx]):
                 if not isinstance(prev, dict) or prev.get("type") != "assistant":
                     continue
@@ -1096,7 +1096,7 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
                             break
                 break
         else:
-            # User hat Prompt geschickt - Claude denkt
+            # The user sent a prompt - Claude is thinking
             result["last_block_type"] = "thinking"
             result["internal_state"] = "user_sent_prompt"
 
@@ -1126,25 +1126,24 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
                     result["has_pending_tool"] = True
                     if last_tool_use_name:
                         result["last_tool_name"] = last_tool_use_name
-                    # "Noch kein Ergebnis" hiess bisher pauschal "wartet auf
-                    # Erlaubnis". Das stimmt nur zur Haelfte - genauso gut
-                    # laeuft das Werkzeug einfach noch. Waehrend eines
-                    # zweiminuetigen Builds stand deshalb die ganze Zeit die
-                    # Nachfrage-Animation auf dem Schirm.
+                    # "No result yet" used to mean "waiting for permission"
+                    # across the board. That's only half true - the tool may
+                    # just as well still be running. During a two-minute build
+                    # the permission animation was on screen the whole time.
                     #
-                    # Ein sicheres Merkmal gibt es nicht: Claude Code schreibt
-                    # die Rueckfrage ("Do you want to proceed?") nur ins
-                    # Terminal, nicht ins Protokoll. Also ueber die Dauer: ein
-                    # laufendes Werkzeug liefert irgendwann ein Ergebnis, eine
-                    # Rueckfrage bleibt stehen bis jemand antwortet. Im Zweifel
-                    # "arbeitet" - das ist der haeufigere Fall.
-                    # Dreht die Laufanzeige im Fenstertitel, arbeitet Claude
-                    # gerade - dann ist es keine Rueckfrage, egal wie lange es
-                    # schon dauert. Ein Build ueber zwei Minuten galt vorher
-                    # nach 30 Sekunden als Nachfrage.
+                    # There is no certain sign: Claude Code writes the prompt
+                    # ("Do you want to proceed?") only to the terminal, not to
+                    # the transcript. So by duration: a running tool produces a
+                    # result at some point, a prompt stays until someone
+                    # answers. When in doubt "working" - the more common case.
+                    # If the spinner in the window title turns, Claude is
+                    # working - then it's no prompt, however long it takes. A
+                    # build of over two minutes used to count as a prompt after
+                    # 30 seconds.
                     #
-                    # Sagt der Hook etwas dazu, gilt seine Auskunft - er weiss
-                    # es, statt es abzuleiten. Sonst bleibt es beim Raten.
+                    # If the hook has something to say, its word counts - it
+                    # knows instead of guessing. Otherwise it stays with the
+                    # guess.
                     sid = os.path.splitext(os.path.basename(newest_path))[0]
                     laut_hook = _hook_wartet(sid, newest_mtime)
                     if laut_hook is None:
@@ -1156,7 +1155,7 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
                     result["internal_state"] = ("tool_pending_approval" if wartet
                                                 else "tool_running")
                 else:
-                    # Ergebnis ist da - Claude verarbeitet es
+                    # The result is there - Claude is processing it
                     result["internal_state"] = "tool_running"
             elif sr in ("end_turn", "stop_sequence"):
                 result["waiting"] = True
@@ -1172,7 +1171,7 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
 
 
 def _latest_jsonl_hits_limit(projects_dir, max_files=200, tail_kb=6):
-    """Rueckwaerts-kompatibler Wrapper: nur is_limit als bool."""
+    """Backwards-compatible wrapper: just is_limit as a bool."""
     st = _latest_jsonl_status(projects_dir, max_files, tail_kb)
     return bool(st.get("is_limit"))
 
@@ -1189,9 +1188,9 @@ _SAVE_LOCK = threading.Lock()
 
 
 def save_json(path, data):
-    """Atomischer Write: erst in .tmp schreiben, dann os.replace() (atomar
-    unter Windows). Verhindert dass zwei Threads gleichzeitig eine kaputte
-    Datei hinterlassen."""
+    """Atomic write: write to .tmp first, then os.replace() (atomic on
+    Windows). Keeps two threads from leaving a broken file.
+    """
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
     except OSError:
@@ -1212,8 +1211,8 @@ def save_json(path, data):
 
 def load_settings():
     data = dict(DEFAULT_SETTINGS)
-    # verschachtelte Defaults muessen als Kopie in `data` — sonst teilen sich
-    # alle Instanzen dieselbe Referenz.
+    # Nested defaults have to go into `data` as a copy - otherwise all
+    # instances share the same reference.
     data["buddy"] = dict(DEFAULT_SETTINGS["buddy"])
     raw = load_json(SETTINGS_FILE, None)
     if raw:
@@ -1223,29 +1222,29 @@ def load_settings():
             merged = dict(DEFAULT_SETTINGS["buddy"])
             merged.update(raw_buddy)
             data["buddy"] = merged
-        # Bestandsnutzer (Datei existiert) sehen kein Onboarding,
-        # ausser der Schluessel ist bereits gesetzt.
+        # Existing users (the file exists) don't see the onboarding unless the
+        # key is already set.
         if "onboarded" not in raw:
             data["onboarded"] = True
     else:
-        data["onboarded"] = False   # echte Erstinstallation
+        data["onboarded"] = False   # real first install
         # First start after a fresh install: take over the installer's
         # "Start automatically when Windows starts" choice. The default (on)
         # used to override it - unticking the box in the installer had no
         # effect. Outside an installed build there is nothing to take over.
         if getattr(sys, "frozen", False):
             data["autostart"] = is_autostart_enabled()
-    # Sprache gleich hier setzen: ab jetzt uebersetzt t() richtig, auch fuer
-    # alles was noch vor dem Fenster laeuft (Tray, Benachrichtigungen).
+    # Set the language right here: from now on t() translates correctly, also
+    # for everything that runs before the window (tray, notifications).
     i18n.set_lang(data.get("language", "auto"))
     return data
 
 
 # --------------------------------------------------------------------------- #
-#  Sessions-Ordner finden
+#  Find the sessions folder
 # --------------------------------------------------------------------------- #
 def detect_projects_dir():
-    """Sucht den Claude-Projektordner an gaengigen Orten."""
+    """Looks for Claude's projects folder in the usual places."""
     candidates = []
     env = os.environ.get("CLAUDE_CONFIG_DIR")
     if env:
@@ -1263,7 +1262,7 @@ def detect_projects_dir():
 
 
 # --------------------------------------------------------------------------- #
-#  Parsing der .jsonl Session-Dateien
+#  Parsing the .jsonl session files
 # --------------------------------------------------------------------------- #
 def _first_text(content):
     if isinstance(content, str):
@@ -1276,18 +1275,19 @@ def _first_text(content):
 
 
 def clean_user_text(t):
-    """Entfernt System-/Befehls-Wrapper (z. B. <local-command-caveat>,
-    <command-name>, <system-reminder>), damit die echte erste Frage uebrig bleibt."""
+    """Removes system/command wrappers (e.g. <local-command-caveat>,
+    <command-name>, <system-reminder>) so the real first question remains.
+    """
     if not t:
         return ""
-    # bekannte Bloecke komplett entfernen (auch mehrzeilig)
+    # remove known blocks entirely (also multi-line)
     for tag in ("local-command-caveat", "local-command-stdout", "system-reminder",
                 "command-name", "command-message", "command-args", "command-contents"):
         t = re.sub(r"<%s>.*?</%s>" % (tag, tag), " ", t, flags=re.S | re.I)
-        t = re.sub(r"</?%s>" % tag, " ", t, flags=re.I)  # auch unvollstaendige
-    # die typische Caveat-Warnung als Klartext entfernen, falls ohne Tags
+        t = re.sub(r"</?%s>" % tag, " ", t, flags=re.I)  # incomplete ones too
+    # remove the typical caveat warning as plain text, if it has no tags
     t = re.sub(r"Caveat:.*?unless the user explicitly asks.*?\.", " ", t, flags=re.S | re.I)
-    # restliche spitzklammer-Tags raus
+    # remove remaining angle-bracket tags
     t = re.sub(r"</?[a-zA-Z][\w-]*>", " ", t)
     return re.sub(r"\s+", " ", t).strip()
 
@@ -1307,12 +1307,12 @@ def parse_session(path):
                 except json.JSONDecodeError:
                     continue
                 if not isinstance(d, dict):
-                    continue   # valides JSON, aber kein Objekt -> ueberspringen
+                    continue   # valid JSON but not an object -> skip
                 t = d.get("type")
                 if d.get("cwd") and cwd is None:
-                    cwd = d["cwd"]   # ERSTES cwd = Start-Verzeichnis (passt zum
-                    #                  Projektordner; 'claude --resume' findet die
-                    #                  Session nur dort, nicht in spaeteren Unterordnern)
+                    cwd = d["cwd"]   # the FIRST cwd is the start directory:
+                    # it matches the project folder; 'claude --resume' finds
+                    # the session only there, not in later subfolders
                 if d.get("timestamp"):
                     last_ts = d["timestamp"]
                 if t == "ai-title":
@@ -1343,15 +1343,15 @@ def parse_session(path):
     }
 
 
-# Geparste Sessions je Datei, gueltig solange Groesse und Aenderungszeit
-# gleich bleiben. Ohne das liest jedes Aktualisieren alle JSONL komplett -
-# bei ein paar hundert MB Verlauf mehrere Sekunden, und das Fenster laedt
-# die Liste inzwischen bei jedem Zurueckholen nach.
+# Parsed sessions per file, valid as long as size and modification time stay
+# the same. Without it every refresh reads all JSONL files completely - with a
+# few hundred MB of history that's several seconds, and the window reloads the
+# list each time it is brought back.
 _SESSION_PARSE_CACHE = {}
 
 
 def _dblclick_ms():
-    """Doppelklick-Zeit aus den Windows-Einstellungen, sonst der Standard."""
+    """Double-click time from the Windows settings, otherwise the default."""
     if _IS_WIN:
         try:
             return int(ctypes.windll.user32.GetDoubleClickTime()) or 500
@@ -1373,9 +1373,8 @@ def collect_sessions(projects_dir):
             if not name.endswith(".jsonl"):
                 continue
             path = os.path.join(pdir, name)
-            # Vor dem Lesen messen: waechst die Datei waehrenddessen, passt
-            # der Schluessel beim naechsten Mal nicht mehr und sie wird neu
-            # gelesen.
+            # Measure before reading: if the file grows meanwhile, the key no
+            # longer matches next time and it is read again.
             try:
                 st = os.stat(path)
             except OSError:
@@ -1387,7 +1386,7 @@ def collect_sessions(projects_dir):
             if info:
                 info["project"] = project
                 out.append(info)
-    # Geloeschte Dateien fallen dabei mit heraus.
+    # Deleted files drop out with it.
     _SESSION_PARSE_CACHE.clear()
     _SESSION_PARSE_CACHE.update(seen)
     return out
@@ -1402,10 +1401,11 @@ def fmt_time(mtime):
     if diff == 1:
         return t("gestern {zeit}", zeit=d.strftime("%H:%M"))
     if diff < 7:
-        # diff ist hier immer 2..6 - der Einzahlfall faellt schon auf "gestern".
+        # diff is always 2..6 here - the singular already falls under
+        # "yesterday".
         return t("vor {tage} Tagen", tage=diff)
-    # Auch das Datumsformat ist uebersetzbar: im Englischen steht der Monat
-    # vorn, 07.31.2026 waere dort schlicht falsch herum.
+    # The date format is translatable too: in English the month comes first,
+    # 07.31.2026 would simply be the wrong way round there.
     return d.strftime(t("%d.%m.%Y"))
 
 
@@ -1413,9 +1413,10 @@ def fmt_time(mtime):
 #  Resume
 # --------------------------------------------------------------------------- #
 def decode_project(folder):
-    """Rekonstruiert das Verzeichnis aus dem Projektordner-Namen.
-    Achtung: verlustbehaftet (ein '-' im echten Ordnernamen ist nicht von einem
-    Pfadtrenner unterscheidbar) -> nur als Notfall-Fallback verwenden."""
+    """Rebuilds the directory from the project folder name. Careful: lossy (a
+    '-' in the real folder name can't be told from a path separator) -> only as
+    a last resort.
+    """
     if not folder:
         return ""
     return folder.replace("--", ":\\", 1).replace("-", "\\")
@@ -1432,8 +1433,8 @@ def _safe_workdir(cwd, project=""):
 
 
 def resume_session(session_id, cwd, settings, project=""):
-    # Session-ID hart validieren – sie fliesst in eine Terminal-Kommandozeile.
-    # Ein bloedes Zeichen (& | " `) waere sonst Command-Injection.
+    # Validate the session id strictly - it goes into a terminal command line.
+    # One odd character (& | " `) would otherwise be command injection.
     sid = str(session_id or "")
     if not _SESSION_ID_RE.match(sid):
         return {"ok": False, "error": t("Ungültige Session-ID.")}
@@ -1445,9 +1446,9 @@ def resume_session(session_id, cwd, settings, project=""):
     if any(c in claude for c in '&|;<>"`$%^\r\n'):
         return {"ok": False, "error": t("Unsicherer claude_cmd-Wert.")}
     term = settings.get("terminal", "auto")
-    # Wichtig: CLAUDE_CODE_FORCE_SESSION_PERSIST=1 setzen damit die resumed
-    # Session weiterhin in die JSONL schreibt (sonst wird sie als Child erkannt
-    # und Transcript-Speicherung ist aus).
+    # Important: set CLAUDE_CODE_FORCE_SESSION_PERSIST=1 so the resumed session
+    # keeps writing to the JSONL (otherwise it is seen as a child and saving
+    # the transcript is off).
     env = os.environ.copy()
     env["CLAUDE_CODE_FORCE_SESSION_PERSIST"] = "1"
     # The folder goes in as the new process's working directory, never into
@@ -1475,15 +1476,17 @@ def resume_session(session_id, cwd, settings, project=""):
 
 
 # --------------------------------------------------------------------------- #
-#  Buddy-Controller (Tkinter-Fenster in eigenem Daemon-Thread)
+#  Buddy controller (Tkinter window in its own daemon thread)
 # --------------------------------------------------------------------------- #
 _IS_WIN = sys.platform == "win32"
 
 
 def _win_enum_monitors():
-    """Liste aller Monitore mit Arbeitsbereich, primaer-Flag, Kurzlabel.
-    Rueckgabe: [{'idx': 0, 'left': ..., 'top': ..., 'right': ..., 'bottom': ...,
-    'primary': True/False, 'label': 'Primär 1920×1080'}]"""
+    """List of all monitors with work area, primary flag and short label.
+
+    Returns [{'idx': 0, 'left': ..., 'top': ..., 'right': ..., 'bottom': ...,
+    'primary': True/False, 'label': 'Primär 1920×1080'}].
+    """
     if not _IS_WIN:
         return []
 
@@ -1519,7 +1522,7 @@ def _win_enum_monitors():
     except Exception:
         return []
 
-    # Primaeren nach vorne, Rest links->rechts oben->unten
+    # Primary first, the rest left->right, top->bottom
     result.sort(key=lambda m: (0 if m["primary"] else 1, m["top"], m["left"]))
     for i, m in enumerate(result):
         w = m["right"] - m["left"]
@@ -1531,8 +1534,9 @@ def _win_enum_monitors():
 
 
 def _win_monitor_work_from_point(x, y):
-    """Arbeitsbereich (ohne Taskleiste) des Monitors, auf dem Punkt (x,y)
-    liegt. Rueckgabe: (left, top, right, bottom) oder None."""
+    """Work area (without the taskbar) of the monitor the point (x, y) is on.
+    Returns (left, top, right, bottom) or None.
+    """
     if not _IS_WIN:
         return None
     try:
@@ -1570,14 +1574,16 @@ def _win_monitor_work_from_point(x, y):
 
 
 def _snap_position(x, y, size_px, grid=8, edge=32):
-    """Rastert (x,y) auf ein feines Raster und schnappt an Bildschirmraender.
-    `size_px` ist die Kantenlaenge des Buddy-Fensters. Rueckgabe: (nx, ny)."""
-    # Feines Raster (8 px) – rundet auf naechsten Rasterpunkt statt abzuschneiden
+    """Snaps (x, y) to a fine grid and to the screen edges. `size_px` is the
+    edge length of the buddy window. Returns (nx, ny).
+    """
+    # Fine grid (8 px) - rounds to the nearest grid point instead of cutting
+    # off
     def _snap(v, g):
         return int(round(v / g)) * g
     nx = _snap(x, grid)
     ny = _snap(y, grid)
-    # Bildschirmrand-Snap (dominiert das Feinraster wenn nah dran)
+    # Screen edge snap (wins over the fine grid when close)
     rect = _win_monitor_work_from_point(x + size_px // 2, y + size_px // 2)
     if rect:
         l, t, r, b = rect
@@ -1593,9 +1599,10 @@ def _snap_position(x, y, size_px, grid=8, edge=32):
 
 
 def _anchor_position(anchor, size_px, current_x, current_y, monitor_idx=None):
-    """Springt zu einem benannten Ankerpunkt eines Monitors. anchor: tl,tc,tr,
-    ml,c,mr,bl,bc,br. Wenn `monitor_idx` gesetzt ist, wird der Monitor aus
-    `_win_enum_monitors()` gewaehlt; sonst der aktuelle Monitor unterm Buddy."""
+    """Jumps to a named anchor point of a monitor. anchor: tl, tc, tr, ml, c,
+    mr, bl, bc, br. With `monitor_idx` the monitor comes from
+    `_win_enum_monitors()`; otherwise the current monitor under the buddy.
+    """
     rect = None
     if monitor_idx is not None:
         mons = _win_enum_monitors()
@@ -1626,8 +1633,9 @@ def _anchor_position(anchor, size_px, current_x, current_y, monitor_idx=None):
 
 
 def _win_foreground_title():
-    """Titel des aktuell fokussierten Fensters (nur Windows). Leerer String
-    wenn nicht ermittelbar."""
+    """Title of the window that has the focus (Windows only). Empty string if
+    it can't be determined.
+    """
     if not _IS_WIN:
         return ""
     try:
@@ -1646,8 +1654,9 @@ def _win_foreground_title():
 
 
 def _win_process_names():
-    """Liste aller aktuell laufenden Prozessnamen (lowercase). Nutzt die
-    Toolhelp-Snapshot-API von Windows."""
+    """Names of all running processes (lower case), via Windows' Toolhelp
+    snapshot API.
+    """
     if not _IS_WIN:
         return []
     try:
@@ -1687,9 +1696,10 @@ def _win_process_names():
 
 
 def _win_process_names_with_path():
-    """Wie _win_process_names, gibt aber (name, path, pid)-Tupel zurueck. Der
-    Pfad kann leer sein wenn OpenProcess/QueryFullProcessImageName
-    fehlschlaegt (Rechte-Problem bei System-Prozessen)."""
+    """Like _win_process_names, but (name, path, pid) tuples. The path can be
+    empty if OpenProcess/QueryFullProcessImageName fails (permissions on system
+    processes).
+    """
     if not _IS_WIN:
         return []
     try:
@@ -1723,7 +1733,7 @@ def _win_process_names_with_path():
                 name = pe.szExeFile.decode("utf-8", errors="replace").lower()
                 pid = pe.th32ProcessID
                 path = ""
-                # Pfad nur fuer relevante Prozesse aufloesen (spart Zeit)
+                # Resolve the path only for relevant processes (saves time)
                 if name in ("claude.exe",):
                     try:
                         ph = k.OpenProcess(
@@ -1746,23 +1756,22 @@ def _win_process_names_with_path():
         return []
 
 
-# Cache fuer den Prozess-/Fenster-Scan – wird alle 2 s neu berechnet.
-# "keys" ist der Fingerabdruck der aktuell offenen Claude-Kontexte (PIDs +
-# Fenstertitel). Damit laesst sich unterscheiden ob nur noch dieselben
-# Terminals offen sind oder ein NEUES dazugekommen ist.
+# Cache for the process/window scan - recomputed every 2 s. "keys" is the
+# fingerprint of the Claude contexts open right now (PIDs + window titles), to
+# tell whether only the same terminals are open or a NEW one has appeared.
 _CLAUDE_CACHE = {"t": 0.0, "active": False, "keys": frozenset()}
-# Genauer Titel unseres Hauptfensters (pywebview.create_window). Wichtig:
-# EXAKT-Match nutzen – nicht als Substring – damit z.B. das Claude-Code-CLI
-# Fenster mit Titel „⠂ Claude Session Browser Tool Development" nicht
-# faelschlich als eigener Fenster aussortiert wird.
+# Exact title of our main window (pywebview.create_window). Important: match
+# EXACTLY, not as a substring - so a Claude Code CLI window titled "⠂ Claude
+# Session Browser Tool Development" isn't wrongly ruled out as our own.
 _OWN_APP_TITLE_EXACT = "claude session browser"
 
 
 def _is_claude_desktop_path(path):
-    """Desktop-App: klassischer Installer oder versioniertes MSIX-Paket.
+    """Desktop app: classic installer or versioned MSIX package.
 
-    Desktop und native CLI heissen beide claude.exe. Nur die Desktop-EXE
-    im Paket ausschliessen, nicht eine eventuell mitgelieferte Code-CLI.
+    The desktop app and the native CLI are both called claude.exe. Only the
+    desktop exe in the package is excluded, not a Code CLI that may come with
+    it.
     """
     path = path.replace("\\", "/").lower()
     return ("/anthropicclaude/" in "/" + path
@@ -1771,48 +1780,46 @@ def _is_claude_desktop_path(path):
 
 
 def _claude_context_active():
-    """True wenn eine native Claude-CLI laeuft oder ein Claude-Terminal
-    erkannt wird (z.B. npm-Installation). Desktop-App, Browser und eigenes
-    Fenster zaehlen nicht als CLI. Keine Erkennung anhand alter Transkripte.
-    Cache 2 s."""
+    """True if a native Claude CLI is running or a Claude terminal is detected
+    (e.g. an npm install). The desktop app, browsers and our own window don't
+    count as a CLI. No detection from old transcripts. Cached for 2 s.
+    """
     now = time.time()
     if now - _CLAUDE_CACHE["t"] < 2.0:
         return _CLAUDE_CACHE["active"]
     _CLAUDE_CACHE["t"] = now
     keys = set()
     try:
-        # 1) claude.exe direkt (CLI-Installation). ABSICHTLICH nicht triggern
-        # fuer die Claude Desktop-App, auch nicht als Windows-Store/MSIX-App.
-        # Ohne lesbaren Pfad ist der gemeinsame Name kein CLI-Nachweis;
-        # dann bleibt die Terminal-Erkennung weiter unten.
+        # 1) claude.exe directly (CLI install). Deliberately NOT for the Claude
+        # desktop app, also not as a Windows Store/MSIX app. Without a readable
+        # path the shared name is no proof of a CLI; the terminal detection
+        # below still applies then.
         for name, path, pid in _win_process_names_with_path():
             if name != "claude.exe":
                 continue
             if not path or _is_claude_desktop_path(path):
-                # Desktop-App - ignorieren
+                # desktop app - ignore
                 continue
             keys.add(("pid", pid))
-        # 2) Fenster mit 'claude' im Titel (locker), Browser + Eigen-App raus
-        # Wird auch dann durchlaufen wenn schon ein Prozess passte: die Titel
-        # gehoeren mit in den Fingerabdruck, sonst faellt ein zweites Terminal
-        # desselben Prozessbaums nicht auf.
-        # Titel als Ausschlusskriterium taugt nur bedingt: die alte Liste
-        # suchte nach " - firefox", Firefox schreibt aber "— Mozilla Firefox".
-        # Ein Browser-Tab wie "3D design claudeV6 - Tinkercad" rutschte damit
-        # durch und der Buddy erschien ohne jedes Terminal. Deshalb wird jetzt
-        # gefragt, WELCHES PROGRAMM das Fenster besitzt - das laesst sich nicht
-        # durch einen Seitentitel vortaeuschen.
+        # 2) Windows with 'claude' in the title (loosely), browsers and our own
+        # app excluded. Also run when a process already matched: the titles are
+        # part of the fingerprint, otherwise a second terminal of the same
+        # process tree goes unnoticed. The title is a weak exclusion criterion:
+        # the old list looked for " - firefox", but Firefox writes "— Mozilla
+        # Firefox". A browser tab like "3D design claudeV6 - Tinkercad" slipped
+        # through and the buddy appeared without any terminal. So now the
+        # PROGRAM that owns the window is asked - a page title can't fake that.
         browsers = {
             "firefox.exe", "chrome.exe", "msedge.exe", "brave.exe",
             "opera.exe", "opera_gx.exe", "vivaldi.exe", "librewolf.exe",
             "zen.exe", "arc.exe", "iexplore.exe", "safari.exe",
             "thorium.exe", "chromium.exe", "waterfox.exe", "floorp.exe",
         }
-        # Der Titel bleibt als zweites Netz - fuer Browser, die hier nicht
-        # gelistet sind, und fuer Web-Claude in einem beliebigen Programm.
+        # The title stays as a second net - for browsers not listed here, and
+        # for web Claude in any program.
         title_hints = (
             " and 1 more page", " and 2 more page",
-            "chat.openai.com", "claude.ai",   # Web-Claude nicht mitzaehlen
+            "chat.openai.com", "claude.ai",   # don't count web Claude
             "anthropic.com",
         )
         for hwnd, title in _win_list_windows_hwnd():
@@ -1822,21 +1829,20 @@ def _claude_context_active():
             if "claude" not in t:
                 continue
             owner = _win_hwnd_process(hwnd)
-            # claude.exe wurde oben schon anhand des Pfads geprueft. Sein
-            # Desktop-Fenster darf diesen Ausschluss nicht wieder umgehen.
-            # Unbekannte Besitzer koennten ebenfalls die Desktop-App sein.
+            # claude.exe was already checked by its path above. Its desktop
+            # window mustn't get around that exclusion. Unknown owners could be
+            # the desktop app as well.
             if not owner or owner == "claude.exe" or owner in browsers:
                 continue
             if any(b in t for b in title_hints):
                 continue
-            # Fenster-Handle statt Titel: der Titel eines Claude-Terminals
-            # aendert sich staendig (Spinner-Zeichen, aktueller Task) - als
-            # Fingerabdruck waere er wertlos, das Handle bleibt stabil.
+            # Window handle instead of title: a Claude terminal's title changes
+            # all the time (spinner, current task) - useless as a fingerprint,
+            # the handle stays the same.
             keys.add(("win", hwnd))
-        # KEIN mtime-Fallback mehr: Buddy soll direkt verschwinden wenn die
-        # Claude-CLI geschlossen wird – nicht noch 5 Min nach Aktivitaet
-        # sichtbar bleiben. Erkennung nur ueber laufenden Prozess + offenes
-        # Fenster.
+        # NO mtime fallback any more: the buddy should go as soon as the Claude
+        # CLI is closed - not stay visible for 5 more minutes after activity.
+        # Detection only through a running process + an open window.
     except Exception:
         pass
     _CLAUDE_CACHE["keys"] = frozenset(keys)
@@ -1845,19 +1851,19 @@ def _claude_context_active():
 
 
 def _snooze_over(snooze, keys, empty_since, now, grace=5.0):
-    """Ist der Buddy-Snooze vorbei? -> (vorbei, neues_empty_since)
+    """Is the buddy snooze over? -> (over, new_empty_since)
 
-    `snooze` ist der Kontext-Fingerabdruck vom Moment des Wegklickens.
-    Vorbei ist der Snooze wenn ein Kontext dazugekommen ist (neues Terminal),
-    oder wenn alle damals offenen Kontexte seit `grace` Sekunden weg sind.
-    Die Karenzzeit faengt ab, dass ein Fenstertitel mal kurz kein "claude"
-    enthaelt - das soll den Buddy nicht zurueckholen.
+    `snooze` is the context fingerprint from the moment it was sent away. The
+    snooze is over when a context has appeared (a new terminal), or when all
+    contexts open back then have been gone for `grace` seconds. The grace
+    period covers a window title briefly not containing "claude" - that
+    shouldn't bring the buddy back.
     """
     if keys - snooze:
         return True, 0.0
     if keys or not snooze:
-        # Unveraenderte Lage, oder von Anfang an kein Kontext bekannt: dann
-        # beendet nur ein neuer Kontext den Snooze.
+        # Unchanged situation, or no context known from the start: then only a
+        # new context ends the snooze.
         return False, 0.0
     if not empty_since:
         return False, now
@@ -1865,10 +1871,10 @@ def _snooze_over(snooze, keys, empty_since, now, grace=5.0):
 
 
 def _claude_context_keys():
-    """Fingerabdruck der gerade offenen Claude-Kontexte (siehe _CLAUDE_CACHE).
+    """Fingerprint of the Claude contexts open right now (see _CLAUDE_CACHE).
 
-    Nutzt denselben 2-s-Cache wie _claude_context_active - der Aufruf kostet
-    also nichts extra wenn beides im selben Tick abgefragt wird.
+    Uses the same 2 s cache as _claude_context_active - so the call costs
+    nothing extra when both are asked in the same tick.
     """
     _claude_context_active()
     return _CLAUDE_CACHE["keys"]
@@ -1878,12 +1884,12 @@ _HWND_PROC_CACHE = {}
 
 
 def _win_hwnd_process(hwnd):
-    """Dateiname des Programms, dem ein Fenster gehoert (klein, z.B.
-    'firefox.exe'). Leer wenn nicht ermittelbar.
+    """File name of the program that owns a window (lower case, e.g.
+    'firefox.exe'). Empty if it can't be determined.
 
-    Zwischengespeichert: das Handle bleibt fuer die Lebensdauer des Fensters
-    gleich, der Prozess dahinter auch - und die Abfrage kostet zwei
-    Systemaufrufe pro Fenster, das waere im 2-Sekunden-Takt Verschwendung.
+    Cached: the handle stays the same for the window's lifetime, and so does
+    the process behind it - and the query costs two system calls per window,
+    wasteful every 2 seconds.
     """
     if not _IS_WIN:
         return ""
@@ -1895,8 +1901,8 @@ def _win_hwnd_process(hwnd):
         u, k = ctypes.windll.user32, ctypes.windll.kernel32
         pid = ctypes.c_ulong()
         u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        # PROCESS_QUERY_LIMITED_INFORMATION - reicht fuer den Pfad und geht
-        # auch bei Prozessen anderer Rechte-Stufe.
+        # PROCESS_QUERY_LIMITED_INFORMATION - enough for the path, and works
+        # for processes at another privilege level too.
         h = k.OpenProcess(0x1000, False, pid.value)
         if h:
             try:
@@ -1909,13 +1915,13 @@ def _win_hwnd_process(hwnd):
     except Exception:
         name = ""
     if len(_HWND_PROC_CACHE) > 400:
-        _HWND_PROC_CACHE.clear()      # geschlossene Fenster nicht ewig halten
+        _HWND_PROC_CACHE.clear()      # don't keep closed windows forever
     _HWND_PROC_CACHE[hwnd] = name
     return name
 
 
 def _win_list_windows_hwnd():
-    """Sichtbare Fenster als (hwnd, titel)-Liste, ungefiltert."""
+    """Visible windows as a (hwnd, title) list, unfiltered."""
     if not _IS_WIN:
         return []
     try:
@@ -1945,8 +1951,9 @@ def _win_list_windows_hwnd():
 
 
 def _win_list_windows():
-    """Liste sichtbarer Fenstertitel (Duplikate raus). Fuer den Picker im
-    Buddy-Tab."""
+    """Titles of visible windows (no duplicates). For the picker in the buddy
+    tab.
+    """
     seen = []
     seen_set = set()
     for _hwnd, t in _win_list_windows_hwnd():
@@ -2015,8 +2022,9 @@ def _latest_session_mtime(projects_dir, max_files=None):
 
 
 def _draw_frame_on_canvas(canvas, style, w, h, pad, color, label, chroma):
-    """Zeichnet Rahmen-Layer auf einem tk.Canvas und gibt die IDs zurueck.
-    Zerlegt in eine Funktion pro Design."""
+    """Draws the frame layers on a tk.Canvas and returns their ids. One
+    function per design.
+    """
     if style == "off":
         return []
     if style in ("classic", "webcam"):
@@ -2029,7 +2037,7 @@ def _draw_frame_on_canvas(canvas, style, w, h, pad, color, label, chroma):
 
 
 def _draw_frame_classic(canvas, w, h, pad, color, label):
-    """Tech-Rahmen mit achteckigen Ecken, Nameplate unten, LIVE-Dot."""
+    """Tech frame with octagonal corners, nameplate at the bottom, live dot."""
     ids = []
     cut = max(4, pad["l"] // 2)
     dark = "#14100e"
@@ -2093,18 +2101,20 @@ def _draw_frame_classic(canvas, w, h, pad, color, label):
 
 
 def _draw_frame_neon(canvas, w, h, pad, color, label):
-    """Doppelte leuchtende Kontur, transparent innen, kein Nameplate.
-    Ausserer Ring in dunklerem Ton, innerer in Vollton – wirkt wie Glow."""
+    """Double glowing outline, transparent inside, no nameplate.
+
+    Outer ring in a darker tone, inner one in full tone - looks like a glow.
+    """
     ids = []
     dim = _shade_hex(color, 0.45)
-    # Aeussere weite duenne Linie
+    # Outer wide thin line
     ids.append(canvas.create_rectangle(0, 0, w - 1, h - 1,
                                        outline=dim, width=2))
-    # Innere dickere leuchtende Linie
+    # Inner, thicker glowing line
     inset = max(2, pad["l"] // 2)
     ids.append(canvas.create_rectangle(inset, inset, w - 1 - inset, h - 1 - inset,
                                        outline=color, width=2))
-    # Kleine Ecken-Akzente (Diagonal-Striche)
+    # Small corner accents (diagonal strokes)
     corner = max(3, pad["l"] // 2)
     for cx, cy, dx, dy in (
         (0, 0, 1, 1), (w - 1, 0, -1, 1),
@@ -2117,25 +2127,26 @@ def _draw_frame_neon(canvas, w, h, pad, color, label):
 
 
 def _draw_frame_panel(canvas, w, h, pad, color, label):
-    """Flache Titelleiste oben mit Live-Dot + Text, dunkle Cam-Flaeche,
-    schmaler Akzentrand unten."""
+    """Flat title bar on top with live dot + text, a dark camera area, a thin
+    accent edge at the bottom.
+    """
     ids = []
     dark = "#14100e"
     darker = _shade_hex(color, 0.35)
     cream = "#F1EBDD"
 
-    # Hauptrahmen als voll gefuelltes Rechteck
+    # Main frame as a fully filled rectangle
     ids.append(canvas.create_rectangle(0, 0, w - 1, h - 1,
                                        fill=darker, outline=""))
-    # Titelleiste oben in Akzentfarbe
+    # Title bar at the top in the accent colour
     title_h = pad["t"]
     ids.append(canvas.create_rectangle(0, 0, w, title_h,
                                        fill=color, outline=""))
-    # Cam-Flaeche
+    # Camera area
     ids.append(canvas.create_rectangle(pad["l"], pad["t"],
                                        w - pad["r"], h - pad["b"],
                                        fill=dark, outline=""))
-    # LIVE-Dot ganz links in der Titelleiste
+    # LIVE dot at the far left of the title bar
     dot_r = max(2, title_h // 4)
     dot_cx = pad["l"] + dot_r + 2
     dot_cy = title_h // 2
@@ -2143,7 +2154,7 @@ def _draw_frame_panel(canvas, w, h, pad, color, label):
         dot_cx - dot_r, dot_cy - dot_r,
         dot_cx + dot_r, dot_cy + dot_r,
         fill="#ff3a5a", outline=""))
-    # Titel-Text daneben
+    # Title text next to it
     font_size = max(6, min(10, title_h - 4))
     ids.append(canvas.create_text(
         dot_cx + dot_r + 5, dot_cy,
@@ -2153,19 +2164,18 @@ def _draw_frame_panel(canvas, w, h, pad, color, label):
     return ids
 
 
-# Gezeichnet wird auf eine Flaeche, die groesser ist als das Sprite.
+# Drawing happens on a surface larger than the sprite.
 #
-# Der Koerper ist 11 px breit und sitzt in einem geraden 20er-Raster
-# zwangslaeufig schief: sein Schwerpunkt liegt in fast jeder Animation auf
-# Spalte 10, einen halben Pixel rechts der Mitte (9.5). Sichtbar wird das
-# als breiterer dunkler Streifen links neben der Figur. Um ganze Pixel
-# verschieben hilft nicht - dann kippt der Fehler nur auf die andere Seite.
+# The body is 11 px wide and inevitably sits off-centre in an even 20-pixel
+# grid: in almost every animation its centre of mass is on column 10, half a
+# pixel right of the middle (9.5). It shows as a wider dark strip left of the
+# figure. Shifting by whole pixels doesn't help - the error just flips to the
+# other side.
 #
-# Mit 23 Spalten und dem Sprite um eine Spalte eingerueckt landet Spalte 10
-# auf Spalte 11, und das ist die exakte Mitte von 23. Die 22 Zeilen sind
-# nicht fuers Zentrieren noetig, sondern damit oben und unten derselbe
-# Abstand frei bleibt wie an den Seiten. Ringsum bleibt mindestens 1 px
-# Hintergrund stehen, auch bei den Animationen, die bis an den Rand malen
+# With 23 columns and the sprite indented by one column, column 10 lands on
+# column 11, the exact middle of 23. The 22 rows aren't needed for centring but
+# leave the same space at top and bottom as at the sides. At least 1 px of
+# background stays all round, also for the animations that draw up to the edge
 # (limit, expression surprise, dance sway).
 SPRITE_PX = 20
 FLAECHE_W, FLAECHE_H = 23, 22
@@ -2173,16 +2183,16 @@ SPRITE_OFF_X, SPRITE_OFF_Y = 1, 1
 
 
 def _hintergrund_index(frame):
-    """Welcher Paletten-Index ist die Hintergrundflaeche des Sprites?
+    """Which palette index is the sprite's background?
 
-    Nicht ueber die Farbe entscheiden: in „idle breathe" ist der Hintergrund
-    #000000 und die Augen sind #080C08 - beides praktisch schwarz. Wer nach
-    Farbe geht, radiert die Augen mit aus. Auch ein fester Index taugt nicht,
-    er ist je Animation ein anderer (1 bei den meisten, 9 bei „work coding").
+    Not by colour: in "idle breathe" the background is #000000 and the eyes are
+    #080C08 - both practically black. Going by colour erases the eyes too. A
+    fixed index doesn't work either, it differs per animation (1 for most, 9
+    for "work coding").
 
-    Deshalb die Mehrheit am Bildrand: das Motiv sitzt in der Mitte, der Rand
-    gehoert dem Hintergrund. Das Eckpixel allein reicht nicht - in zwei
-    Bildern von „limit" schlaegt der rote Blitz bis in eine Ecke.
+    So the majority along the edge: the subject sits in the middle, the edge
+    belongs to the background. The corner pixel alone isn't enough - in two
+    frames of "limit" the red flash reaches a corner.
     """
     zaehler = {}
     rand = ([frame[c] for c in range(20)]
@@ -2195,12 +2205,12 @@ def _hintergrund_index(frame):
 
 
 def flaeche_zellen(frame, hg_idx):
-    """Das 20x20-Sprite auf die groessere Zeichenflaeche legen.
+    """Place the 20x20 sprite on the larger canvas.
 
-    Gibt FLAECHE_W * FLAECHE_H Paletten-Indizes zurueck, None fuer alles,
-    was Hintergrund ist: der angesetzte Rand, nicht gesetzte Pixel und die
-    Hintergrundflaeche des Sprites selbst. Wer das zeichnet, fuellt alle
-    drei gleich - sonst saehe man, wo das Sprite aufhoert.
+    Returns FLAECHE_W * FLAECHE_H palette indices, None for everything that is
+    background: the added margin, unset pixels and the sprite's own background.
+    Whoever draws it fills all three the same - otherwise you'd see where the
+    sprite ends.
     """
     zellen = []
     for row in range(FLAECHE_H):
@@ -2216,7 +2226,9 @@ def flaeche_zellen(frame, hg_idx):
 
 
 def _resolved_frame_style(bud):
-    """Frame-Style aus Config lesen. Migration: webcam/neon/panel -> classic."""
+    """Read the frame style from the config. Migration: webcam/neon/panel ->
+    classic.
+    """
     st = bud.get("frame_style")
     if st in ("webcam", "neon", "panel"):
         return "classic"
@@ -2226,7 +2238,7 @@ def _resolved_frame_style(bud):
 
 
 def _frame_pad(style, scale):
-    """Padding pro Kante fuer die verschiedenen Rahmen-Styles."""
+    """Padding per edge for the different frame styles."""
     if style == "classic":
         b = max(9, scale * 3)
         return {"l": b, "r": b, "t": b, "b": b + max(12, scale * 3), "style": "classic"}
@@ -2240,7 +2252,7 @@ def _frame_pad(style, scale):
 
 
 def _shade_hex(hex_color, factor):
-    """Multipliziert alle RGB-Kanaele mit `factor`. Fuer dunklere Toene."""
+    """Multiplies all RGB channels by `factor`. For darker tones."""
     try:
         c = hex_color.lstrip("#")
         r = min(255, max(0, int(int(c[0:2], 16) * factor)))
@@ -2252,36 +2264,38 @@ def _shade_hex(hex_color, factor):
 
 
 class BuddyController:
-    """Zeigt einen kleinen Clawd-Buddy als frameloses, transparentes,
-    always-on-top Tkinter-Fenster. Laeuft in einem Daemon-Thread. Wechselt
-    die Animation abhaengig von der Aktivitaet in ~/.claude/projects/*."""
+    """Shows a small Clawd buddy as a frameless, transparent, always-on-top
+    Tkinter window. Runs in a daemon thread. Changes its animation with the
+    activity in ~/.claude/projects/*.
+    """
 
-    _TRANSPARENT = "magenta"        # Chroma-Key (unwahrscheinlich in Sprites)
-    _TICK_MS = 100                  # State-Polling/Visibility/Fade/Hover alle 100ms
-    _FRAME_MS = 180                 # Frame-Advance nur alle 180ms (~5.5 fps)
-    _STATE_DEBOUNCE_S = 1.5         # min. Standzeit bevor Buddy in andere Anim wechselt
-    _POLL_MS = 300                  # Zustands-/Fokus-Check-Rate
-    _MTIME_CACHE_S = 2.0            # nur alle 2s Dateisystem abfragen
-    _FG_CHECK_EVERY = 3             # foreground-title nur alle N ticks (~360 ms)
+    _TRANSPARENT = "magenta"        # chroma key (unlikely in sprites)
+    _TICK_MS = 100                  # state polling/visibility/fade/hover every 100 ms
+    _FRAME_MS = 180                 # advance the frame only every 180 ms (~5.5 fps)
+    _STATE_DEBOUNCE_S = 1.5         # min. time before the buddy switches to another anim
+    _POLL_MS = 300                  # state/focus check rate
+    _MTIME_CACHE_S = 2.0            # query the file system only every 2 s
+    _FG_CHECK_EVERY = 3             # foreground title only every N ticks (~360 ms)
 
     def __init__(self, api):
-        self.api = api              # -> hat .settings und ._projects_dir()
+        self.api = api              # -> has .settings and ._projects_dir()
         self._thread = None
         self._alive = False
-        self._q = queue.Queue()     # Commands aus dem UI-Thread
-        self._pulse = 0             # fuer die kurzen "surprise"-Momente
-        # Name der gerade laufenden Animation, damit andere Threads (z.B. der
-        # Clawdmeter-Link) sie mitlesen koennen ohne in den Tk-Thread zu
-        # greifen. Ein einzelner String-Zuweisung braucht kein Lock.
+        self._q = queue.Queue()     # commands from the UI thread
+        self._pulse = 0             # for the short "surprise" moments
+        # Name of the animation running now, so other threads (e.g. the
+        # Clawdmeter link) can read it without reaching into the Tk thread. A
+        # single string assignment needs no lock.
         self._pub_anim = ""
-        # Limit-Lage zum Mitlesen (Einstellungs-Seite). Ein Tupel wird in
-        # einem Rutsch ersetzt, nie halb beschrieben - deshalb kein Lock.
-        self._pub_limit = (False, 0.0)   # (im Limit?, bis wann)
-        self._pub_rect = None            # (x, y, w, h) solange sichtbar
+        # Limit situation to read along (settings page). A tuple is replaced in
+        # one go, never half written - so no lock.
+        self._pub_limit = (False, 0.0)   # (limited?, until when)
+        self._pub_rect = None            # (x, y, w, h) while visible
 
     def _app_window_visible(self):
-        """True wenn das Session-Browser-Hauptfenster gerade wirklich als
-        sichtbares Fenster existiert (nicht im Tray minimiert/verstecked)."""
+        """True if the Session Browser main window really exists as a visible
+        window right now (not minimised/hidden in the tray).
+        """
         if not _IS_WIN:
             return True
         try:
@@ -2309,16 +2323,17 @@ class BuddyController:
         except Exception:
             return True
 
-    # ---- oeffentliche API (aus Api heraus aufgerufen) ----
+    # ---- public API (called from Api) ----
     def is_alive(self):
         return bool(self._thread and self._thread.is_alive())
 
     def current_anim(self):
-        """Name der Animation die der Buddy gerade zeigt, sonst "".
+        """Name of the animation the buddy shows, otherwise "".
 
-        Laeuft der Buddy nicht (in den Einstellungen aus), gibt es nichts zu
-        spiegeln -- dann liefert das hier "" und das Clawdmeter waehlt wieder
-        selbst nach Auslastung aus."""
+        If the buddy isn't running (off in the settings), there is nothing to
+        mirror -- then this returns "" and the Clawdmeter picks by usage itself
+        again.
+        """
         if not self.is_alive():
             return ""
         return self._pub_anim or ""
@@ -2327,7 +2342,7 @@ class BuddyController:
         if self.is_alive():
             return
         if not BUDDY_ANIMS:
-            return                  # Sprites konnten nicht dekodiert werden
+            return                  # sprites couldn't be decoded
         self._alive = True
         self._thread = threading.Thread(target=self._run, daemon=True,
                                         name="BuddyThread")
@@ -2339,8 +2354,9 @@ class BuddyController:
         self._q.put(("quit", None))
 
     def push(self, key=None):
-        """Buddy weiss von aussen dass sich was geaendert hat (Groesse,
-        Sichtbarkeit, ...). Bei disabled -> stop, bei enabled+aus -> start."""
+        """The buddy is told from outside that something changed (size,
+        visibility, ...). Disabled -> stop, enabled and not running -> start.
+        """
         s = self.api.settings.get("buddy", {})
         if not s.get("enabled"):
             self.stop()
@@ -2351,38 +2367,39 @@ class BuddyController:
         self._q.put(("refresh", key))
 
     def surprise(self):
-        """Kurze 'surprise'-Animation ausloesen (z.B. Test-Button)."""
+        """Trigger a short 'surprise' animation (e.g. the test button)."""
         if self.is_alive():
             self._q.put(("pulse", "surprise"))
 
-    # Drei Stellen koennen den Reset melden (Timer, Limit-Abfrage, Session-
-    # Aktivitaet), jede auf ihrem eigenen Thread. Pruefen und Markieren
-    # muessen deshalb ein Schritt sein, sonst rutschen zwei gleichzeitig durch.
+    # Three places can report the reset (timer, limit check, session activity),
+    # each on its own thread. So checking and marking have to be one step,
+    # otherwise two get through at the same time.
     _limit_reset_lock = threading.Lock()
 
     def _notify_limit_reset(self):
-        """Zeigt die Limit-Reset-Karte (bleibt stehen, bis man sie wegklickt).
+        """Shows the limit-reset card (it stays until clicked away).
 
-        Eine Windows-Benachrichtigung gibt es nur noch, wenn die Karte nicht
-        erscheinen konnte - vorher kamen beide fuer dasselbe Ereignis."""
+        A Windows notification only comes if the card couldn't appear - before,
+        both came for the same event.
+        """
         if not self.api.settings.get("notify_limit_reset", True):
             return
         with self._limit_reset_lock:
-            # Doppel-Schutz: fuer welche Reset-Zeit haben wir schon gemeldet?
+            # Guard against doubles: which reset time was already reported?
             reset_at = float(self.api.settings.get("limit_reset_at", 0) or 0)
             notified_for = float(
                 self.api.settings.get("limit_reset_notified_for", 0) or 0)
             if reset_at > 0 and abs(notified_for - reset_at) < 30:
                 return
-            # Nach einer Meldung steht limit_reset_at auf 0, und ein Ausloeser
-            # ohne bekannte Reset-Zeit (Session-Aktivitaet) kam frueher
-            # deshalb immer durch. Zwei echte Resets liegen Stunden
-            # auseinander - innerhalb einer halben Stunde ist es derselbe.
+            # After a report limit_reset_at is 0, and a trigger without a known
+            # reset time (session activity) used to always get through because
+            # of that. Two real resets are hours apart - within half an hour
+            # it's the same one.
             last = float(
                 self.api.settings.get("limit_reset_notified_at", 0) or 0)
             if time.time() - last < 30 * 60:
                 return
-            # Markieren, bevor irgendetwas erscheint.
+            # Mark before anything appears.
             try:
                 if reset_at > 0:
                     self.api.settings["limit_reset_notified_for"] = reset_at
@@ -2410,7 +2427,7 @@ class BuddyController:
                         "Clawd")
                 except Exception:
                     pass
-        # Buddy kurz "surprise" spielen wenn er sichtbar ist
+        # Play a short "surprise" if the buddy is visible
         try:
             if self.is_alive():
                 self._q.put(("pulse", "surprise"))
@@ -2418,13 +2435,14 @@ class BuddyController:
             pass
 
     def _schedule_reset_timer(self, reset_at):
-        """Startet einen Timer-Thread der genau zur Reset-Zeit die Karte
-        feuert – unabhaengig davon ob gerade JSONL-Aktivitaet gepollt wird."""
+        """Starts a timer thread that fires the card exactly at the reset time
+        - whether or not the transcript is being polled.
+        """
         try:
             delay = max(0.0, float(reset_at) - time.time())
         except (TypeError, ValueError):
             return
-        # Cap auf 26h damit ein kaputter Parse nicht ewig einen Timer blockiert
+        # Cap at 26 h so a broken parse doesn't hold a timer forever
         if delay > 26 * 3600:
             return
         prev = getattr(self, "_reset_timer", None)
@@ -2442,25 +2460,27 @@ class BuddyController:
             pass
 
     def preview_anim(self, name, seconds=3.0):
-        """Zeigt eine bestimmte Animation fuer `seconds` Sekunden – ueberschreibt
-        die Auto-Erkennung waehrenddessen."""
+        """Shows a given animation for `seconds` seconds - overriding the
+        automatic detection meanwhile.
+        """
         if self.is_alive():
             self._q.put(("preview", (name, float(seconds))))
 
     def jump_to(self, x, y):
-        """Buddy exakt auf (x,y) setzen."""
+        """Put the buddy exactly at (x, y)."""
         if self.is_alive():
             self._q.put(("jump", (int(x), int(y))))
 
     def place_mode(self, on_done=None):
-        """Positionier-Modus: Buddy pulsiert damit man ihn leicht findet,
-        und der `on_done`-Callback wird nach dem ersten Drop aufgerufen
-        (typisch: Hauptfenster wiederherstellen)."""
+        """Placing mode: the buddy pulses so it is easy to find, and the
+        `on_done` callback is called after the first drop (typically: restore
+        the main window).
+        """
         self._on_place_done = on_done
         if self.is_alive():
             self._q.put(("place", True))
 
-    # ---- interner Thread ----
+    # ---- internal thread ----
     def _run(self):
         try:
             import tkinter as tk
@@ -2474,7 +2494,7 @@ class BuddyController:
         x, y = int(s.get("x", 200)), int(s.get("y", 200))
 
         root = tk.Tk()
-        root.withdraw()  # spaeter deiconify, damit initial kein Flackern
+        root.withdraw()  # deiconify later, so nothing flickers at first
         try:
             root.title("Clawd")
         except Exception:
@@ -2491,9 +2511,9 @@ class BuddyController:
             pass
         root.configure(bg=self._TRANSPARENT)
 
-        # Rahmen einlesen und Fenstermaße daraus ableiten. Die
-        # Zeichenflaeche bleibt immer FLAECHE_W x FLAECHE_H mal scale, das
-        # Fenster wird um das Padding groesser.
+        # Read the frame and derive the window size from it. The canvas always
+        # stays FLAECHE_W x FLAECHE_H times scale, the window grows by the
+        # padding.
         frame_style = _resolved_frame_style(s)
         frame_pad = _frame_pad(frame_style, scale)
         px_fl_w = FLAECHE_W * scale
@@ -2507,29 +2527,30 @@ class BuddyController:
                            highlightthickness=0, bd=0)
         canvas.pack(fill="both", expand=True)
 
-        # Rahmen (Layer 0) und Sprite-Image (Layer 1) auf Canvas.
+        # Frame (layer 0) and sprite image (layer 1) on the canvas.
         frame_items = _draw_frame_on_canvas(
             canvas, frame_style, px_w, px_h, frame_pad,
             s.get("frame_color") or "#ec7456",
             s.get("frame_label") or "CLAWD",
             self._TRANSPARENT)
 
-        # PhotoImage als Zeichenflaeche – Sprite zentriert im Innenbereich
+        # PhotoImage as the drawing surface - sprite centred inside
         img = tk.PhotoImage(width=px_fl_w, height=px_fl_h)
         sprite_id = canvas.create_image(frame_pad["l"], frame_pad["t"],
                                         anchor="nw", image=img)
         canvas.image = img
-        # Positionier-Highlight (unsichtbar bis place_mode)
+        # Placing highlight (invisible until place_mode)
         place_ring = canvas.create_rectangle(
             1, 1, px_w - 1, px_h - 1,
             outline="#ffd66b", width=3, state="hidden")
 
         def rebuild_frame(new_style, new_color, new_label, new_scale):
-            """Loescht alle Frame-Layer und zeichnet sie neu; passt Fenster-,
-            Canvas- und Bildgroesse an."""
+            """Deletes all frame layers and draws them again; adjusts window,
+            canvas and image size.
+            """
             nonlocal frame_style, frame_pad, px_fl_w, px_fl_h, px_w, px_h
             nonlocal frame_items
-            # Sprite-Zeichenflaeche und Fenster neu dimensionieren
+            # Resize the sprite canvas and the window
             frame_style = new_style
             frame_pad = _frame_pad(new_style, new_scale)
             px_fl_w = FLAECHE_W * new_scale
@@ -2544,14 +2565,14 @@ class BuddyController:
                 canvas.coords(place_ring, 1, 1, px_w - 1, px_h - 1)
             except Exception:
                 pass
-            # Alte Frame-Layer weg, neue drauf
+            # Old frame layers out, new ones in
             for fid in frame_items:
                 try: canvas.delete(fid)
                 except Exception: pass
             frame_items = _draw_frame_on_canvas(
                 canvas, frame_style, px_w, px_h, frame_pad,
                 new_color, new_label, self._TRANSPARENT)
-            # Sprite und place_ring wieder in den Vordergrund heben
+            # Bring sprite and place_ring to the front again
             try:
                 canvas.tag_raise(sprite_id)
                 canvas.tag_raise(place_ring)
@@ -2562,7 +2583,7 @@ class BuddyController:
             state["frame_style"] = frame_style
             state["frame_color"] = new_color
             state["frame_label"] = new_label
-            # Render-Cache wegwerfen – neuer BG oder Groesse.
+            # Throw away the render cache - new background or size.
             render_cache.clear()
             last_drawn["key"] = None
 
@@ -2581,18 +2602,18 @@ class BuddyController:
             "last_mtime": 0.0,
             "activity_state": "idle",
             "surprise_until": 0.0,
-            "placing": False,          # Position-Modus: dickes Highlight-Rechteck
+            "placing": False,          # position mode: thick highlight rectangle
             "place_pulse": 0.0,
             "preview_until": 0.0,
             "preview_anim": "",
-            "overlay": None,           # Vollflaechen-Toplevel im Platzier-Modus
-            "current_alpha": 0.0,      # tatsaechliche Fenster-Deckkraft (fuer Fade)
+            "overlay": None,           # full-screen toplevel in placing mode
+            "current_alpha": 0.0,      # actual window opacity (for the fade)
             "target_alpha": 0.0,
-            "was_visible": False,      # letzter apply_visibility-Zustand
+            "was_visible": False,      # last apply_visibility state
             "tick": 0,
-            "hover": False,            # Maus ueber Buddy -> transparent machen
-            # None = kein Snooze. Sonst: Fingerabdruck der Claude-Kontexte die
-            # beim Wegklicken offen waren (siehe desired_visible).
+            "hover": False,            # mouse over the buddy -> make it transparent
+            # None = no snooze. Otherwise: fingerprint of the Claude contexts
+            # open when it was sent away (see desired_visible).
             "snooze_keys": None,
             "snooze_empty_since": 0.0,
         }
@@ -2608,7 +2629,7 @@ class BuddyController:
         def on_drag(e):
             nx = root.winfo_x() + e.x - drag["x"]
             ny = root.winfo_y() + e.y - drag["y"]
-            # Raster + Bildschirmrand-Snap
+            # Grid + screen edge snap
             size_px = state.get("px_w", 20 * state["scale"])
             nx, ny = _snap_position(nx, ny, size_px)
             root.geometry(f"+{nx}+{ny}")
@@ -2629,16 +2650,16 @@ class BuddyController:
         canvas.bind("<Button-1>", on_press)
         canvas.bind("<B1-Motion>", on_drag)
         canvas.bind("<ButtonRelease-1>", on_release)
-        # Doppelklick oder Rechtsklick -> voruebergehend wegschicken (Snooze)
+        # Double-click or right-click -> send away for a while (snooze)
         canvas.bind("<Double-Button-1>",
                     lambda e: self._q.put(("hide_toggle", None)))
         canvas.bind("<Button-3>",
                     lambda e: self._q.put(("hide_toggle", None)))
-        # Maus rein/raus -> sofort transparent damit man drunter sieht
+        # Mouse in/out -> transparent at once so you can see underneath
         def _on_enter(e):
             state["hover"] = True
             state["hover_started_at"] = time.time()
-            # Sofort auf 15% Deckkraft (kein Fade)
+            # Straight to 15 % opacity (no fade)
             try:
                 target = min(state["opacity"], 0.15)
                 state["current_alpha"] = target
@@ -2650,7 +2671,7 @@ class BuddyController:
             state["hover"] = False
             state["hover_started_at"] = 0.0
             state["wink_fired_this_hover"] = False
-            # Sofort zurueck auf normale Deckkraft (kein Fade)
+            # Straight back to normal opacity (no fade)
             try:
                 if state.get("was_visible"):
                     op = state["opacity"]
@@ -2662,7 +2683,7 @@ class BuddyController:
         canvas.bind("<Enter>", _on_enter)
         canvas.bind("<Leave>", _on_leave)
 
-        # ---- Overlay fuer Platzier-Modus ----
+        # ---- Overlay for placing mode ----
         def virtual_desktop_bounds():
             if _IS_WIN:
                 try:
@@ -2712,21 +2733,21 @@ class BuddyController:
                     cv.create_line(xi, 0, xi, vh, fill="#3a3d42")
                 for yi in range(0, vh, 20):
                     cv.create_line(0, yi, vw, yi, fill="#3a3d42")
-                # 100er-Raster kraeftiger
+                # stronger every 100 px
                 for xi in range(0, vw, 100):
                     cv.create_line(xi, 0, xi, vh, fill="#5c6068", width=1)
                 for yi in range(0, vh, 100):
                     cv.create_line(0, yi, vw, yi, fill="#5c6068", width=1)
-                # Nur ESC bricht ab – ein Klick soll den Buddy greifen koennen,
-                # nicht das Overlay treffen.
+                # Only ESC cancels - a click should be able to grab the buddy,
+                # not hit the overlay.
                 ov.bind("<Escape>",
                         lambda e: end_place_mode(save_pos=False))
                 cv.bind("<Escape>",
                         lambda e: end_place_mode(save_pos=False))
-                # Das Raster darf die Maus nie sehen. Sonst faengt es den Griff
-                # nach dem Buddy ab und Platzieren tut schlicht nichts.
-                # Tastatur (ESC) kommt trotzdem an - WS_EX_TRANSPARENT
-                # betrifft nur den Maus-Treffertest.
+                # The grid must never see the mouse. Otherwise it catches the
+                # grab for the buddy and placing simply does nothing. The
+                # keyboard (ESC) still gets through - WS_EX_TRANSPARENT only
+                # affects the mouse hit test.
                 if _IS_WIN:
                     try:
                         ov.update_idletasks()
@@ -2742,23 +2763,23 @@ class BuddyController:
                     except Exception:
                         pass
 
-                # Beide Fenster sind topmost, vorn liegt der zuletzt
-                # angehobene. focus_force() holt das Overlay nach vorn, also
-                # muss der Buddy DANACH angehoben werden - nicht davor.
+                # Both windows are topmost; the one raised last is in front.
+                # focus_force() brings the overlay forward, so the buddy has to
+                # be raised AFTER that - not before.
                 try:
                     ov.update_idletasks()
                     cv.focus_set()
-                    ov.focus_force()      # ESC-Fokus; hebt das Overlay an
+                    ov.focus_force()      # ESC focus; raises the overlay
                     root.attributes("-topmost", False)
                     root.attributes("-topmost", True)
-                    root.lift()           # ... und der Buddy wieder darueber
+                    root.lift()           # ... and the buddy above it again
                 except Exception:
                     pass
                 return ov
             except Exception:
                 return None
 
-        # ---- Sichtbarkeits-Logik (mit throttled foreground-check) ----
+        # ---- Visibility (with a throttled foreground check) ----
         fg_cache = {"title": "", "tick": -999}
 
         def _fg_title(tick_count):
@@ -2771,17 +2792,16 @@ class BuddyController:
             bud = self.api.settings.get("buddy", {})
             if not bud.get("enabled"):
                 return False
-            # Buddy-Tab: immer sichtbar (auch waehrend Foreground-Racing) -
-            # ABER nur wenn das Hauptfenster auch tatsaechlich sichtbar ist.
-            # Wenn die App in den Tray minimiert wurde bleibt _current_view
-            # zwar auf "buddy" stehen, aber dann sollen die normalen
-            # Sichtbarkeits-Regeln (when_claude etc.) greifen statt Buddy
-            # ewig auf dem Desktop rumhaengen zu lassen.
+            # Buddy tab: always visible (also during foreground races) - BUT
+            # only if the main window really is visible. When the app was
+            # minimised to the tray, _current_view stays on "buddy", but then
+            # the normal visibility rules (when_claude etc.) should apply
+            # instead of leaving the buddy on the desktop forever.
             if getattr(self.api, "_current_view", "") == "buddy":
                 if self._app_window_visible():
                     return True
             fg = _fg_title(state.get("tick", 0))
-            # Session Browser vorne (auf anderem Tab) -> Buddy weg.
+            # Session Browser in front (on another tab) -> buddy gone.
             if fg.strip() == _OWN_APP_TITLE_EXACT:
                 return False
             mode = bud.get("visibility", "when_claude")
@@ -2797,16 +2817,15 @@ class BuddyController:
             return True
 
         def desired_visible():
-            """Wie _desired_visible_raw, aber mit Snooze.
+            """Like _desired_visible_raw, but with snooze.
 
-            Doppel-/Rechtsklick blendet den Buddy nur voruebergehend aus - er
-            bleibt in den Settings aktiviert. Zurueck kommt er sobald ein
-            NEUER Claude-Kontext auftaucht (neues Terminal) oder alle
-            weggeklickten Terminals zu sind.
+            Double/right-click only hides the buddy for a while - it stays
+            enabled in the settings. It comes back as soon as a NEW Claude
+            context appears (a new terminal) or all terminals it was sent away
+            from are closed.
 
-            Bewusst NICHT beendet wird der Snooze durch blosses Alt-Tabben:
-            dass der Buddy nach den normalen Regeln gerade unsichtbar ist
-            heisst nicht, dass der User ihn wiederhaben will.
+            Deliberately NOT ended by mere Alt+Tab: the buddy being invisible
+            by the normal rules right now doesn't mean the user wants it back.
             """
             want = _desired_visible_raw()
             snooze = state.get("snooze_keys")
@@ -2816,8 +2835,8 @@ class BuddyController:
                     getattr(self.api, "_current_view", "") == "buddy"
                     and self._app_window_visible())
                 if state.get("placing") or on_buddy_tab:
-                    # Buddy-Tab offen oder Platzier-Modus -> immer zeigen,
-                    # sonst sucht der User im Leeren.
+                    # Buddy tab open or placing mode -> always show it,
+                    # otherwise the user searches in vain.
                     state["snooze_keys"] = None
                     state["snooze_empty_since"] = 0.0
                 else:
@@ -2831,12 +2850,13 @@ class BuddyController:
             return want
 
         _visible = {"v": None}
-        state["invisible_since"] = 0.0  # Zeit seit want=False (0 wenn sichtbar)
+        state["invisible_since"] = 0.0  # time since want=False (0 when visible)
 
         def apply_visibility():
             want = desired_visible()
-            # Fade-Ziel aktualisieren – nicht sofort withdraw/deiconify.
-            # Bei Maus-Hover deutlich transparenter (max 20% der eingest. Opacity).
+            # Update the fade target - no immediate withdraw/deiconify. On
+            # mouse hover clearly more transparent (at most 20 % of the set
+            # opacity).
             if want:
                 if state.get("hover"):
                     state["target_alpha"] = min(state["opacity"], 0.15)
@@ -2845,11 +2865,12 @@ class BuddyController:
                 state["invisible_since"] = 0.0
             else:
                 state["target_alpha"] = 0.0
-                # Merken seit wann "unsichtbar gewollt" - fuer Selbst-Heiler
+                # Remember since when "invisible" is wanted - for the
+                # self-healer
                 if state["invisible_since"] == 0.0:
                     state["invisible_since"] = time.time()
             if want and not state["was_visible"]:
-                # Reingekommen -> Fenster zeigen (transparent) und Fade starten
+                # Came in -> show the window (transparent) and start the fade
                 try:
                     root.attributes("-alpha", 0.0)
                     state["current_alpha"] = 0.0
@@ -2858,9 +2879,9 @@ class BuddyController:
                     pass
             state["was_visible"] = want
             _visible["v"] = want
-            # Selbst-Heiler: wenn wir seit >4s unsichtbar sein sollen aber
-            # das Fenster noch da rumhaengt (Fade-Loop gecrasht, tk-Bug, was
-            # auch immer), hart wegschicken.
+            # Self-healer: if we should have been invisible for >4 s but the
+            # window is still around (fade loop crashed, Tk bug, whatever),
+            # send it away hard.
             if (not want) and state["invisible_since"] > 0 \
                     and (time.time() - state["invisible_since"]) > 4.0:
                 try:
@@ -2871,7 +2892,7 @@ class BuddyController:
                     pass
 
         def step_fade():
-            # Naehert current_alpha an target_alpha an. ~180 ms Total.
+            # Moves current_alpha towards target_alpha. ~180 ms in total.
             cur = state["current_alpha"]
             tgt = state["target_alpha"]
             if abs(cur - tgt) < 0.02:
@@ -2897,15 +2918,15 @@ class BuddyController:
             except Exception:
                 pass
 
-        # ---- Aktivitaets-Detection (verbessert nach Codex-Analyse) ----
-        # Status-Check jetzt mtime-getrieben: bei neuer mtime sofort pruefen,
-        # sonst throttlen. State-Stabilisierung: "coding" bleibt stabil bei
-        # frischer Aktivitaet, kurze Zwischenzustaende unterbrechen nicht.
+        # ---- Activity detection ----
+        # Status check driven by mtime: check at once on a new mtime, otherwise
+        # throttled. State stabilisation: "coding" stays steady while activity is
+        # fresh, short in-between states don't interrupt it.
         state["last_status_check"] = 0.0
         state["last_known_mtime"] = 0.0
         state["is_limited"] = False
         state["limit_type"] = None
-        state["limited_until"] = 0.0  # Hysterese: Limit bleibt bis hier
+        state["limited_until"] = 0.0  # hysteresis: the limit stays until then
         state["is_waiting"] = False
         state["is_awaiting_approval"] = False
         state["last_block_type"] = None
@@ -2913,25 +2934,25 @@ class BuddyController:
         state["has_pending_tool"] = False
         state["hook_zustand"] = None
         state["internal_state"] = "no_session"
-        # State-Stabilisierung: coding/tool_running bleibt stabil
+        # State stabilisation: coding/tool_running stays steady
         state["stable_state"] = None
         state["stable_since"] = 0.0
-        state["last_frame_at"] = 0.0  # Frame-Rate getrennt von State-Polling
+        state["last_frame_at"] = 0.0  # frame rate separate from state polling
         state["hover_started_at"] = 0.0
         state["wink_until"] = 0.0
         state["last_alt_swap"] = 0.0
         state["use_alt"] = False
 
-        # States die "coding" blockieren duerfen (hohe Prioritaet)
+        # States that may interrupt "coding" (high priority)
         _HIGH_PRIO_STATES = {"done", "tool_pending_approval", "rate_limited",
                             "auth_required", "api_overloaded", "no_session"}
-        # States die als "aktiv arbeitend" gelten
+        # States that count as "actively working"
         _WORKING_STATES = {"tool_running", "processing_tool_result",
                           "responding_text", "thinking", "user_sent_prompt"}
 
         def detect_state():
             now = time.time()
-            # mtime-Check: immer schnell (alle 500ms)
+            # mtime check: always quick (every 500 ms)
             if now - state["last_mtime_check"] > 0.5:
                 state["last_mtime_check"] = now
                 pdir = ""
@@ -2944,7 +2965,8 @@ class BuddyController:
                 state["last_known_mtime"] = new_mtime
                 state["last_mtime"] = new_mtime
 
-                # Status-Check: sofort bei mtime-Aenderung, sonst max alle 2s
+                # Status check: at once when the mtime changes, otherwise at
+                # most every 2 s
                 should_check = mtime_changed or (now - state["last_status_check"] > 2.0)
 
                 if new_mtime > 0 and should_check:
@@ -2954,7 +2976,7 @@ class BuddyController:
                     except Exception:
                         status = {"internal_state": "no_session", "is_limit": False}
 
-                    # Limit mit Hysterese: bleibt aktiv bis reset_at oder 60s
+                    # Limit with hysteresis: stays until reset_at or 60 s
                     new_limited = bool(status.get("is_limit"))
                     new_limit_type = status.get("limit_type")
                     reset_at = float(status.get("reset_at") or 0.0)
@@ -2965,7 +2987,7 @@ class BuddyController:
                         if reset_at > 0:
                             state["limited_until"] = reset_at
                         else:
-                            # Kein reset_at: 60s Hysterese
+                            # No reset_at: 60 s hysteresis
                             state["limited_until"] = now + 60
                         # Remember the reset time - only for a real usage limit.
                         try:
@@ -2978,9 +3000,9 @@ class BuddyController:
                         except Exception:
                             pass
                     elif state["is_limited"]:
-                        # Limit aufheben nur wenn Hysterese abgelaufen
+                        # Lift the limit only once the hysteresis has run out
                         if now > state["limited_until"]:
-                            # Erfolgreiche neue Aktivitaet -> Limit aufheben
+                            # New successful activity -> lift the limit
                             int_state = status.get("internal_state", "")
                             # "Limit is back" only after a real usage limit.
                             # An overloaded API or a sign-in error also block
@@ -3011,18 +3033,17 @@ class BuddyController:
             age = now - state["last_mtime"]
             int_state = state.get("internal_state", "unknown_active")
 
-            # HIGH-PRIO States: sofort anzeigen
+            # HIGH-PRIO states: show at once
             if state["is_limited"] and age < 3600:
                 return "limit"
             if state["is_awaiting_approval"] and age < 300:
                 return "awaiting_approval"
 
-            # Was nur der Hook weiss: ein Fehler, eine Verdichtung, ein
-            # Subagent. Das steht vor den Arbeitszustaenden - waehrend einer
-            # Verdichtung sieht das Protokoll aus wie Stillstand, und ein
-            # Fehler ist die wichtigere Nachricht als "arbeitet".
-            # Danach faellt es von selbst wieder heraus: die Meldung
-            # veraltet, und der naechste Durchgang sieht sie nicht mehr.
+            # What only the hook knows: a failure, a compaction, a subagent.
+            # This comes before the working states - during a compaction the
+            # transcript looks like a standstill, and a failure is the more
+            # important news than "working". It drops out by itself afterwards:
+            # the report goes stale and the next pass no longer sees it.
             hook_zustand = state.get("hook_zustand")
             if hook_zustand in ("error", "compact", "subagent") and age < 300:
                 return hook_zustand
@@ -3037,16 +3058,15 @@ class BuddyController:
             if int_state == "done" and age < 180:
                 return "waiting"
 
-            # Arbeitszustaende. Frueher galt hier: einmal "active", und die
-            # naechsten FUENF MINUTEN blieb es dabei, egal was Claude
-            # tatsaechlich tat. Das sollte Flackern verhindern, war als Mittel
-            # aber viel zu grob - Clawd stand minutenlang auf "arbeitet",
-            # waehrend Claude laengst nachdachte oder Text schrieb. Genau
-            # deshalb passten die Animationen so oft nicht.
+            # Working states. It used to be: once "active", it stayed so for
+            # the next FIVE MINUTES, whatever Claude actually did. That was
+            # meant to prevent flicker but was far too blunt - Clawd stood on
+            # "working" for minutes while Claude was long thinking or writing
+            # text. That is exactly why the animations so often didn't fit.
             #
-            # Jetzt folgt der Zustand dem Geschehen; gegen Flackern reicht die
-            # kurze Standzeit (_STATE_DEBOUNCE_S), die weiter unten beim
-            # Anim-Wechsel greift.
+            # Now the state follows what happens; against flicker the short
+            # standing time (_STATE_DEBOUNCE_S) further down, at the animation
+            # change, is enough.
             if int_state in _WORKING_STATES and age < 300:
                 if state["stable_state"] != int_state:
                     state["stable_state"] = int_state
@@ -3055,21 +3075,21 @@ class BuddyController:
                     return "thinking"
                 if int_state == "tool_pending_approval":
                     return "awaiting_approval"
-                # Laeuft gerade ein Werkzeug, zeigt der Buddy welches. Nur
-                # solange es noch kein Ergebnis gibt - sonst stuende die
-                # Lupe auch dann noch da, wenn die Suche laengst vorbei ist.
+                # While a tool is running, the buddy shows which one. Only as
+                # long as there's no result yet - otherwise the magnifier would
+                # still be there long after the search is over.
                 if state.get("has_pending_tool"):
                     phase = werkzeug_zustand(state.get("last_tool_name"))
                     if phase:
                         return phase
                 return "active"
 
-            # Nicht mehr aktiv arbeitend - stable state zuruecksetzen
+            # No longer actively working - reset the stable state
             if int_state not in _WORKING_STATES:
                 state["stable_state"] = None
                 state["stable_since"] = 0.0
 
-            # DONE vs IDLE: done nur bei end_turn, idle durch Zeit
+            # DONE vs IDLE: done only on end_turn, idle by time
             if state["is_waiting"] and age < 180:
                 return "waiting"
             if age < 300:
@@ -3078,18 +3098,18 @@ class BuddyController:
                 return "idle"
             return "sleep"
 
-        # ---- Anim wechseln ----
+        # ---- Switch anim ----
         def choose_anim():
             bud = self.api.settings.get("buddy", {})
             now = time.time()
-            # Preview-Test aus dem Buddy-Tab hat hoechste Prioritaet
+            # A preview from the buddy tab has the highest priority
             if now < state["preview_until"] and state["preview_anim"] in BUDDY_ANIMS:
                 return state["preview_anim"]
-            # Surprise-Pulse (z.B. Reset-Karte oder Test-Button)
+            # Surprise pulse (e.g. reset card or test button)
             if now < state["surprise_until"]:
                 return BUDDY_STATE_MAP["surprise"]
-            # Wink-Easter-Egg: ein Mal pro Hover-Session zwinkern nach 10s
-            # Dwell. Weiter zwinkern erst nach neuem Mouse-Leave/Enter.
+            # Wink easter egg: wink once per hover after 10 s of dwelling. Wink
+            # again only after a new mouse leave/enter.
             if state.get("hover") and state["hover_started_at"] > 0 \
                     and not state.get("wink_fired_this_hover"):
                 dwell = now - state["hover_started_at"]
@@ -3098,7 +3118,7 @@ class BuddyController:
                     state["wink_until"] = now + 2.5
             if now < state["wink_until"]:
                 return BUDDY_STATE_MAP["wink"]
-            # Party-Modus mit waehlbarem Stil (bounce oder sway)
+            # Party mode with a choice of style (bounce or sway)
             if bud.get("party"):
                 style = str(bud.get("party_style", "bounce")).lower()
                 if style == "sway":
@@ -3106,15 +3126,15 @@ class BuddyController:
                 return BUDDY_STATE_MAP["party"]
             act = detect_state()
             state["activity_state"] = act
-            # Ein State = eine Anim, so lang der State anhaelt. Kein Rotieren
-            # zwischen "work coding" und "write" alle 30s mehr - der User hat
-            # zu Recht gesagt: wenn Claude 10 Min codet soll auch 10 Min
-            # "work coding" laufen. Weniger Bewegung im Augenwinkel.
-            # ("write" und "think" sind weiter ueber die Preview-Kachel im
-            # Buddy-Tab antestbar, nur nicht mehr in der Auto-Rotation.)
+            # One state = one animation, as long as the state lasts. No more
+            # rotating between "work coding" and "write" every 30 s - the user
+            # rightly said: if Claude codes for 10 minutes, "work coding"
+            # should run for 10 minutes. Less movement in the corner of the
+            # eye. ("write" and "think" can still be tried from the preview
+            # tile in the buddy tab, just not in the automatic rotation.)
             return BUDDY_STATE_MAP.get(act, "idle breathe")
 
-        # ---- Rendering (mit Frame-Cache) ----
+        # ---- Rendering (with a frame cache) ----
         render_cache = {}
         last_drawn = {"key": None}
 
@@ -3126,15 +3146,14 @@ class BuddyController:
                 return
             frame_idx = state["frame"] % len(frames)
             sc = state["scale"]
-            # Ohne Rahmen wird die Hintergrundflaeche durchsichtig - Windows
-            # blendet den Chroma-Key aus, uebrig bleibt das Motiv. Mit Rahmen
-            # bleibt die dunkle Flaeche stehen; ein Rahmen um nichts herum
-            # saehe seltsam aus.
+            # Without a frame the background becomes transparent - Windows
+            # hides the chroma key and leaves the figure. With a frame the dark
+            # area stays; a frame around nothing would look odd.
             #
-            # Beim Platzieren wieder deckend: Windows laesst Klicks durch die
-            # durchsichtigen Stellen hindurch. Ohne diese Ausnahme liesse sich
-            # der Buddy nur noch am Koerper anfassen, und genau dort will man
-            # ihn beim Verschieben am wenigsten treffen muessen.
+            # Opaque again while placing: Windows lets clicks through the
+            # transparent parts. Without this exception the buddy could only be
+            # grabbed by its body, and that's exactly where you least want to
+            # have to hit it when moving it.
             bg_fill = (self._TRANSPARENT
                        if (state["frame_style"] == "off" and not state["placing"])
                        else "#14100e")
@@ -3148,8 +3167,8 @@ class BuddyController:
             if rows_data is None:
                 palette = anim["palette"]
                 f = frames[frame_idx]
-                # 0 ist „nicht gesetzt", der zweite Wert ist die eigene
-                # Hintergrundflaeche des Sprites - beides zaehlt als leer.
+                # 0 is "not set", the second value is the sprite's own
+                # background - both count as empty.
                 hg_idx = _hintergrund_index(f)
                 zellen = flaeche_zellen(f, hg_idx)
                 rows_data = []
@@ -3188,8 +3207,8 @@ class BuddyController:
                             pass
                         return False
                     elif cmd == "refresh":
-                        # Buddy-Einstellungen neu einlesen. Wer an den
-                        # Einstellungen dreht will ihn sehen -> Snooze weg.
+                        # Read the buddy settings again. Whoever touches the
+                        # settings wants to see it -> snooze off.
                         state["snooze_keys"] = None
                         state["snooze_empty_since"] = 0.0
                         new = self.api.settings.get("buddy", {})
@@ -3198,8 +3217,8 @@ class BuddyController:
                         new_style = _resolved_frame_style(new)
                         new_color = new.get("frame_color") or "#ec7456"
                         new_label = new.get("frame_label") or "CLAWD"
-                        # Sprite-/Fenster-/Frame-Rebuild wenn irgendwas
-                        # dimensions- oder styleaenderndes anliegt.
+                        # Rebuild sprite/window/frame if anything changing size
+                        # or style is pending.
                         if (new_scale != state["scale"] or
                                 new_style != state["frame_style"] or
                                 new_color != state["frame_color"] or
@@ -3212,10 +3231,10 @@ class BuddyController:
                                 state["target_alpha"] = new_op
                         _visible["v"] = None
                     elif cmd == "hide_toggle":
-                        # Doppel-/Rechtsklick -> nur wegschnoozen. Der Buddy
-                        # bleibt in den Settings aktiviert und der Thread
-                        # laeuft weiter; er kommt beim naechsten neuen
-                        # Claude-Terminal von selbst zurueck.
+                        # Double/right-click -> just snooze. The buddy stays
+                        # enabled in the settings and the thread keeps running;
+                        # it comes back by itself with the next new Claude
+                        # terminal.
                         state["snooze_keys"] = _claude_context_keys()
                         state["snooze_empty_since"] = 0.0
                         _visible["v"] = None
@@ -3229,7 +3248,7 @@ class BuddyController:
                             root.attributes("-topmost", True)
                         except Exception:
                             pass
-                        # Vollflaechen-Overlay mit Grid einblenden
+                        # Show the full-screen overlay with the grid
                         if state.get("overlay") is None:
                             state["overlay"] = build_overlay()
                     elif cmd == "preview":
@@ -3239,8 +3258,8 @@ class BuddyController:
                             state["preview_until"] = time.time() + seconds
                     elif cmd == "jump":
                         nx, ny = val
-                        # Fenstergroesse inkl. Rahmen (state["px_w"]) fuer korrektes
-                        # Edge-Snap, nicht nur Sprite-Groesse.
+                        # Window size including the frame (state["px_w"]) for a
+                        # correct edge snap, not just the sprite size.
                         size_px = state.get("px_w", 20 * state["scale"])
                         nx, ny = _snap_position(nx, ny, size_px)
                         try:
@@ -3257,7 +3276,7 @@ class BuddyController:
                 pass
             return True
 
-        # ---- Haupt-Loop (via after()) ----
+        # ---- Main loop (via after()) ----
         def tick():
             if not self._alive:
                 try:
@@ -3271,11 +3290,11 @@ class BuddyController:
             apply_visibility()
             step_fade()
             chosen = choose_anim()
-            # Debounce: nicht bei jedem 300ms-Tick zwischen Anims flackern.
-            # Neue Ziel-Anim muss _STATE_DEBOUNCE_S lang stabil gewuenscht sein
-            # bevor gewechselt wird. Ausnahmen (sofort schalten): high-priority
-            # Signale wie allow/limit/surprise/wink/preview - der User soll sie
-            # ohne Verzoegerung sehen.
+            # Debounce: don't flicker between animations on every 300 ms tick.
+            # A new target animation has to be wanted steadily for
+            # _STATE_DEBOUNCE_S before switching. Exceptions (switch at once):
+            # high-priority signals like allow/limit/surprise/wink/preview -
+            # the user should see them without delay.
             _priority = {"limit", "allow", "expression surprise",
                          "expression wink"}
             now = time.time()
@@ -3296,19 +3315,18 @@ class BuddyController:
                         state["pending_anim"] = None
                         state["pending_since"] = 0.0
             else:
-                # Ziel-Anim = aktuelle Anim -> pending zuruecksetzen
+                # Target animation = current one -> reset pending
                 if state.get("pending_anim") is not None:
                     state["pending_anim"] = None
                     state["pending_since"] = 0.0
             self._pub_anim = state["anim"]
             self._pub_limit = (bool(state.get("is_limited")),
                                float(state.get("limited_until") or 0.0))
-            # Wo der Buddy steht, zum Mitlesen: die Reset-Karte kommt oben
-            # rechts herein und wuerde sonst unter ihm landen. Bewusst
-            # unabhaengig davon, ob er gerade eingeblendet ist - dieselbe
-            # Meldung weckt ihn ja auf ("surprise"), er waere also Sekunden
-            # spaeter doch da. Der Platz gehoert ihm, auch wenn er gerade
-            # nicht hinschaut.
+            # Where the buddy is, to read along: the reset card comes in at the
+            # top right and would otherwise land under it. Deliberately whether
+            # or not it's shown right now - the same message wakes it
+            # ("surprise"), so it would be there seconds later anyway. The spot
+            # is its own even when it isn't looking.
             rect = None
             try:
                 rect = (root.winfo_x(), root.winfo_y(),
@@ -3317,11 +3335,11 @@ class BuddyController:
                 pass
             self._pub_rect = rect
 
-            # Haengengebliebenes Hover aufloesen. Durchsichtig wird der Buddy
-            # ueber <Enter>, zurueck ueber <Leave> - und <Leave> kommt nicht
-            # zuverlaessig an, wenn ihn ein anderes Fenster ueberdeckt oder die
-            # Maus in einem Rutsch aus dem Bild faehrt. Dann stuende er auf
-            # Dauer-15%. Die Mausposition weiss es besser als das Ereignis.
+            # Resolve a stuck hover. The buddy turns transparent on <Enter> and
+            # back on <Leave> - and <Leave> doesn't arrive reliably when
+            # another window covers it or the mouse leaves in one go. It would
+            # then stay at 15 % for good. The mouse position knows better than
+            # the event.
             if state.get("hover") and rect:
                 try:
                     mx, my = root.winfo_pointerxy()
@@ -3330,13 +3348,14 @@ class BuddyController:
                         _on_leave(None)
                 except Exception:
                     pass
-            # Frame-Rate getrennt von tick-Rate: Frame-Advance nur alle
-            # _FRAME_MS, aber tick bleibt schnell fuer Visibility/Fade/Hover.
+            # Frame rate separate from the tick rate: advance the frame only
+            # every _FRAME_MS, but keep the tick fast for
+            # visibility/fade/hover.
             if state["current_alpha"] > 0.01:
                 if now - state["last_frame_at"] >= self._FRAME_MS / 1000.0:
                     render_frame()
                     state["last_frame_at"] = now
-            # Place-Mode: Rahmen pulsieren fuer bessere Sichtbarkeit
+            # Place mode: pulse the frame so it is easier to see
             if state["placing"]:
                 state["place_pulse"] = (state["place_pulse"] + 0.14) % 6.283
                 import math
@@ -3358,16 +3377,15 @@ class BuddyController:
 
 
 # --------------------------------------------------------------------------- #
-#  Limit-Reset-Karte: schwebende Karte oben rechts, bleibt bis Klick weg
+#  Limit-reset card: floats at the top right, stays until clicked away
 # --------------------------------------------------------------------------- #
 def _dodge_y(x, y, w, h, avoid, screen_h, gap=14, margin=8):
-    """Schiebt ein Fenster senkrecht aus `avoid` heraus.
+    """Moves a window vertically out of `avoid`.
 
-    Gedacht fuer die Reset-Karte, die oben rechts hereinkommt - genau dort, wo
-    viele ihren Buddy stehen haben. Der Buddy steht, wo der Nutzer ihn
-    hingestellt hat, also weicht die Karte aus: erst darunter, sonst darueber.
-    Passt beides nicht, bleibt es beim alten Platz - dann ist der Bildschirm
-    ohnehin zu klein fuer beides.
+    Meant for the reset card that comes in at the top right - exactly where
+    many keep their buddy. The buddy stays where the user put it, so the card
+    gives way: below it first, otherwise above. If neither fits, it keeps the
+    old spot - the screen is too small for both then anyway.
     """
     if not avoid:
         return y
@@ -3389,18 +3407,18 @@ def _dodge_y(x, y, w, h, avoid, screen_h, gap=14, margin=8):
 
 
 class LimitResetToast:
-    """Zeigt eine Anthropic-Style-Karte oben rechts am Bildschirm die den User
-    darueber informiert dass sein Claude-Limit zurueckgesetzt wurde. Karte
-    bleibt sichtbar bis irgendwo drauf geklickt wird (nicht verpassbar).
-    Laeuft in eigenem Daemon-Thread mit eigenem tkinter-Root."""
+    """Shows a card at the top right of the screen telling the user that their
+    Claude limit has reset. It stays until clicked anywhere (can't be missed).
+    Runs in its own daemon thread with its own Tk root.
+    """
 
-    # Anthropic-Palette (warmes Off-Cream + tiefes warmes Braun)
-    _BG_KEY = "#ff00fe"          # Chroma-Key fuer echte Rundungen
-    _CARD = "#f5f2eb"            # warmes Off-Cream (Anthropic-Papier)
+    # Anthropic palette (warm off-cream + deep warm brown)
+    _BG_KEY = "#ff00fe"          # chroma key for real rounded corners
+    _CARD = "#f5f2eb"            # warm off-cream (Anthropic paper)
     _CARD_HOVER = "#efeadf"
     _ACCENT = "#d97757"          # Claude-Orange
     _ACCENT_SOFT = "#e8a889"     # heller Ring
-    _TITLE = "#1a1815"           # tiefes warmes Braun
+    _TITLE = "#1a1815"           # deep warm brown
     _SUBTLE = "#6b6660"
     _CLOSE = "#8a857f"
     _CLOSE_HOVER = "#1a1815"
@@ -3410,10 +3428,10 @@ class LimitResetToast:
         self._t = None
 
     def show(self, title=None, subtitle=None, avoid=None):
-        # Erst hier uebersetzen, nicht als Standardwert im Kopf: Standardwerte
-        # werden beim Import ausgewertet, da steht die Sprache noch nicht fest.
-        # `avoid` ist ein Rechteck (x, y, w, h), das die Karte freilassen soll -
-        # der Buddy steht bei vielen oben rechts, genau im Anflugweg.
+        # Translate only here, not as a default in the signature: defaults are
+        # evaluated at import, when the language isn't known yet. `avoid` is a
+        # rectangle (x, y, w, h) the card should keep clear of - for many the
+        # buddy sits at the top right, right in its path.
         title = title or t("Dein Claude-Limit ist zurückgesetzt")
         subtitle = subtitle or t("Du kannst weitermachen")
         if self._alive:
@@ -3429,7 +3447,7 @@ class LimitResetToast:
             pass
 
     def _rounded_rect(self, cv, x1, y1, x2, y2, r, fill, outline=""):
-        """Zeichnet ein Rechteck mit runden Ecken auf einen Canvas."""
+        """Draws a rectangle with rounded corners on a canvas."""
         pts = [
             x1 + r, y1,  x2 - r, y1,
             x2, y1,  x2, y1 + r,
@@ -3517,7 +3535,7 @@ class LimitResetToast:
         def _redraw(hover):
             cv.delete("all")
             card_fill = self._CARD_HOVER if hover else self._CARD
-            # Karte mit Rundungen
+            # Card with rounded corners
             state["card_id"] = self._rounded_rect(
                 cv, 0, 0, W, H, px(12), fill=card_fill)
             # Small orange dot on the left (no text or icon in it)
@@ -3616,12 +3634,13 @@ class LimitResetToast:
 
 
 # --------------------------------------------------------------------------- #
-#  System-Tray (X = App in Hintergrund)
+#  System tray (X = app in the background)
 # --------------------------------------------------------------------------- #
 class TrayManager:
-    """System-Tray-Icon damit die App im Hintergrund weiterlaeuft wenn der
-    User auf X klickt. Rechtsklick → Menue mit Oeffnen/Beenden. Linksklick
-    → App wieder zeigen."""
+    """System tray icon so the app keeps running in the background when the
+    user clicks X. Right-click -> menu with Open/Quit. Left-click -> show the
+    app again.
+    """
 
     def __init__(self, get_window, on_quit):
         self.get_window = get_window
@@ -3639,8 +3658,8 @@ class TrayManager:
             return
 
         icon_img = None
-        # Reihenfolge: bevorzugt .ico (App-Icon, immer im Build), dann logo.png,
-        # dann farbiges Fallback-Quadrat.
+        # Order: .ico preferred (app icon, always in the build), then logo.png,
+        # then a coloured fallback square.
         for candidate in ("claude_sessions.ico", "logo.png"):
             try:
                 icon_img = Image.open(_resource(candidate))
@@ -3666,9 +3685,9 @@ class TrayManager:
             except Exception:
                 pass
 
-        # Beschriftung als Funktion, nicht als fester Text: pystray fragt sie
-        # beim Aufklappen ab, damit stimmt das Menue sofort nach einem
-        # Sprachwechsel - ohne das Icon neu aufbauen zu muessen.
+        # Labels as functions, not fixed text: pystray asks for them when the
+        # menu opens, so the menu is right straight after a language change -
+        # without rebuilding the icon.
         menu = pystray.Menu(
             pystray.MenuItem(lambda item: t("Öffnen"), _open, default=True),
             pystray.MenuItem(lambda item: t("Beenden"), _quit),
@@ -3701,11 +3720,11 @@ class TrayManager:
             win.restore()
         except Exception:
             pass
-        # Notausgang: steht das Fenster ausserhalb der Bildschirme oder ragt
-        # es oben heraus (Monitor abgesteckt, Anordnung geaendert), rueckt
-        # "Oeffnen" es wieder zurecht. Sonst waere es ueber das Tray-Menue
-        # nicht mehr erreichbar. Nur falls kein Fensterhandle zu finden war,
-        # bleibt der alte Weg ueber die Fenstermitte.
+        # Escape hatch: if the window is outside all screens or sticks out at
+        # the top (monitor unplugged, layout changed), "Open" puts it back.
+        # Otherwise it would be out of reach from the tray menu. Only if no
+        # window handle could be found does the old way through the window's
+        # centre remain.
         if not _fit_main_window_now():
             try:
                 w, h = int(win.width or 1180), int(win.height or 760)
@@ -3724,15 +3743,16 @@ class TrayManager:
 
 
 # --------------------------------------------------------------------------- #
-#  API (von JavaScript aufrufbar)
+#  API (callable from JavaScript)
 # --------------------------------------------------------------------------- #
 def _png_rgba(width, height, rows):
-    """Minimales RGBA-PNG als data-URI. `rows` ist eine Liste von bytearrays
-    (je 4*width Bytes). Pillow waere hier ein Import zu viel - PNG mit zlib
-    selbst zu schreiben sind zwanzig Zeilen."""
+    """Minimal RGBA PNG as a data URI. `rows` is a list of bytearrays (4*width
+    bytes each). Pillow would be one import too many here - writing a PNG with
+    zlib is twenty lines.
+    """
     raw = bytearray()
     for r in rows:
-        raw.append(0)          # Filter "None" pro Zeile
+        raw.append(0)          # filter "None" per row
         raw += r
 
     def chunk(tag, data):
@@ -3748,22 +3768,21 @@ def _png_rgba(width, height, rows):
 
 
 def _sprite_icon_png(anim, box_px=40):
-    """Erster Frame einer Animation, auf die Figur zugeschnitten, quadratisch
-    aufgefuellt und mit durchsichtigem Rand.
+    """First frame of an animation, cropped to the figure, padded to a square
+    and with a transparent margin.
 
-    Zugeschnitten wird gegen zwei "leere" Werte: Index 0 (nie gesetzt) und den
-    Wert der linken oberen Ecke - das ist bei diesen Sprites die schwarze
-    Hintergrundflaeche. Die Ausmasse werden ueber ALLE Frames bestimmt, sonst
-    wackelt das Bild je nachdem welcher Frame gerade dran ist.
+    Cropped against two "empty" values: index 0 (never set) and the value of
+    the top-left corner - with these sprites that's the black background. The
+    extent is taken over ALL frames, otherwise the picture wobbles depending on
+    the frame.
 
-    Quadratisch aufgefuellt statt auf die Kachel gedehnt: die Figur ist
-    breiter als hoch, gedehnt saehe sie gequetscht aus.
+    Padded to a square instead of stretched to the tile: the figure is wider
+    than tall and would look squashed.
 
-    Das Bild wird in genau der Kantenlaenge geliefert, in der es auch
-    angezeigt wird (`box_px`), und die Figur darin mit GANZZAHLIGEM Faktor
-    vergroessert. Ein hoeher aufgeloestes Bild per CSS herunterzurechnen sah
-    matschig aus - bei Pixelgrafik zerfaellt jede krumme Skalierung, aus
-    108 px auf 34 wird Brei.
+    The image comes in exactly the size it's shown at (`box_px`), the figure
+    enlarged by a WHOLE-NUMBER factor. Scaling a higher-resolution image down
+    with CSS looked mushy - pixel art falls apart with any uneven scaling, 108
+    px down to 34 turns to mush.
     """
     if not anim or not anim.get("frames"):
         return ""
@@ -3780,9 +3799,9 @@ def _sprite_icon_png(anim, box_px=40):
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
     bw, bh = x1 - x0 + 1, y1 - y0 + 1
 
-    scale = max(1, box_px // max(bw, bh))     # ganzzahlig, sonst wird es Brei
+    scale = max(1, box_px // max(bw, bh))     # whole number, otherwise it turns to mush
     mw, mh = bw * scale, bh * scale
-    ox, oy = (box_px - mw) // 2, (box_px - mh) // 2   # im Kaesten zentrieren
+    ox, oy = (box_px - mw) // 2, (box_px - mh) // 2   # centre in the box
 
     frame = frames[0]
     leer = bytes((0, 0, 0, 0))
@@ -3810,18 +3829,18 @@ def _sprite_icon_png(anim, box_px=40):
 # --------------------------------------------------------------------------- #
 #  Plugins
 # --------------------------------------------------------------------------- #
-# Ein Plugin ist ein Ordner mit einem Manifest und einer ui.js, die einen
-# eigenen Tab fuellt. Die ui.js laeuft im Fenster und kommt an Daten nur ueber
-# den Host - sie hat weder Dateisystem noch Token. Nur Plugins, die im
-# Manifest "native" verlangen, duerfen zusaetzlich Python mitbringen; die
-# brauchen eine gruendliche Pruefung, bevor sie in den Katalog kommen.
+# A plugin is a folder with a manifest and a ui.js that fills a tab of its
+# own. The ui.js runs in the window and gets data only through the host - it
+# has neither the file system nor a token. Only plugins that ask for
+# "native" in their manifest may bring Python as well; those need a thorough
+# review before they go into the catalogue.
 #
-#   <PLUGINS_DIR>/<kennung>/<version>/manifest.json
-#                                    /ui.js
-#                                    /backend.py   (nur mit "native")
+#   <PLUGINS_DIR>/<id>/<version>/manifest.json
+#                               /ui.js
+#                               /backend.py   (only with "native")
 #
-# Der Code liegt bewusst nicht in ~/.claude: dort stehen Einstellungen, die
-# Leute sichern und synchronisieren - fremder Programmcode gehoert da nicht hin.
+# The code deliberately doesn't live in ~/.claude: that holds settings people
+# back up and sync - other people's program code doesn't belong there.
 PLUGIN_API = 1
 PLUGIN_PERMISSIONS = ("usage", "sessions", "network", "native")
 PLUGINS_DIR = os.environ.get("CSB_PLUGINS_DIR") or os.path.join(
@@ -3831,17 +3850,16 @@ _PLUGIN_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{1,31}$")
 
 
 def plugins_abgeschaltet():
-    """Notausgang: Start mit gedrueckter Shift-Taste laedt kein Plugin.
+    """Escape hatch: starting with Shift held down loads no plugin.
 
-    Ein Plugin, das beim Start quer schlaegt, darf die App nicht unbenutzbar
-    machen - sonst kommt niemand mehr an den Schalter, mit dem er es wieder
-    los wird.
+    A plugin that misbehaves at start must not make the app unusable -
+    otherwise nobody could reach the switch to get rid of it.
     """
     if os.environ.get("CSB_NO_PLUGINS"):
         return True
     if _IS_WIN:
         try:
-            # VK_SHIFT; das hohe Bit bedeutet "gerade gedrueckt".
+            # VK_SHIFT; the high bit means "held down right now".
             return bool(ctypes.windll.user32.GetAsyncKeyState(0x10) & 0x8000)
         except Exception:
             return False
@@ -3849,7 +3867,9 @@ def plugins_abgeschaltet():
 
 
 def _manifest_lesen(ordner, kennung, version):
-    """Manifest pruefen. Rueckgabe (info, fehler) - genau eins davon ist leer."""
+    """Check the manifest. Returns (info, error) - exactly one of them is
+    empty.
+    """
     pfad = os.path.join(ordner, "manifest.json")
     try:
         with open(pfad, encoding="utf-8") as fh:
@@ -3882,7 +3902,7 @@ def _manifest_lesen(ordner, kennung, version):
     backend = str(m.get("backend") or "")
     uebersetzung = str(m.get("i18n") or "")
     for datei in (ui, backend, uebersetzung):
-        # Kein Ausbrechen aus dem Plugin-Ordner.
+        # No breaking out of the plugin folder.
         if datei and (os.path.isabs(datei) or ".." in datei.replace("\\", "/").split("/")):
             return None, t("Unzulässiger Dateiname im Manifest")
     if not os.path.isfile(os.path.join(ordner, ui)):
@@ -3907,10 +3927,10 @@ def _manifest_lesen(ordner, kennung, version):
 
 
 def plugins_finden():
-    """Alle Plugins im Ordner, je Kennung die hoechste Version.
+    """All plugins in the folder, the highest version per id.
 
-    Fehlerhafte Plugins fliegen nicht raus, sie kommen mit ihrem Fehlertext
-    zurueck - sonst sucht der Nutzer im Dunkeln, warum sein Tab fehlt.
+    Broken plugins aren't dropped, they come back with their error text -
+    otherwise the user is left wondering why their tab is missing.
     """
     gefunden = []
     if not os.path.isdir(PLUGINS_DIR):
@@ -3941,11 +3961,10 @@ CATALOG_URL = ("https://raw.githubusercontent.com/juppeee/"
 
 
 def _entpacken(zip_pfad, ziel):
-    """Archiv auspacken - nur Dateien, nur unterhalb von `ziel`.
+    """Unpack an archive - files only, only below `ziel`.
 
-    Ein Archiv kann Pfade wie ..\\..\\Autostart enthalten. Geprueft wird
-    deshalb jeder Eintrag einzeln, bevor etwas geschrieben wird, und nicht
-    hinterher.
+    An archive can contain paths like ..\\..\\Autostart. So every entry is
+    checked on its own before anything is written, not afterwards.
     """
     import zipfile
     ziel_abs = os.path.abspath(ziel)
@@ -3961,11 +3980,11 @@ def _entpacken(zip_pfad, ziel):
 
 
 class PluginHost:
-    """Was ein natives Plugin vom Programm bekommt - und nur das.
+    """What a native plugin gets from the program - and only that.
 
-    Jeder Zugriff haengt an einer Berechtigung aus dem Manifest. Was dort
-    nicht steht, gibt es hier nicht; das ist zugleich die Pruefliste beim
-    Durchsehen eines eingereichten Plugins.
+    Every access depends on a permission in the manifest. What isn't there
+    doesn't exist here; this is also the checklist when reviewing a submitted
+    plugin.
     """
 
     def __init__(self, api, info):
@@ -3992,23 +4011,23 @@ class PluginHost:
         save_json(SETTINGS_FILE, self._api.settings)
 
     def usage(self):
-        """Letzte bekannte Limit-Werte. Braucht "usage"."""
+        """Last known limit values. Needs "usage"."""
         self._darf("usage")
         return dict(getattr(self._api, "_usage_meta", None) or {})
 
     def sessions(self):
-        """Die Sessionliste, wie sie die Tabelle zeigt. Braucht "sessions"."""
+        """The session list as the table shows it. Needs "sessions"."""
         self._darf("sessions")
         return [dict(s) for s in self._api._sessions()]
 
 
 class PluginManager:
-    """Laedt die Plugins, haelt sie auseinander und faengt ihre Fehler ab."""
+    """Loads the plugins, keeps them apart and catches their errors."""
 
     def __init__(self, api):
         self.api = api
-        self.plugins = []        # Reihenfolge wie im Ordner
-        self.module = {}         # kennung -> Python-Modul
+        self.plugins = []        # order as in the folder
+        self.module = {}         # kennung (id) -> Python module
         self.safe_mode = False
         self._katalog = {}
         self._katalog_at = 0.0
@@ -4058,11 +4077,11 @@ class PluginManager:
             return ""
 
     def ui_uebersetzung(self, kennung):
-        """Die Tabelle des Plugins fuer die eingestellte Sprache.
+        """The plugin's table for the language set.
 
-        Ein Plugin bringt seine Texte selbst mit - die Haupttabelle kennt sie
-        nicht und soll sie auch nicht kennen muessen. Deutsch braucht keinen
-        Eintrag, dort ist der Schluessel schon der fertige Satz.
+        A plugin brings its own texts - the main table doesn't know them and
+        shouldn't have to. German needs no entry, there the key already is the
+        finished sentence.
         """
         info = next((p for p in self.plugins if p["id"] == kennung), None)
         if not info or info.get("error") or not info.get("i18n"):
@@ -4092,13 +4111,14 @@ class PluginManager:
         save_json(SETTINGS_FILE, self.api.settings)
         return self.laden()
 
-    # -- Katalog und Installation --
+    # -- Catalogue and installation --
     def katalog(self, erzwingen=False):
-        """Der geprueftе Katalog aus dem Repo, hoechstens alle 10 Minuten neu.
+        """The reviewed catalogue from the repo, fetched again at most every 10
+        minutes.
 
-        Es gibt bewusst keine freie Adresse: ein Plugin kommt aus dem Katalog
-        oder gar nicht. Alles andere waere eine Einladung, fremden Code mit
-        vollen Rechten nachzuladen.
+        There is deliberately no free address: a plugin comes from the
+        catalogue or not at all. Anything else would invite loading other
+        people's code with full rights.
         """
         jetzt = time.time()
         if not erzwingen and self._katalog and jetzt - self._katalog_at < 600:
@@ -4113,7 +4133,7 @@ class PluginManager:
         return self._katalog
 
     def _passende_version(self, eintrag):
-        """Die neueste Version, die zu dieser App passt - oder None."""
+        """The newest version that fits this app - or None."""
         tauglich = []
         for v in eintrag.get("versions") or []:
             try:
@@ -4131,7 +4151,7 @@ class PluginManager:
         return sorted(tauglich, key=lambda v: _vtuple(str(v.get("version") or "0")))[-1]
 
     def angebot(self):
-        """Katalog und installierter Stand nebeneinander - fuer den Store."""
+        """Catalogue and installed state side by side - for the store."""
         try:
             kat = self.katalog()
             fehler = ""
@@ -4160,8 +4180,8 @@ class PluginManager:
                 "update": bool(v and da and _vtuple(str(v["version"])) > _vtuple(da["version"])),
                 "installable": bool(v),
             })
-        # Was lokal liegt, aber nicht im Katalog steht, gehoert trotzdem gezeigt -
-        # sonst fehlt der Schalter fuer ein von Hand abgelegtes Plugin.
+        # What is installed locally but not in the catalogue is shown anyway -
+        # otherwise a plugin placed by hand would have no switch.
         bekannt = {e["id"] for e in liste}
         for p in self.plugins:
             if p["id"] in bekannt:
@@ -4177,11 +4197,11 @@ class PluginManager:
                 "safe_mode": self.safe_mode}
 
     def installieren(self, kennung, version=""):
-        """Herunterladen, Pruefsumme vergleichen, auspacken, laden.
+        """Download, compare the checksum, unpack, load.
 
-        Die Pruefsumme entscheidet vor dem Auspacken - genau wie beim Update
-        der App. Geht beim Auspacken etwas schief, fliegt der halbe Ordner
-        wieder raus, damit kein Torso liegen bleibt.
+        The checksum decides before unpacking - just like the app's own update.
+        If unpacking goes wrong, the half-done folder is removed again so
+        nothing is left lying around.
         """
         kennung = str(kennung)
         if not _PLUGIN_ID.match(kennung):
@@ -4231,8 +4251,8 @@ class PluginManager:
             shutil.rmtree(teil, ignore_errors=True)
             return {"ok": False, "error": str(e)[:200]}
 
-        # Aeltere Versionen desselben Plugins raeumen wir ab: sie wuerden nie
-        # mehr geladen und liegen nur im Weg.
+        # Older versions of the same plugin are cleared away: they would never
+        # be loaded again and are just in the way.
         p_dir = os.path.join(PLUGINS_DIR, kennung)
         for alt in os.listdir(p_dir):
             if alt != str(v["version"]) and os.path.isdir(os.path.join(p_dir, alt)):
@@ -4252,7 +4272,9 @@ class PluginManager:
         return {"ok": True, "id": kennung}
 
     def aufrufen(self, kennung, methode, args):
-        """Bruecke fuer die ui.js: ein Einstieg statt einer Api-Methode je Tool."""
+        """Bridge for the ui.js: one entry point instead of one Api method per
+        tool.
+        """
         info = next((p for p in self.plugins if p["id"] == kennung), None)
         if not info or not info.get("enabled") or info.get("error"):
             return {"ok": False, "error": t("Plugin nicht geladen")}
@@ -4262,19 +4284,18 @@ class PluginManager:
         try:
             return {"ok": True, "result": modul.call(str(methode), dict(args or {}))}
         except Exception as e:
-            # Ein Plugin darf stolpern, ohne das Programm mitzureissen - und
-            # ohne sich selbst abzuschiessen: ein abgelehnter Zugriff oder ein
-            # Fehler in einem Aufruf sagt nichts darueber, ob der naechste
-            # Aufruf klappt. Unbenutzbar ist ein Plugin nur, wenn es sich gar
-            # nicht laden laesst.
+            # A plugin may stumble without taking the program down - and
+            # without knocking itself out: a refused access or an error in one
+            # call says nothing about whether the next one works. A plugin is
+            # only unusable if it can't be loaded at all.
             info["last_error"] = "%s: %s" % (type(e).__name__, str(e)[:160])
             return {"ok": False, "error": info["last_error"]}
 
 
 class Api:
-    # Wie lange eine Ratelimit-Messung als aktuell gilt. Der Watcher fragt
-    # alle 5 Minuten; drei Intervalle Luft, damit ein einzelner Fehlschlag
-    # die Anzeige nicht sofort auf die schlechtere Quelle wirft.
+    # How long reported usage counts as current. The watcher passes the numbers
+    # on at least every 5 minutes; three intervals of slack, so a single gap
+    # doesn't throw the display onto the weaker source right away.
     _LIMIT_HEADER_TRUST_S = 15 * 60
 
     def __init__(self):
@@ -4284,9 +4305,8 @@ class Api:
         self._current_view = "sessions"
         self.buddy = BuddyController(self)
         self._reset_toast = None
-        # Startup-Nachhol: Reset-Zeit in der Vergangenheit + noch nicht
-        # benachrichtigt → Karte jetzt nachtraeglich zeigen. Aussderdem
-        # zukuenftige Reset-Zeit als Timer registrieren.
+        # Catch up at start: a reset time in the past that wasn't announced ->
+        # show the card now. Also register a future reset time as a timer.
         try:
             self._check_pending_limit_reset()
         except Exception:
@@ -4302,8 +4322,8 @@ class Api:
             return
         now = time.time()
         if reset_at <= now:
-            # Reset ist in der Vergangenheit, User war offline. Kurz
-            # verzoegert triggern damit UI erst hochkommt.
+            # The reset is in the past, the user was away. Fire with a short
+            # delay so the UI is up first.
             def _late_fire():
                 try:
                     self.buddy._notify_limit_reset()
@@ -4313,7 +4333,7 @@ class Api:
             t.daemon = True
             t.start()
         else:
-            # Reset noch in Zukunft → Timer registrieren
+            # Reset still in the future -> register a timer
             try:
                 self.buddy._schedule_reset_timer(reset_at)
             except Exception:
@@ -4324,8 +4344,9 @@ class Api:
         return webview.windows[0] if webview.windows else None
 
     def bind_window(self, win):
-        """Merkt sich Fenstergroesse/-position/Maximierung – ressourcenschonend:
-        waehrend der Nutzung nur In-Memory, gespeichert wird nur beim Schliessen."""
+        """Remembers window size/position/maximised - frugally: only in memory
+        while in use, saved only when closing.
+        """
         s = self.settings
         self._max = bool(s.get("win_max"))
         self._geo = {
@@ -4336,13 +4357,12 @@ class Api:
         self._hwnd = 0
 
         def is_normal():
-            # pywebview ruft jeden Handler in einem eigenen Thread auf. Beim
-            # Maximieren kommt "moved" mit -8/-8 und "resized" mit der vollen
-            # Groesse oft vor "maximized" an - self._max steht dann noch auf
-            # False, und die Maximiert-Lage landete als normale Lage in den
-            # Einstellungen. Nach dem naechsten Wiederherstellen ragte die
-            # Titelleiste oben aus dem Bildschirm. Deshalb den echten
-            # Fensterzustand fragen.
+            # pywebview calls every handler in a thread of its own. When
+            # maximising, "moved" with -8/-8 and "resized" with the full size
+            # often arrive before "maximized" - self._max is still False then,
+            # and the maximised geometry ended up in the settings as the normal
+            # one. After the next restore the title bar stuck out at the top.
+            # So ask for the real window state.
             if self._max:
                 return False
             if not self._hwnd:
@@ -4354,11 +4374,10 @@ class Api:
                 self._geo["w"], self._geo["h"] = a[0], a[1]
 
         def on_moved(*a):
-            # Windows meldet fuer ein minimiertes Fenster -32000/-32000. Wer
-            # die App minimiert und in dem Zustand beendet, haette sonst diese
-            # Position gespeichert - und beim naechsten Start ein Fenster
-            # ausserhalb jedes Bildschirms: Eintrag in der Taskleiste, aber
-            # nichts zu sehen, und das dauerhaft.
+            # Windows reports -32000/-32000 for a minimised window. Quitting
+            # the app while minimised would have saved that position - and the
+            # next start would put the window outside every screen: an entry in
+            # the taskbar but nothing to see, for good.
             if len(a) >= 2 and is_normal():
                 if a[0] <= -30000 or a[1] <= -30000:
                     return
@@ -4367,12 +4386,11 @@ class Api:
         def on_shown(*a):
             if not getattr(self, "_mem_saver", False):
                 self._mem_saver = _webview_memory_saver(win)
-            # Erst wenn das Fenster steht, laesst sich seine Lage gegen die
-            # Bildschirme pruefen. Eine gemerkte Groesse von einem groesseren
-            # Monitor oder einer anderen Skalierung schiebt die Titelleiste
-            # sonst ueber den oberen Rand - dann ist das X nicht mehr da.
-            # win.moved/win.resized melden die Korrektur zurueck, self._geo
-            # zieht also von selbst nach.
+            # Only once the window exists can its position be checked against
+            # the screens. A size remembered from a larger monitor or another
+            # scaling otherwise pushes the title bar over the top edge - and
+            # the X is gone. win.moved/win.resized report the correction, so
+            # self._geo follows by itself.
             if not self._max:
                 _fit_main_window_now()
 
@@ -4381,14 +4399,14 @@ class Api:
 
         def on_restore(*a):
             self._max = False
-            # Aus dem Maximiert-Zustand geht Windows auf die gemerkte normale
-            # Lage zurueck. Stammt die von einem anderen Monitor oder aus
-            # einer aelteren Version, haengt die Titelleiste oben heraus.
+            # Coming out of maximised, Windows goes back to the remembered
+            # normal geometry. If that's from another monitor or an older
+            # version, the title bar sticks out at the top.
             _fit_main_window_now()
 
         def on_closing(*a):
             if getattr(self, "_geo_saved", False):
-                return   # nur einmal speichern (closing UND closed feuern)
+                return   # save only once (closing AND closed fire)
             self._geo_saved = True
             self.settings["win_w"] = int(self._geo["w"])
             self.settings["win_h"] = int(self._geo["h"])
@@ -4405,7 +4423,7 @@ class Api:
         win.events.maximized += on_max
         win.events.restored += on_restore
         win.events.closing += on_closing
-        win.events.closed += on_closing   # Fallback, falls 'closing' nicht feuert
+        win.events.closed += on_closing   # fallback in case 'closing' doesn't fire
 
     # -- intern --
     def _projects_dir(self):
@@ -4439,7 +4457,7 @@ class Api:
             "desktop_shortcut": desktop_shortcut_exists(),
         }
 
-    # -- von JS aufgerufen --
+    # -- called from JS --
     def get_state(self):
         return self._state()
 
@@ -4485,8 +4503,9 @@ class Api:
         return {"ok": ok, "on": hooks_eingerichtet()}
 
     def set_language(self, code):
-        """Sprache umstellen. Gibt Sprache + Tabelle zurueck, damit die
-        Oberflaeche sich sofort neu aufbauen kann - ohne Neustart."""
+        """Switch the language. Returns language + table so the interface can
+        rebuild at once - without a restart.
+        """
         if code not in ("auto", "de", "en"):
             code = "auto"
         self.settings["language"] = code
@@ -4524,26 +4543,27 @@ class Api:
         except OSError:
             return False
 
-    # -- Buddy (Clawd-Maskottchen) --
+    # -- Buddy (Clawd mascot) --
     def buddy_state(self):
-        """Was der Buddy-Tab braucht: aktuelle Config + verfuegbare Animationen
-        (nur Namen; Sprites werden nicht ans UI geschickt) + Preview-Palette."""
+        """What the buddy tab needs: current config + available animations
+        (names only; sprites aren't sent to the UI) + preview palette.
+        """
         bud = self.settings.get("buddy", {})
         anims = []
         for name, data in BUDDY_ANIMS.items():
             frames = data.get("frames", [])
             anims.append({"name": name, "frames": len(frames)})
-        # Preview-Frame als Data-URL fuer den Tab (aktuelle Animation, erstes
-        # Frame – reicht als Icon).
+        # Preview frame as a data URL for the tab (current animation, first
+        # frame - enough as an icon).
         default_name = bud.get("preview_anim") or "idle breathe"
         preview = self._buddy_preview_gif(default_name)
-        # Warum ist er ggf. gerade nicht sichtbar?
+        # Why might it not be visible right now?
         reason = ""
         if bud.get("enabled") and self.buddy.is_alive():
             mode = bud.get("visibility", "when_claude")
-            # Der Grund wird als {grund} in einen schon uebersetzten Satz
-            # eingesetzt, also hier uebersetzen -- sonst bliebe die Haelfte des
-            # Satzes deutsch.
+            # The reason goes as {grund} into an already translated sentence,
+            # so translate it here -- otherwise half the sentence would stay
+            # German.
             if mode == "when_claude" and not _claude_context_active():
                 reason = t("wartet auf Claude")
             elif mode == "when_window":
@@ -4576,21 +4596,22 @@ class Api:
         return self.buddy_state()
 
     def buddy_windows(self):
-        """Aktuelle Fensterliste fuer den Picker."""
+        """Current window list for the picker."""
         return _win_list_windows()
 
     def buddy_surprise(self):
         self.buddy.surprise()
         return {"ok": True}
 
-    # ---- Clawdmeter (BLE-Usage-Anzeige) --------------------------------
+    # ---- Clawdmeter (BLE usage display) --------------------------------
 
     def _clawd_anim(self):
-        """Welche Animation soll das Clawdmeter zeigen?
+        """Which animation should the Clawdmeter show?
 
-        "" heisst: keine Vorgabe, das Geraet entscheidet nach Auslastung. Das
-        ist auch der Fall wenn der Buddy selbst aus ist -- ohne laufenden
-        Buddy gibt es keinen Zustand zu spiegeln."""
+        "" means: nothing chosen, the device decides by usage. That's also the
+        case when the buddy itself is off -- without a running buddy there is
+        no state to mirror.
+        """
         why = ""
         if not self.settings.get("clawdmeter_buddy", True):
             anim, why = "", "Spiegeln aus (clawdmeter_buddy=false)"
@@ -4603,7 +4624,7 @@ class Api:
                            else "Buddy hat noch keine Animation")
             except Exception as e:
                 anim, why = "", f"current_anim-Fehler: {e!r}"
-        # Nur Wechsel des Grundes loggen; der Link fragt sekuendlich.
+        # Log only changes of the reason; the link asks every second.
         if why != getattr(self, "_clawd_anim_why", None):
             self._clawd_anim_why = why
             try:
@@ -4614,7 +4635,7 @@ class Api:
         return anim
 
     def _clawd_link(self):
-        """Lazy-Init des BLE-Links. None wenn das Modul nicht verfuegbar ist."""
+        """Lazy init of the BLE link. None if the module isn't available."""
         link = getattr(self, "_clawdmeter", None)
         if link is not None:
             return link
@@ -4630,12 +4651,12 @@ class Api:
         return self._clawdmeter
 
     def on_clawd_battery(self, pct):
-        """Meldet sich einmal, wenn der Clawdmeter unter die Schwelle faellt.
+        """Reports once when the Clawdmeter drops below the threshold.
 
-        Die Sperre loest erst wieder aus, wenn der Ladestand die Schwelle
-        deutlich ueberschreitet -- ohne diesen Abstand wuerde ein Wert, der um
-        die Schwelle pendelt, dauernd neu melden. Beim Laden also einmal
-        Ruhe, bis er wieder runter ist.
+        The latch only clears once the level is clearly above the threshold
+        again -- without that gap a value hovering around the threshold would
+        report over and over. So while charging it stays quiet once, until the
+        level goes down again.
         """
         s = self.settings
         if not s.get("notify_clawd_battery", True):
@@ -4669,37 +4690,36 @@ class Api:
         except Exception:
             pass
 
-    # ---- Limit-Ueberwachung aus den Ratelimit-Headern -------------------
+    # ---- Limit monitoring from the reported usage --------------------------
 
     def on_usage_meta(self, meta):
-        """Wird nach jeder API-Abfrage gerufen (Clawdmeter-Link oder Watcher).
+        """Called with each usage report (Clawdmeter link or watcher).
 
-        Zwei Dinge passieren hier:
-          1) Der echte Reset-Zeitpunkt aus den Headern loest die alte
-             Schaetzung ab. Bisher kannte die App ihn nur, wenn Claude im
-             JSONL eine Limit-Meldung hinterlassen hatte -- also erst NACHDEM
-             man ins Limit gelaufen war. Jetzt steht er immer bereit.
-          2) Ein Fensterwechsel wird erkannt und gemeldet -- aber nur wenn
-             das abgelaufene Fenster ueberhaupt heiss war. Ohne diese Huerde
-             kaeme alle fuenf Stunden eine Meldung, auch wenn man das Limit
-             nie in die Naehe gebracht hat.
+        Two things happen here:
+          1) The real reset time from the report replaces the old estimate.
+             The app used to know it only when Claude had left a limit
+             message in the JSONL -- i.e. only AFTER the limit was hit. Now
+             it is always there.
+          2) A window change is detected and reported -- but only if the window
+             that ended was full. Without that bar a message would come every
+             five hours, even if the limit was never close.
         """
         reset_at = float(meta.get("session_reset_at") or 0)
         pct = int(meta.get("session_pct") or 0)
         wpct = int(meta.get("weekly_pct") or 0)
         wreset_at = float(meta.get("weekly_reset_at") or 0)
-        # Welche Fenster das Konto ueberhaupt hat ("sw", "w", "s"). Manche
-        # Tarife haben kein 5-Stunden-Fenster mehr, nur noch die Woche.
+        # Which windows the account has at all ("sw", "w", "s"). Some plans no
+        # longer have a 5-hour window, only the weekly one.
         windows = str(meta.get("windows") or "sw")
-        # Fuer die Anzeige in den Einstellungen festhalten. Absichtlich nur im
-        # Speicher: der Wert ist Sekunden spaeter veraltet, in der
-        # Einstellungsdatei waere er beim naechsten Start eine Luege.
+        # Kept for the display in the settings. Deliberately only in memory:
+        # the value is stale seconds later, and in the settings file it would
+        # be a lie at the next start.
         self._usage_meta = {"pct": pct, "reset_at": reset_at,
                             "wpct": wpct, "wreset_at": wreset_at,
                             "windows": windows, "at": time.time()}
-        # Ueberwacht wird das Fenster, das als naechstes zuschlaegt: das
-        # 5-Stunden-Fenster, und wo es das nicht gibt, die Woche. Ohne diese
-        # Umschaltung bekaeme ein Nur-Wochen-Konto nie eine Vorwarnung.
+        # The window watched is the one that bites next: the 5-hour window, and
+        # where there is none, the weekly one. Without this switch a
+        # weekly-only account would never get a warning.
         weekly = "s" not in windows
         if weekly:
             pct, reset_at = wpct, wreset_at
@@ -4737,7 +4757,7 @@ class Api:
             peak = pct
             dirty = True
 
-        # Vorwarnung, einmal pro Fenster.
+        # Early warning, once per window.
         if (s.get("notify_limit_near", True) and peak >= warn_at
                 and abs(float(s.get("limit_warned_for", 0) or 0) - reset_at) > 60):
             s["limit_warned_for"] = reset_at
@@ -4751,7 +4771,7 @@ class Api:
                 pass
 
     def _notify_limit_near(self, pct, reset_at, weekly=False):
-        """Tray-Meldung dass das Limit gleich voll ist (5h oder Woche)."""
+        """Tray message that the limit is almost full (5h or week)."""
         tray = getattr(self, "_tray", None)
         if tray and tray.icon:
             try:
@@ -4810,14 +4830,15 @@ class Api:
         return True
 
     def limit_state(self):
-        """Aktueller Stand des 5-Stunden-Limits fuer die Einstellungs-Seite.
+        """Current state of the 5-hour limit for the settings page.
 
-        Zwei Quellen, und die Header gewinnen: sie wissen alles, was das
-        Transcript weiss, und zusaetzlich alles darunter - den Unterschied
-        zwischen 40% und 100%. Das Transcript kennt nur "voll" und weiss nicht,
-        wann das aufhoert; eine Limit-Meldung von vorgestern sieht dort genauso
-        aus wie eine von gerade eben. Als alleinige Quelle taugt es nur, wenn
-        keine frische Messung vorliegt - kein Token, kein Netz, Abfrage aus.
+        Two sources, and the reported usage wins: it knows everything the
+        transcript knows and everything below it as well - the difference
+        between 40% and 100%. The transcript only knows "full" and not when
+        that ends; a limit message from the day before yesterday looks just
+        like one from a moment ago. It is only good as the sole source when
+        there is no fresh report - status line not set up or Claude Code not
+        used for a while.
         """
         now = time.time()
         meta = getattr(self, "_usage_meta", None) or {}
@@ -4826,15 +4847,15 @@ class Api:
         stand_von = float(meta.get("at") or 0)
 
         if stand_von and (now - stand_von) < self._LIMIT_HEADER_TRUST_S:
-            # Frische Messung. Sie entscheidet allein - auch darueber, ob das
-            # Limit voll ist. Alles andere waere eine Zweitmeinung von etwas,
-            # das weniger weiss. Ist der Reset-Zeitpunkt durch, ist nur das
-            # Fenster gewechselt: die Prozentzahl gilt weiter, die naechste
-            # Abfrage bringt den neuen Zeitpunkt.
+            # A fresh report. It alone decides - also whether the limit is
+            # full. Anything else would be a second opinion from something that
+            # knows less. If the reset time has passed, only the window
+            # changed: the percentage still holds, the next report brings the
+            # new time.
             wreset = float(meta.get("wreset_at") or 0)
             wpct = int(meta.get("wpct") or 0)
-            # "hit" gehoert zum Fenster, das zaehlt: ohne 5-Stunden-Fenster
-            # ist das die Woche.
+            # "hit" belongs to the window that counts: without a 5-hour window
+            # that's the weekly one.
             windows = str(meta.get("windows") or "sw")
             return {"pct": pct, "reset_at": reset_at if reset_at > now else 0,
                     "hit": (pct if "s" in windows else wpct) >= 100,
@@ -4843,15 +4864,14 @@ class Api:
                     "windows": windows,
                     "known": True, "now": now}
 
-        # Nichts Frisches da. Selbst eine holen - sonst haengt die Anzeige
-        # davon ab, ob der Nutzer die Limit-Meldungen eingeschaltet hat, und
-        # wer sie aus hat, saehe hier nie etwas.
+        # Nothing fresh. Read the file now - otherwise the display would depend
+        # on whether the user turned on the limit messages, and with them off
+        # nothing would ever show here.
         self._kick_usage_poll()
 
-        # Bis die Antwort da ist: aufs Transcript zurueckfallen. Laeuft der
-        # Buddy, hat er die Lage ohnehin im Blick; ist er aus, wird selbst
-        # nachgesehen - die Anzeige darf nicht davon abhaengen, ob der Buddy
-        # eingeschaltet ist.
+        # Until then: fall back to the transcript. If the buddy is running it
+        # watches the situation anyway; if it's off, look ourselves - the
+        # display must not depend on whether the buddy is on.
         hit, until = False, 0.0
         if self.buddy.is_alive():
             hit, until = getattr(self.buddy, "_pub_limit", (False, 0.0))
@@ -4862,21 +4882,21 @@ class Api:
                 until = float(st.get("reset_at") or 0)
             except Exception:
                 pass
-        # Eine Meldung, deren Reset-Zeit durch ist, beschreibt ein Fenster, das
-        # es nicht mehr gibt. Ohne lesbare Reset-Zeit bleibt sie stehen - dann
-        # ist sie das Einzige, was wir haben.
+        # A message whose reset time has passed describes a window that no
+        # longer exists. Without a readable reset time it stays - then it's all
+        # we have.
         if until and until <= now:
             hit = False
         reset_at = until if hit else 0.0
-        # Der Wochenwert kommt nur aus den Headern. Ohne frische Messung waere
-        # er derselbe alte Wert, der eben verworfen wurde - also weglassen; die
-        # Oberflaeche blendet die Kachel dann aus.
+        # The weekly value only comes from the reported usage. Without a fresh
+        # report it would be the same old value just discarded - so leave it
+        # out; the interface then hides the tile.
         return {"pct": 100 if hit else 0, "reset_at": reset_at, "hit": hit,
                 "wpct": 0, "wreset_at": 0,
                 "known": bool(hit), "now": now}
 
     def clawdmeter_state(self):
-        """Status fuer die Einstellungs-Seite."""
+        """State for the settings page."""
         on = bool(self.settings.get("clawdmeter"))
         addr = self.settings.get("clawdmeter_addr") or ""
         link = self._clawd_link()
@@ -4887,7 +4907,7 @@ class Api:
                 "running": link.is_running(), "status": link.status()}
 
     def clawdmeter_devices(self, force=False):
-        """Gekoppelte BLE-Geraete fuer die Auswahl-Liste."""
+        """Paired BLE devices for the picker."""
         try:
             import clawdmeter as cm
         except Exception:
@@ -4907,7 +4927,7 @@ class Api:
         return {"ok": True, "devices": devices, "auto": auto or ""}
 
     def clawdmeter_reconnect(self):
-        """Sofort neu verbinden, ohne die naechste Wartezeit abzusitzen."""
+        """Reconnect now, without waiting out the next delay."""
         if not self.settings.get("clawdmeter"):
             return self.clawdmeter_state()
         link = self._clawd_link()
@@ -4919,11 +4939,11 @@ class Api:
         return self.clawdmeter_state()
 
     def clawdmeter_pick(self, address):
-        """Geraet festlegen (leer = wieder automatisch suchen)."""
+        """Set the device (empty = search automatically again)."""
         self.settings["clawdmeter_addr"] = (address or "").strip().upper()
         save_json(SETTINGS_FILE, self.settings)
         link = self._clawd_link()
-        # Laufende Verbindung neu aufbauen, damit die Wahl sofort greift.
+        # Rebuild the running connection so the choice takes effect at once.
         if link is not None and self.settings.get("clawdmeter"):
             link.stop()
             for _ in range(30):
@@ -4934,7 +4954,7 @@ class Api:
         return self.clawdmeter_state()
 
     def clawdmeter_set(self, on):
-        """Anbindung ein-/ausschalten."""
+        """Turn the link on/off."""
         on = bool(on)
         self.settings["clawdmeter"] = on
         save_json(SETTINGS_FILE, self.settings)
@@ -4951,14 +4971,14 @@ class Api:
         return {"ok": ok, "enabled": desktop_shortcut_exists()}
 
     def set_autostart(self, on):
-        """Autostart im Windows-Registry setzen und Setting speichern."""
+        """Set autostart in the Windows registry and save the setting."""
         ok = set_autostart(bool(on))
         self.settings["autostart"] = bool(on)
         save_json(SETTINGS_FILE, self.settings)
         return {"ok": ok, "enabled": bool(on)}
 
     def buddy_apply_tray(self, on):
-        """Tray-Icon starten/stoppen wenn Toggle sich aendert."""
+        """Start/stop the tray icon when the toggle changes."""
         tray = getattr(self, "_tray", None)
         if not tray:
             return {"ok": False}
@@ -4972,7 +4992,7 @@ class Api:
         return {"ok": True}
 
     def buddy_real_quit(self):
-        """App wirklich beenden (statt in Tray verstecken)."""
+        """Really quit the app (instead of hiding it in the tray)."""
         fn = getattr(self, "_real_quit", None)
         if fn:
             try:
@@ -5021,17 +5041,18 @@ class Api:
         return mgr
 
     def buddy_notify_view(self, view):
-        """Wird beim Tab-Wechsel im UI aufgerufen. Speichert die aktuelle
-        Ansicht im Api-Objekt (nicht persistiert) – die Buddy-Loop nutzt es,
-        um den Buddy im Buddy-Tab sichtbar zu lassen, sonst zu verstecken
-        waehrend der Session Browser vorne ist."""
+        """Called on a tab change in the UI. Stores the current view in the Api
+        object (not persisted) - the buddy loop uses it to keep the buddy
+        visible in the buddy tab and hide it otherwise while the Session
+        Browser is in front.
+        """
         self._current_view = str(view or "sessions")
         return {"ok": True}
 
     def buddy_preview_anim(self, name):
-        """Zeigt eine bestimmte Animation kurz auf dem Buddy."""
+        """Show a given animation on the buddy for a moment."""
         if not self.buddy.is_alive():
-            # Falls Buddy aus: kurz anwerfen, ist nicht schlimm
+            # If the buddy is off: start it briefly, no harm done
             bud = self.settings.setdefault("buddy", dict(DEFAULT_SETTINGS["buddy"]))
             bud["enabled"] = True
             save_json(SETTINGS_FILE, self.settings)
@@ -5041,12 +5062,13 @@ class Api:
         return {"ok": True}
 
     def buddy_monitors(self):
-        """Alle Monitore mit Label/Groesse fuer den Picker."""
+        """All monitors with label/size for the picker."""
         return _win_enum_monitors()
 
     def buddy_anchor(self, anchor, monitor_idx=None):
-        """Springt zu einem benannten Ankerpunkt (tl,tc,tr,ml,c,mr,bl,bc,br)
-        auf einem bestimmten Monitor (oder dem aktuellen wenn None)."""
+        """Jump to a named anchor (tl,tc,tr,ml,c,mr,bl,bc,br) on a given
+        monitor (or the current one if None).
+        """
         bud = self.settings.setdefault("buddy", dict(DEFAULT_SETTINGS["buddy"]))
         if not bud.get("enabled"):
             bud["enabled"] = True
@@ -5054,74 +5076,75 @@ class Api:
             self.buddy.start()
             time.sleep(0.4)
         scale = max(2, min(10, int(bud.get("size", 4))))
-        # Rahmen berücksichtigen - das Fenster ist breiter als die Flaeche.
+        # Account for the frame - the window is wider than the area.
         pad = _frame_pad(_resolved_frame_style(bud), scale)
         size_px = FLAECHE_W * scale + pad["l"] + pad["r"]
         mi = int(monitor_idx) if monitor_idx is not None else None
         nx, ny = _anchor_position(anchor, size_px, int(bud.get("x", 200)),
                                   int(bud.get("y", 200)), mi)
         self.buddy.jump_to(nx, ny)
-        # Optimistisch schon merken (der Buddy-Thread persistiert nochmal
-        # nach dem Snap – kann leicht abweichen, dann gewinnt der Thread).
+        # Remember it optimistically right away (the buddy thread persists
+        # again after the snap - may differ slightly, then the thread wins).
         bud["x"], bud["y"] = nx, ny
         save_json(SETTINGS_FILE, self.settings)
         return self.buddy_state()
 
     def buddy_place(self):
-        """Positionier-Modus: Hauptfenster minimieren, Buddy pulsieren lassen,
-        auf ersten Drop warten. Danach Hauptfenster wieder holen."""
+        """Positioning mode: minimise the main window, let the buddy pulse,
+        wait for the first drop. Then bring the main window back.
+        """
         bud = self.settings.setdefault("buddy", dict(DEFAULT_SETTINGS["buddy"]))
         was_off = not bud.get("enabled")
         if was_off:
             bud["enabled"] = True
             save_json(SETTINGS_FILE, self.settings)
             self.buddy.start()
-            # kurze Wartezeit bis der Tkinter-Thread hochgefahren ist
+            # short wait until the Tkinter thread is up
             for _ in range(30):
                 if self.buddy.is_alive():
                     break
                 time.sleep(0.1)
 
-        # Fenster bleibt offen – das Grid-Overlay legt sich davor.
+        # The window stays open - the grid overlay goes in front of it.
         self.buddy.place_mode(on_done=None)
         return {"ok": True}
 
     def buddy_preview(self, name):
-        """Liefert einen Vorschau-Frame als PNG-Data-URL."""
+        """Return a preview frame as a PNG data URL."""
         return self._buddy_preview_gif(name)
 
     def buddy_icon(self, name):
-        """Wie buddy_preview, aber auf die Figur zugeschnitten und mit
-        durchsichtigem Rand - fuer kleine Stellen wie die Ueberschrift.
+        """Like buddy_preview, but cropped to the figure and with a transparent
+        margin - for small places like the heading.
 
-        Die Sprites sind 20x20, die Figur belegt davon nur etwa 15x13; der
-        Rest ist schwarze Flaeche. Ungeschnitten in ein 32-px-Kaestchen
-        gesetzt ergibt das einen kleinen Klecks in einem schwarzen Quadrat,
-        der wegen des Seitenverhaeltnisses gedrueckt aussieht.
+        The sprites are 20x20, the figure takes only about 15x13 of that; the
+        rest is black area. Put uncropped into a 32 px box that gives a small
+        blob in a black square, which looks squashed because of the aspect
+        ratio.
         """
         return _sprite_icon_png(BUDDY_ANIMS.get(name))
 
     def _buddy_preview_gif(self, name):
-        """Baut aus dem ersten Frame einer Animation ein 80x80 PNG-Data-URL.
-        (Fuer die Auswahl-Liste im Buddy-Tab.)"""
+        """Build an 80x80 PNG data URL from the first frame of an animation.
+        (For the picker in the buddy tab.)
+        """
         anim = BUDDY_ANIMS.get(name)
         if not anim:
             return ""
         frame = anim["frames"][0]
         palette = anim["palette"]
         scale = 4
-        # PNG selbst bauen ist Overkill – wir generieren stattdessen ein
-        # BMP mit 4x-Scale und liefern es als data-uri.
+        # Building a PNG ourselves is overkill - instead we generate a BMP at
+        # 4x scale and return it as a data URI.
         #
-        # Dieselbe Flaeche wie im Buddy-Fenster, sonst sitzt die Figur in der
-        # Vorschau anders als da, wo sie spaeter steht.
+        # The same area as in the buddy window, otherwise the figure sits
+        # differently in the preview than where it ends up later.
         w = FLAECHE_W * scale
         h = FLAECHE_H * scale
-        # Die eigene Hintergrundflaeche des Sprites zaehlt wie "leer" - ohne
-        # das setzt sich ihr Schwarz vom angesetzten Rand ab und die Kachel
-        # bekommt einen Kasten.
+        # The sprite's own background area counts as "empty" - without that its
+        # black stands out against the added margin and the tile gets a box.
         zellen = flaeche_zellen(frame, _hintergrund_index(frame))
-        # 24-bit BMP, unten-nach-oben.
+        # 24-bit BMP, bottom-up.
         row_bytes = w * 3
         pad = (4 - row_bytes % 4) % 4
         pixels = bytearray()
@@ -5130,7 +5153,7 @@ class Api:
                 for col in range(FLAECHE_W):
                     idx = zellen[row * FLAECHE_W + col]
                     if idx is None:
-                        r, g, b = 20, 16, 14   # dunkler App-Hintergrund
+                        r, g, b = 20, 16, 14   # dark app background
                     else:
                         hx = palette[idx] if idx < len(palette) else "#000000"
                         hx = hx.lstrip("#")
@@ -5160,15 +5183,15 @@ class Api:
 
     @staticmethod
     def _ssl_ctx():
-        # Echte TLS-Verifizierung (der Updater laedt eine ausfuehrbare Datei, daher
-        # darf TLS nicht abgeschaltet werden). Bevorzugt den Windows-Zertifikat-
-        # speicher (funktioniert auch hinter TLS-Inspektion/Firewalls), sonst certifi.
-        # Hat jemand ssl.SSLContext schon ersetzt - pip-system-certs und
-        # aehnliche Pakete tun das global, um den Windows-Zertifikatspeicher
-        # einzuhaengen -, dann ist das hier bereits erledigt. truststore ein
-        # zweites Mal daraufzusetzen dreht sich beim Verbinden im Kreis und
-        # endet in einem RecursionError, und zwar erst beim Abruf, nicht beim
-        # Anlegen - mit einem try drumherum ist dem also nicht beizukommen.
+        # Real TLS verification (the updater downloads an executable, so TLS
+        # must not be turned off). Prefers the Windows certificate store (also
+        # works behind TLS inspection/firewalls), otherwise certifi. If
+        # something already replaced ssl.SSLContext - pip-system-certs and
+        # similar packages do that globally to hook in the Windows certificate
+        # store - this is already done. Putting truststore on top a second time
+        # goes round in circles when connecting and ends in a RecursionError,
+        # and only on the request, not when creating it - so a try around it
+        # doesn't help.
         if ssl.SSLContext.__module__ == "ssl":
             try:
                 import truststore
@@ -5188,9 +5211,9 @@ class Api:
             return json.loads(r.read().decode("utf-8"))
 
     def consume_update_failed_marker(self):
-        """Prueft ob der letzte Update-Batch fehlgeschlagen ist (Datei-Move
-        klappte nicht). Loescht den Marker und meldet True, damit die UI
-        einen Toast zeigen kann."""
+        """Check whether the last update batch failed (file move didn't work).
+        Delete the marker and return True so the UI can show a toast.
+        """
         marker = os.path.join(tempfile.gettempdir(),
                               "csb_update_failed.marker")
         if os.path.isfile(marker):
@@ -5202,8 +5225,9 @@ class Api:
         return False
 
     def check_update(self):
-        """Fragt bei GitHub nach einer neueren Version. Unterscheidet zwischen
-        Netzwerk-Fehler und "wirklich aktuell" damit die UI unterscheiden kann."""
+        """Ask GitHub for a newer version. Tells a network error apart from
+        "really up to date" so the UI can do the same.
+        """
         frozen = bool(getattr(sys, "frozen", False))
         try:
             data = self._remote_info()
@@ -5226,8 +5250,8 @@ class Api:
                     "url": data.get("url", ""), "notes": data.get("notes", ""),
                     "frozen": frozen, "error": "", "test": test, "back": back}
         except Exception as e:
-            # Explizit Fehler-Info liefern, damit die UI "Netzwerkfehler"
-            # von "aktuelle Version" trennen kann.
+            # Return explicit error info so the UI can tell "network error"
+            # from "up to date".
             return {"available": False, "current": VERSION, "frozen": frozen,
                     "error": type(e).__name__ + ": " + str(e)[:120]}
 
@@ -5247,10 +5271,11 @@ class Api:
         return data
 
     def _install_via_installer(self, data, installer_url):
-        """Installer-basiertes Update (v1.1.0+). Laedt Setup.exe, prueft
-        SHA-256, startet Silent-Install, danach neue App vom Standard-
-        Install-Pfad. Alter Runner-Pfad wird nicht angefasst -- er bleibt
-        als Orphan liegen (harmlos), User kann ihn manuell loeschen."""
+        """Installer-based update (v1.1.0+). Download Setup.exe, check SHA-256,
+        start a silent install, then the new app from the default install path.
+        The old runner path is not touched -- it stays as an orphan (harmless),
+        the user can delete it by hand.
+        """
         if getattr(self, "_installing", False):
             return {"ok": False, "error": t("Update läuft bereits.")}
         self._installing = True
@@ -5299,7 +5324,7 @@ class Api:
                     os.remove(part)
                     return {"ok": False,
                             "error": t("Heruntergeladener Installer ist keine gültige .exe.")}
-            # SHA-256 Pruefung (installer_sha256 bevorzugt, Fallback sha256)
+            # SHA-256 check (installer_sha256 preferred, fallback sha256)
             import hashlib
             expected = str(data.get("installer_sha256")
                            or data.get("sha256") or "").strip().lower()
@@ -5324,11 +5349,12 @@ class Api:
                 except OSError: pass
             os.replace(part, setup)
 
-            # Updater-Pfad: neben der aktuellen exe oder im Install-Ordner
+            # Updater path: next to the current exe or in the install folder
             lad = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
             install_dir = os.path.join(lad, "Programs", "ClaudeSessionBrowser")
 
-            # Updater suchen: erst neben aktueller exe, dann im Install-Ordner
+            # Look for the updater: first next to the current exe, then in the
+            # install folder
             updater = None
             if getattr(sys, "frozen", False):
                 updater = os.path.join(os.path.dirname(sys.executable),
@@ -5339,7 +5365,7 @@ class Api:
             js("window.downloadDone&&downloadDone()")
 
             if os.path.exists(updater):
-                # Neuer Weg: Updater starten, der macht alles
+                # New way: start the updater, it does everything
                 time.sleep(0.5)
                 DETACHED = 0x00000008 | 0x00000200
                 subprocess.Popen([updater, "--install", setup],
@@ -5347,7 +5373,7 @@ class Api:
                 time.sleep(0.5)
                 self._quit_for_update(win)
             else:
-                # Fallback: Batch (fuer alte Installationen ohne Updater)
+                # Fallback: batch (for old installations without the updater)
                 bat = os.path.join(tempfile.gettempdir(), "csb_installer.bat")
                 with open(bat, "w", encoding="utf-8") as f:
                     f.write(
@@ -5393,12 +5419,16 @@ class Api:
                 pass
 
     def install_update(self):
-        """Laedt die neue Version und aktualisiert. Zwei Wege:
-        1) Wenn version.json ein installer_url-Feld hat: Installer laden + im
-           Silent-Mode ausfuehren (v1.1.0+, sauberer Ansatz).
-        2) Sonst: alte Onefile-Replace-Logik (Rueckwaerts-Kompat fuer 1.0.x
-           Server-Manifeste falls die ohne installer_url veroeffentlicht sind).
-        Einstellungen/Daten in ~/.claude bleiben in beiden Faellen unberuehrt."""
+        """Download the new version and update. Two ways:
+
+        1) If version.json has an installer_url field: download the installer
+           and run it in silent mode (v1.1.0+, the clean approach).
+        2) Otherwise: the old onefile replace logic (backward compatibility
+           for 1.0.x server manifests in case they are published without
+           installer_url).
+
+        Settings/data in ~/.claude stay untouched either way.
+        """
         try:
             data = getattr(self, "_update_info", None) or self._remote_info()
         except Exception:
@@ -5408,16 +5438,16 @@ class Api:
         installer_url = data.get("installer_url") or ""
         exe_url = data.get("exe_url") or ""
 
-        # Im Entwicklungsmodus (.py, keine .exe): nur Release-Seite oeffnen
+        # In development mode (.py, no .exe): just open the release page
         if not getattr(sys, "frozen", False):
             webbrowser.open(page)
             return {"ok": False, "reason": "dev", "opened": True}
 
-        # Weg 1: Installer-Update
+        # Way 1: installer update
         if installer_url:
             return self._install_via_installer(data, installer_url)
 
-        # Weg 2: Onefile-Replace (Legacy)
+        # Way 2: onefile replace (legacy)
         if not exe_url:
             webbrowser.open(page)
             return {"ok": False, "reason": "no_exe_url", "opened": True}
@@ -5440,8 +5470,8 @@ class Api:
             import time
             cur = sys.executable
             target_dir = os.path.dirname(cur) or "."
-            # Download zuerst in eine .part-Datei in einem IMMER beschreibbaren Temp-
-            # Ordner; erst nach vollstaendiger Pruefung in die finale .new umbenennen.
+            # Download first into a .part file in an ALWAYS writable temp
+            # folder; only rename to the final .new after the full check.
             new = os.path.join(tempfile.gettempdir(), "ClaudeSessionBrowser_update.exe")
             part = new + ".part"
             req = urllib.request.Request(
@@ -5463,8 +5493,9 @@ class Api:
                             last = p
                             js("window.updateProgress&&updateProgress(%d)" % p)
 
-            # Vollstaendigkeit pruefen: heruntergeladene Groesse muss exakt passen,
-            # sonst wuerde eine kaputte .exe getauscht -> "Failed to load Python DLL".
+            # Check completeness: the downloaded size must match exactly,
+            # otherwise a broken .exe would be swapped in -> "Failed to load
+            # Python DLL".
             size = os.path.getsize(part)
             if (total and size != total) or size < 2_000_000:
                 try:
@@ -5473,15 +5504,15 @@ class Api:
                     pass
                 return {"ok": False,
                         "error": t("Download unvollständig – bitte erneut versuchen.")}
-            # MZ-Header pruefen (gueltige .exe?)
+            # Check the MZ header (valid .exe?)
             with open(part, "rb") as f:
                 if f.read(2) != b"MZ":
                     os.remove(part)
                     return {"ok": False, "error": t("Heruntergeladene Datei ist keine gültige .exe.")}
 
-            # Integritaets-Pruefung ueber SHA-256, wenn im version.json angegeben.
-            # Feld ist optional (aeltere version.json ohne sha256 laufen ohne Check
-            # durch – Backward-Compat) aber wenn angegeben MUSS er passen.
+            # Integrity check via SHA-256 if given in version.json. The field
+            # is optional (older version.json without sha256 pass without a
+            # check - backward compatibility) but if given it MUST match.
             import hashlib
             expected = str(data.get("sha256") or "").strip().lower()
             if expected:
@@ -5504,9 +5535,9 @@ class Api:
 
             if os.path.exists(new):
                 os.remove(new)
-            os.replace(part, new)   # atomar
+            os.replace(part, new)   # atomic
 
-            # Ist der Zielordner beschreibbar? (C:\ etc. brauchen Admin)
+            # Is the target folder writable? (C:\ etc. need admin)
             writable = True
             try:
                 _t = os.path.join(target_dir, ".csb_write_test")
@@ -5516,11 +5547,11 @@ class Api:
             except OSError:
                 writable = False
 
-            # Batch: wartet bis die laufende .exe frei ist, tauscht aus, startet neu.
-            # Laeuft komplett unsichtbar (CREATE_NO_WINDOW) -> kein Ping-Fenster.
-            # Bricht nach ~60 Versuchen ab und startet die App trotzdem wieder
-            # (kein Endlos-Geist-Prozess). Relaunch ueber explorer.exe -> laeuft
-            # als normaler Nutzer (auch wenn der Tausch elevated lief).
+            # Batch: waits until the running .exe is free, swaps it, restarts.
+            # Runs fully invisible (CREATE_NO_WINDOW) -> no ping window. Gives
+            # up after ~60 attempts and starts the app again anyway (no endless
+            # ghost process). Relaunch via explorer.exe -> runs as the normal
+            # user (even if the swap ran elevated).
             bat = os.path.join(tempfile.gettempdir(), "csb_update.bat")
             marker = os.path.join(tempfile.gettempdir(),
                                   "csb_update_failed.marker")
@@ -5547,13 +5578,14 @@ class Api:
                 )
 
             js("window.downloadDone&&downloadDone()")
-            time.sleep(2.6)        # die "Bereit!"-Animation abspielen lassen
+            time.sleep(2.6)        # let the "Ready!" animation play
 
             NOWIN = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
             if writable:
                 subprocess.Popen(["cmd", "/c", bat], creationflags=NOWIN)
             else:
-                # Geschuetzter Ort -> Tausch mit Adminrechten (einmal UAC), unsichtbar
+                # Protected location -> swap with admin rights (one UAC
+                # prompt), invisible
                 ps = ("Start-Process -FilePath cmd.exe "
                       "-ArgumentList '/c','\"%s\"' -Verb RunAs -WindowStyle Hidden" % bat)
                 subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden",
@@ -5567,7 +5599,7 @@ class Api:
             self._installing = False
             try:
                 if os.path.exists(part):
-                    os.remove(part)   # angefangenen Download aufraeumen
+                    os.remove(part)   # clean up the partial download
             except OSError:
                 pass
 
@@ -5626,7 +5658,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   body{
     font-family:"Segoe UI",system-ui,sans-serif; color:var(--fg);
     background:var(--bg); overflow:hidden; user-select:none;
-    font-size:14px; color-scheme:dark;   /* native Steuerelemente (Dropdown etc.) dunkel */
+    font-size:14px; color-scheme:dark;   /* native controls (dropdown etc.) dark */
   }
   .app{display:flex; flex-direction:column; height:100vh}
 
@@ -5643,10 +5675,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   @keyframes l-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
   .titlewrap{display:flex; align-items:center; gap:13px}
   .hlogo{width:34px; height:34px; flex:none}
-  /* Kopfsymbol: fuer alle Tabs gleich, gefuellt von kopfSymbole() */
+  /* Header icon: the same for all tabs, filled by kopfSymbole() */
   .kopfsymbol{display:inline-flex; align-items:center; justify-content:center; color:var(--accent)}
-  /* Wiederkehrende Kleinigkeiten als Klasse - inline verteilt sich dieselbe
-     Zahl sonst ueber die halbe Seite und driftet auseinander. */
+  /* Recurring small things as a class - inline, the same number otherwise
+     spreads over half the page and drifts apart. */
   .num-input{width:74px; text-align:right}
   .cmd-input{max-width:260px}
   .inline-row{display:flex; gap:6px; align-items:center}
@@ -5736,7 +5768,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .view{flex:1; overflow:hidden; display:none; flex-direction:column; padding:14px 18px 16px}
   .view.active{display:flex}
 
-  /* ---- Kopf ---- */
+  /* ---- Header ---- */
   .head{display:flex; align-items:baseline; justify-content:space-between; margin:6px 2px 12px}
   .head h1{font-size:26px; font-weight:700; letter-spacing:-.5px}
   .head h1 .g{
@@ -5774,7 +5806,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .btn.mini{height:30px; padding:0 10px; font-size:12px; border-radius:8px}
   .cell.mono{font-family:Consolas,monospace; font-size:12px}
 
-  /* ---- Tabelle ---- */
+  /* ---- Table ---- */
   .table{
     flex:1; min-height:140px; display:flex; flex-direction:column; background:var(--row);
     border:1px solid var(--border); border-radius:14px; overflow:hidden;
@@ -5790,7 +5822,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .th:hover{color:var(--fg)}
   .th{position:relative}
-  /* Griff zum Ziehen der Spaltenbreite, am rechten Rand jeder Kopfzelle */
+  /* Handle for dragging the column width, at the right edge of each header cell */
   .colgrip{position:absolute; top:0; right:0; width:9px; height:100%; cursor:col-resize; z-index:2}
   .colgrip::after{content:""; position:absolute; top:28%; bottom:28%; right:3px; width:2px;
     border-radius:1px; background:var(--muted); opacity:0; transition:opacity .1s}
@@ -5814,7 +5846,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .row .ic svg{flex:none; opacity:.65}
   .row:nth-child(even){background:var(--row-alt)}
   .row:hover{background:var(--surface)}
-  /* Auswahl: heller Ring + schwebender Schatten -> hebt sich auf jeder Zeilenfarbe ab */
+  /* Selection: light ring + floating shadow -> stands out on any row colour */
   .row.sel{background:var(--select); z-index:2;
     box-shadow:inset 0 0 0 2px rgba(255,255,255,.92), 0 6px 20px rgba(0,0,0,.55)}
   .row.sel .title{font-weight:700}
@@ -5825,19 +5857,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .empty{flex:1; display:grid; place-items:center; color:var(--muted); text-align:center; padding:30px}
   .empty .big{font-size:15px; color:var(--fg); margin-bottom:8px; font-weight:600}
 
-  /* ---- Hauptbereich: Tabelle links, Panel rechts (nur bei Auswahl) ---- */
+  /* ---- Main area: table on the left, panel on the right (only with a selection) ---- */
   .main{flex:1; display:flex; gap:14px; min-height:0}
   .side{width:320px; flex:none; display:flex; flex-direction:column; gap:12px; min-height:0}
   .main:not(.show-side) .side{display:none}
   .main.show-side .side{animation:slidein .22s ease}
   @keyframes slidein{from{opacity:0; transform:translateX(22px)} to{opacity:1; transform:none}}
 
-  /* ---- Detail + Aktionen (rechtes Panel) ---- */
-  /* Frueher ein einziges Monospace-Feld mit pre-wrap: die ID brach ueber zwei
-     Zeilen um, die erste Frage stand als Textklotz darunter, und alles hatte
-     dasselbe Gewicht. Jetzt echte Zeilen mit Beschriftung, Fliesstext im
-     normalen Schnitt und die ID klein am Fuss - sie ist selten interessant,
-     nahm aber den meisten Platz. */
+  /* ---- Detail + actions (right panel) ---- */
+  /* This used to be a single monospace field with pre-wrap: the ID wrapped
+     over two lines, the first question sat below it as a block of text, and
+     everything had the same weight. Now real rows with labels, body text in
+     the normal face and the ID small at the bottom - it is rarely interesting
+     but took the most space. */
   .detail{
     flex:1; min-height:90px; background:var(--surface); border:1px solid var(--border);
     border-radius:12px; padding:14px 15px 12px; font-size:12.5px;
@@ -5853,22 +5885,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .dt-rows .v{color:var(--fg); overflow:hidden; text-overflow:ellipsis;
     white-space:nowrap}
   .dt-rows .v.path{font-family:Consolas,monospace; font-size:12px}
-  /* Die Zeilenbegrenzung sitzt im inneren Element, nicht auf dem Flex-Kind:
-     -webkit-box als direktes Flex-Kind streckt sich, dann laeuft die
-     Randlinie durch das halbe Panel. */
+  /* The line clamp sits on the inner element, not on the flex child:
+     -webkit-box as a direct flex child stretches, and then the border line
+     runs through half the panel. */
   .dt-quote{border-left:2px solid var(--border); padding-left:10px; flex:none}
   .dt-quote .k{display:block; color:var(--muted); font-size:11.5px; margin-bottom:3px}
   .dt-quote .t{
     color:var(--fg); line-height:1.55; display:-webkit-box; -webkit-line-clamp:6;
     -webkit-box-orient:vertical; overflow:hidden;
   }
-  /* ID als normale Zeile, gekuerzt. Ein eigener Kopieren-Knopf waere doppelt:
-     direkt darunter steht schon der Knopf "ID" in der Aktionsreihe. */
+  /* ID as a normal row, shortened. A copy button of its own would be
+     duplicate: the "ID" button is right below in the action row. */
   .dt-rows .v.id{font-family:Consolas,monospace; font-size:11.5px; color:var(--muted)}
   .actions{display:flex; flex-direction:column; gap:9px; flex:none}
   .actions .btn{width:100%; justify-content:center}
   .actions .hint{color:var(--muted); font-size:12px; text-align:center; margin-top:2px}
-  /* Zweitrangige Aktionen nebeneinander statt gestapelt. */
+  /* Secondary actions side by side instead of stacked. */
   .iconrow{display:flex; gap:6px}
   .iconbtn{flex:1; display:flex; flex-direction:column; align-items:center; gap:4px;
     background:var(--surface2); border:1px solid var(--border); color:var(--fg);
@@ -5878,9 +5910,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .iconbtn:hover:not(:disabled){border-color:var(--accent); background:var(--bg)}
   .iconbtn:disabled{opacity:.4; cursor:default}
 
-  /* Fusszeile mit den Tastaturkuerzeln - auf jedem Tab, mit dem jeweils
-     passenden Inhalt. Steht ausserhalb der Ansichten, damit sie beim
-     Wechseln nicht springt. */
+  /* Footer with the keyboard shortcuts - on every tab, with the matching
+     content. It sits outside the views so it doesn't jump when switching. */
   .shortcutbar{display:flex; gap:16px; flex-wrap:wrap; align-items:center;
     padding:8px 18px 10px; border-top:1px solid var(--border);
     color:var(--muted); font-size:11.5px}
@@ -5889,31 +5920,31 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-bottom-width:2px; border-radius:5px; padding:1px 5px; margin-right:5px;
     font-family:Consolas,monospace; font-size:10.5px; color:var(--fg)}
 
-  /* ---- Einstellungen ---- */
+  /* ---- Settings ---- */
   .settings{overflow-y:auto; flex:1; padding-right:6px}
   .card{
     background:var(--surface); border:1px solid var(--border); border-radius:14px;
     padding:18px 20px; margin-bottom:14px;
   }
   .card h2{font-size:15px; margin-bottom:4px; display:flex; align-items:center; gap:10px}
-  /* Icon-Chip in der Kartenueberschrift. Gibt jeder Karte eine eigene
-     Silhouette - vorher waren zwoelf identische Boxen untereinander und man
-     musste jede Ueberschrift lesen um sich zu orientieren. */
+  /* Icon chip in the card heading. Gives each card a silhouette of its own -
+     before, there were twelve identical boxes one below the other and you had
+     to read every heading to find your way. */
   .card h2 .ci{
     flex:0 0 auto; width:28px; height:28px; border-radius:9px;
     display:grid; place-items:center;
     background:var(--bg); border:1px solid var(--border); color:var(--accent);
   }
   .card h2 .ci svg{width:16px; height:16px; display:block}
-  /* Sektionsband: bricht die Kartenkette in benannte Gruppen. */
+  /* Section band: breaks the chain of cards into named groups. */
   .secthead{
     font-size:11.5px; font-weight:700; letter-spacing:.09em; text-transform:uppercase;
     color:var(--muted); margin:22px 2px 10px; display:flex; align-items:center; gap:10px;
   }
   .secthead:first-child{margin-top:2px}
-  /* Sprungleiste: die Einstellungen sind auf fuenf Gruppen und weit ueber
-     eine Bildschirmhoehe angewachsen. scroll-margin-top sorgt dafuer, dass
-     die angesprungene Ueberschrift nicht am oberen Rand klebt. */
+  /* Jump bar: the settings have grown to five groups and well over one screen
+     height. scroll-margin-top keeps the heading jumped to from sticking to
+     the top edge. */
   .secthead{scroll-margin-top:8px}
   .jumpbar{display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px; padding-bottom:11px;
     border-bottom:1px solid var(--border)}
@@ -5925,7 +5956,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-color:color-mix(in srgb, var(--accent) 45%, transparent)}
   .secthead::after{content:""; flex:1; height:1px; background:var(--border)}
   .card .sub{color:var(--muted); font-size:13px; margin-bottom:14px}
-  /* alle Eingabefelder in Karten dunkel (kein weisses Standard-Feld) */
+  /* all input fields in cards dark (no white default field) */
   .card input[type=text], .card input[type=number]{
     background:var(--bg); border:1px solid var(--border); color:var(--fg);
     border-radius:9px; padding:9px 12px; font-family:inherit; font-size:13.5px; outline:none}
@@ -5944,14 +5975,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .row2 + .row2{border-top:1px solid var(--border)}
   .row2 .lbl{font-weight:600}
   .row2 .desc{color:var(--muted); font-size:12.5px; margin-top:2px}
-  /* Folgenhinweise. Beschreibungen duerfen im gedaempften Grau stehen, aber
-     ein Satz ueber eine Folge, die man nicht mehr zurueckdrehen kann, geht
-     darin unter - der bekommt Farbe und ein Zeichen davor. */
-  /* Aktueller Stand des 5-Stunden-Limits, ueber den Schaltern zu denen er
-     gehoert. Faerbt sich mit der Lage - im vollen Limit soll man nicht erst
-     lesen muessen. */
-  /* Zwei Kacheln nach dem Vorbild des Clawdmeter: grosse Zahl, Balken,
-     Restzeit. Eine Zeile ueber die volle Breite war fast nur Leerraum. */
+  /* Consequence notes. Descriptions may be in muted grey, but a sentence
+     about a consequence that can't be undone gets lost in it - that one gets
+     colour and a sign in front. */
+  /* Current state of the 5-hour limit, above the switches it belongs to.
+     Changes colour with the situation - at a full limit you shouldn't have to
+     read first. */
+  /* Two tiles modelled on the Clawdmeter: big number, bar, time left. One row
+     across the full width was almost only empty space. */
   .limitbox{display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));
     gap:10px; margin:0}
   .lcard{background:var(--bg); border:1px solid var(--border); border-radius:9px;
@@ -5987,8 +6018,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-radius:50%; background:#fff; transition:left .15s}
   .toggle.on::after{left:22px}
 
-  /* Statuspunkt vor einer Zustandszeile. Groesse und Abstand sind auf die
-     .desc-Zeile abgestimmt, damit er auf der Textmitte sitzt. */
+  /* Status dot in front of a state line. Size and spacing are matched to the
+     .desc line so it sits on the middle of the text. */
   .dot{display:inline-block; width:8px; height:8px; border-radius:50%;
     margin-right:8px; vertical-align:middle; position:relative; top:-1px;
     background:var(--muted); flex:none}
@@ -5998,8 +6029,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     animation:dotpulse 1.4s ease-in-out infinite}
   .dot.off{background:#5c6068}
 
-  /* Ladestand als kleine Batterie statt angehaengtem Text. Die Farbe traegt
-     die Aussage, die Zahl bestaetigt sie nur. */
+  /* Charge level as a small battery instead of appended text. The colour
+     carries the message, the number only confirms it. */
   .batt{display:inline-flex; align-items:center; gap:6px; margin-left:9px;
     padding:2px 8px 2px 6px; border-radius:999px; background:var(--bg);
     border:1px solid var(--border); font-size:11px; line-height:1;
@@ -6021,10 +6052,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   @keyframes dotpulse{0%,100%{opacity:1} 50%{opacity:.35}}
 
   .swatches{display:flex; gap:9px; flex-wrap:wrap}
-  /* Die Kacheln sahen wie Dekoration aus. Reine Skalierung um 10% faellt bei
-     30 px nicht auf - erst Ring + Schatten machen sichtbar, dass man klicken
-     kann. Der Ring liegt aussen (box-shadow), damit die Farbflaeche selbst
-     unveraendert bleibt und man sie weiter beurteilen kann. */
+  /* The tiles looked like decoration. Scaling by 10% alone isn't noticeable
+     at 30 px - only ring + shadow show that you can click. The ring is
+     outside (box-shadow) so the colour area itself stays unchanged and can
+     still be judged. */
   .sw{width:30px; height:30px; border-radius:9px; cursor:pointer; border:2px solid transparent;
     transition:transform .13s ease, box-shadow .13s ease}
   .sw:hover{transform:scale(1.18);
@@ -6091,7 +6122,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ob-nav{display:flex; gap:10px; justify-content:space-between}
   .ob-nav .btn{flex:1; justify-content:center}
 
-  /* Toast (statt nativer alert-Box) */
+  /* Toast (instead of a native alert box) */
   .toast{position:fixed; left:50%; bottom:26px; transform:translate(-50%,20px);
     background:var(--surface2); color:var(--fg); border:1px solid var(--border);
     border-radius:11px; padding:11px 18px; font-size:13.5px; font-weight:600;
@@ -6099,7 +6130,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     transition:opacity .2s, transform .2s; z-index:80; max-width:80%}
   .toast.show{opacity:1; transform:translate(-50%,0)}
 
-  /* Popover (Farbe) */
+  /* Popover (colour) */
   .overlay{position:fixed; inset:0; background:rgba(0,0,0,.5); display:none;
     align-items:center; justify-content:center; z-index:50}
   .overlay.show{display:flex}
@@ -6112,7 +6143,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-radius:10px; padding:11px 13px; font-family:inherit; font-size:14px; outline:none; margin-bottom:16px}
   .modal-input:focus{border-color:var(--accent)}
 
-  /* eigener Farbwaehler */
+  /* custom colour picker */
   .cpick{margin:14px 0 16px}
   .cp-sv{position:relative; width:100%; height:132px; border-radius:11px; overflow:hidden;
     cursor:crosshair; touch-action:none}
@@ -6133,19 +6164,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .cp-hex:focus{border-color:var(--accent)}
 
   /* ---- Buddy-Tab ---- */
-  /* Freigestellt und randlos: das Bild ist zugeschnitten und durchsichtig,
-     ein Kaestchen drumherum wuerde die Figur wieder klein wirken lassen.
-     object-fit:contain haelt das Seitenverhaeltnis, falls das PNG doch mal
-     nicht quadratisch ankommt. */
-  /* Genau 40 px - so gross wird das PNG auch geliefert. Jede andere Groesse
-     hier wuerde die Pixel wieder krumm rechnen. */
+  /* Cut out and borderless: the image is cropped and transparent, a box
+     around it would make the figure look small again. object-fit:contain
+     keeps the aspect ratio in case the PNG doesn't arrive square after all. */
+  /* Exactly 40 px - the PNG is delivered at that size too. Any other size
+     here would make the pixels uneven again. */
   .buddy-hp{width:40px; height:40px; image-rendering:pixelated}
   .ba-headline{display:flex; align-items:flex-start; gap:22px; justify-content:space-between}
   .ba-headline > div:first-child{flex:1}
-  /* Alles unterhalb des Haupt-Schalters. Ist der Buddy aus, bleibt es
-     sichtbar (man soll ja sehen was einen erwartet), aber deutlich
-     zurueckgenommen und nicht bedienbar - sonst dreht man an Reglern
-     ohne Wirkung. */
+  /* Everything below the main switch. If the buddy is off it stays visible
+     (you should see what to expect), but clearly toned down and not usable -
+     otherwise you'd turn knobs that do nothing. */
   .ba-sub{transition:opacity .18s ease}
   .ba-sub.off{opacity:.38; filter:grayscale(.75); pointer-events:none}
   .ba-off-hint{display:none; align-items:center; gap:10px; margin:0 0 14px;
@@ -6243,7 +6272,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <body>
 <div class="app">
   <!-- Titelleiste -->
-  <!-- SVG-Sprite (Logo-Definition, einmal) -->
+  <!-- SVG sprite (logo definition, once) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       <radialGradient id="coral" cx="50%" cy="46%" r="65%">
@@ -6267,10 +6296,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </defs>
   </svg>
 
-  <!-- Tabs - Inhalt kommt aus VIEWS, siehe registerView() -->
+  <!-- Tabs - content comes from VIEWS, see registerView() -->
   <div class="tabs" id="tabs"></div>
 
-  <!-- Update-Hinweis (nur sichtbar wenn Update verfuegbar) -->
+  <!-- Update notice (only visible when an update is available) -->
   <div class="updatebar" id="updatebar">
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
     <span class="utext"></span>
@@ -6310,10 +6339,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>
             In Session einsteigen
           </button>
-          <!-- Zweitrangige Aktionen als Reihe statt drei volle Knoepfe
-               untereinander. Beschriftung bleibt drunter stehen - ein reines
-               Symbolfeld waere zwar kleiner, aber "Farbe" und "ID kopieren"
-               errraet man an einem Symbol nicht zuverlaessig. -->
+          <!-- Secondary actions as a row instead of three full buttons one
+               below the other. The label stays below - an icon-only field
+               would be smaller, but "Colour" and "Copy ID" can't be guessed
+               reliably from an icon. -->
           <div class="iconrow">
             <button class="iconbtn" id="btn-rename" disabled onclick="openRename()"
                     title="Titel ändern (F2)">
@@ -6371,7 +6400,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="settings" id="store-panel"></div>
   </div>
 
-  <!-- Einstellungen -->
+  <!-- Settings -->
   <div class="view" id="view-settings">
     <div class="head">
       <h1 class="titlewrap"><span class="hlogo kopfsymbol" id="settings-hlogo"></span><span>Einstellungen</span></h1>
@@ -6386,7 +6415,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 <div class="toast" id="toast"></div>
 
-<!-- Onboarding (nur beim ersten Start) -->
+<!-- Onboarding (only at first start) -->
 <div class="onboard" id="onboard">
   <div class="ob-card">
     <svg class="ob-logo" viewBox="0 0 1024 1024"><g class="l-spin"><use href="#rays"/></g></svg>
@@ -6555,37 +6584,37 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 </div>
 
 <script>
-/* ---- Sprache -------------------------------------------------------------
-   Der deutsche Satz ist der Schluessel. Fehlt eine Uebersetzung, steht dort
-   Deutsch - die Oberflaeche bleibt bedienbar, auch waehrend die Tabelle noch
-   waechst. Dieselbe Tabelle benutzt der Python-Teil.                        */
+/* ---- Language -------------------------------------------------------------
+   The German sentence is the key. If a translation is missing, German shows
+   there - the interface stays usable, even while the table is still growing.
+   The Python part uses the same table. */
 let I18N = __I18N__;
 function t(text, vars){
   let out = (I18N.table && I18N.table[text]) || text;
   if(vars) out = out.replace(/\{(\w+)\}/g, (m,k)=> (k in vars ? vars[k] : m));
   return out;
 }
-/* Festes Markup
+/* Fixed markup
 
-   Statt jede der rund sechzig Stellen von Hand zu markieren, wird das
-   Grundgeruest einmal beim Start durchlaufen und der deutsche Wortlaut
-   gemerkt. Das geht nur, solange die Tabellen und Panels noch leer sind -
-   deshalb laeuft collectStaticT() vor dem ersten Zeichnen. Alles, was
-   danach entsteht, uebersetzt sich ueber t() beim Aufbauen selbst.
+   Instead of marking each of the roughly sixty places by hand, the skeleton
+   is walked once at start and the German wording remembered. That only works
+   while the tables and panels are still empty - so collectStaticT() runs
+   before the first drawing. Everything created after that translates itself
+   through t() when it is built.
 
-   Gemerkt wird der deutsche Ausgangstext, nicht der angezeigte: sonst
-   liesse sich nach dem Umschalten auf Englisch nichts mehr nachschlagen. */
-/* Frisch aufgebaute Bereiche uebersetzen.
+   The German source text is remembered, not the one shown: otherwise nothing
+   could be looked up after switching to English. */
+/* Translate freshly built areas.
 
-   Einstellungen und Buddy-Seite entstehen als grosse Vorlagen. Statt dort
-   jede Ueberschrift und jeden Beschreibungssatz einzeln zu umklammern, laeuft
-   nach dem Aufbauen ein Durchgang darueber: was genau einem Eintrag der
-   Tabelle entspricht, wird ersetzt. Der deutsche Wortlaut bleibt dadurch im
-   Code stehen und ist beim Lesen sofort sichtbar.
+   The settings and the buddy page are built as large templates. Instead of
+   wrapping every heading and every description sentence there, a pass runs
+   over them after building: whatever matches exactly one entry of the table
+   is replaced. That way the German wording stays in the code and is visible
+   right away when reading.
 
-   Uebersprungen wird alles unter data-raw - dort stehen Sessiontitel, Pfade
-   und Fenstertitel. Hiesse eine Session zufaellig „Suche", wuerde sie sonst
-   im Englischen als „Search" auftauchen. */
+   Everything under data-raw is skipped - session titles, paths and window
+   titles are there. If a session happened to be called „Suche", it would
+   otherwise show up as „Search" in English. */
 function translateDom(root){
   if(!root || !I18N.table) return;
   const lauf = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -6632,8 +6661,8 @@ function collectStaticT(){
 }
 function applyStaticT(){
   STATIC_T.forEach(e=>{
-    // Fuehrende und folgende Leerzeichen erhalten - sonst kleben Texte, die
-    // im Markup neben einem Symbol stehen, ploetzlich daran fest.
+    // Keep leading and trailing spaces - otherwise texts that sit next to an
+    // icon in the markup suddenly stick to it.
     if(e.node){
       const kern = e.de.trim();
       const uebersetzt = t(kern);
@@ -6646,13 +6675,13 @@ function applyStaticT(){
 }
 async function setLanguage(code){
   try{ I18N = await api.set_language(code); }catch(e){ return; }
-  // Auch im hiesigen Abbild nachziehen: die Einstellungsseite baut die
-  // Auswahlbox daraus auf. Ohne das sprang sie nach jedem Wechsel zurueck
-  // auf „Automatisch", obwohl gespeichert war, was du gewaehlt hast.
+  // Update the local copy too: the settings page builds the picker from it.
+  // Without this it jumped back to „Automatic" after every change, even though
+  // what you chose was saved.
   if(STATE && STATE.settings) STATE.settings.language = code;
-  // Die Spalte „Zuletzt aktiv" entsteht im Python-Teil und liegt schon
-  // fertig im Abbild - „gestern 13:14" bliebe sonst stehen, waehrend
-  // ringsum alles englisch ist. Einmal neu holen rechnet sie um.
+  // The "Last active" column is made in the Python part and is already
+  // finished in the copy - „gestern 13:14" would otherwise stay while
+  // everything around it is English. Fetching once more recomputes it.
   try{ ingest(await api.get_state()); }catch(e){}
   applyStaticT();
   renderAll();
@@ -6662,8 +6691,8 @@ const COLORS = ["#4aa3ff","#3ecf8e","#ffb454","#ff6b6b","#c08cff","#ffe066","#34
 const ALL_COLS = {
   title:   {label:"Titel",         grow:"2.6fr"},
   project: {label:"Ordner",        grow:"2fr"},
-  // Feste Untergrenze fuer die kurzen Spalten: nur mit Anteilen schrumpften
-  // sie im kleinen Fenster mit und schnitten Datum und Anzahl ab.
+  // Fixed minimum for the short columns: with fractions alone they shrank
+  // along in a small window and cut off the date and count.
   msgs:    {label:"Nachrichten",   grow:"minmax(120px,1.1fr)", num:true},
   when:    {label:"Zuletzt aktiv", grow:"minmax(150px,1fr)"},
   id:      {label:"Session-ID",    grow:"1.7fr"},
@@ -6676,25 +6705,25 @@ function normCols(){
   Object.keys(ALL_COLS).forEach(k=>{ if(!order.includes(k)) order.push(k); });
   return order.map(k=>{const f=saved.find(c=>c.key===k);
     const col={key:k, on: f?!!f.on:DEFAULT_ON[k]};
-    // Gezogene Breite in Pixeln; ohne w bleibt die Spalte anteilig.
+    // Dragged width in pixels; without w the column stays proportional.
     if(f && f.w) col.w=Math.max(COL_MIN[k]||60, Math.round(f.w));
     return col;});
 }
-// Mindestbreiten. Nachrichten und Zuletzt aktiv wie seit e4fe3b2 - darunter
-// schnitten sie Anzahl und Datum ab.
+// Minimum widths. Messages and Last active as since e4fe3b2 - below that they
+// cut off the count and date.
 const COL_MIN = {title:160, project:120, msgs:120, when:150, id:110, first:160};
-// So viel Platz soll dem Titel bleiben. Wird es weniger, weicht der Ordner -
-// er steht ohnehin im Detailpanel. Mit den Standardbreiten liegt die Grenze
-// bei rund 640 px Tabellenbreite, wie vorher fest eingestellt.
+// This much room should remain for the title. If it gets less, the folder
+// gives way - it is in the detail panel anyway. With the default widths the
+// limit is at about 640 px table width, as it was fixed before.
 const TITLE_ROOM = 250;
 let tableNarrow = false, tableW = 0;
-let COLW_TEMP = {};   // Breite waehrend des Ziehens, noch nicht gespeichert
+let COLW_TEMP = {};   // width while dragging, not saved yet
 
 function visCols(){
   return normCols().filter(c=>c.on && !(tableNarrow && c.key==='project'))
                    .map(c=>({...c, ...ALL_COLS[c.key]}));
 }
-// Die Spalte, die den Rest nimmt: der Titel, ohne Titel die letzte.
+// The column that takes the rest: the title, without a title the last one.
 function fillerKey(cols){
   if(!cols.length) return '';
   return cols.some(c=>c.key==='title') ? 'title' : cols[cols.length-1].key;
@@ -6725,7 +6754,7 @@ function watchTableWidth(){
   if(!el || !window.ResizeObserver) return;
   new ResizeObserver(([e])=>{
     const w=e.contentRect.width;
-    if(!w) return;   // Tab nicht sichtbar
+    if(!w) return;   // tab not visible
     tableW=w;
     checkNarrow();
   }).observe(el);
@@ -6735,10 +6764,10 @@ function applyCols(){
   document.documentElement.style.setProperty('--cols', cols.map(c=>colTrack(c,f)).join(' '));
 }
 
-// ---- Spaltenbreite ziehen (wie in Excel) ----
-// Der Griff sitzt am rechten Rand einer Spalte und aendert deren Breite. Am
-// Rand der Titelspalte zieht er stattdessen die Nachbarspalte - der Titel
-// selbst nimmt immer den Rest.
+// ---- Drag the column width (like in Excel) ----
+// The handle sits at the right edge of a column and changes its width. At the
+// edge of the title column it drags the neighbouring column instead - the
+// title itself always takes the rest.
 function colTarget(key){
   const cols=visCols(), f=fillerKey(cols), i=cols.findIndex(c=>c.key===key);
   if(i<0) return null;
@@ -6777,13 +6806,14 @@ function colDragEnd(){
   document.body.classList.remove('col-resizing');
   if(!d) return;
   d.tip.remove(); d.grip.classList.remove('active');
-  // Ein Klick ohne Bewegung (auch jeder Teil eines Doppelklicks) speichert
-  // nichts - sonst waere die Spalte danach ungewollt auf Pixel festgelegt.
+  // A click without movement (also each part of a double-click) saves nothing
+  // - otherwise the column would afterwards be fixed in pixels without wanting
+  // it.
   if(d.moved) saveColWidth(d.key, d.w);
 }
-// Doppelklick auf den Griff: Spalte auf ihren breitesten Inhalt setzen.
-// Gemessen wird der Text selbst ueber eine Range - scrollWidth ist nie
-// kleiner als die Zelle und liefert deshalb nur die jetzige Breite.
+// Double-click on the handle: set the column to its widest content. The text
+// itself is measured through a Range - scrollWidth is never smaller than the
+// cell and so only returns the current width.
 function contentWidth(el, stopBefore){
   const r=document.createRange();
   r.selectNodeContents(el);
@@ -6833,9 +6863,9 @@ let api = window.pywebview ? window.pywebview.api : null;
 function lum(hex){const h=hex.replace('#','');const r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);return .299*r+.587*g+.114*b;}
 function esc(s){return (s||'').replace(/[&<>"'`]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[c]));}
 
-// Icons fuer die Kartenueberschriften. Bewusst inline und stroke-basiert:
-// die App laeuft offline und darf nichts nachladen, und so faerben sich die
-// Icons ueber currentColor automatisch mit der Akzentfarbe mit.
+// Icons for the card headings. Deliberately inline and stroke-based: the app
+// runs offline and must not load anything, and this way the icons take on the
+// accent colour automatically through currentColor.
 const ICONS={
   folder:'<path d="M3 6a1 1 0 0 1 1-1h4l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
   eye:'<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/>',
@@ -6846,8 +6876,8 @@ const ICONS={
   bell:'<path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   gauge:'<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-4.5"/>',
   globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>',
-  // Tropfen statt Palette, halbgefuellter Kreis statt Kontrastraster: die
-  // detailreicheren Varianten waren bei 16 px nicht mehr zu erkennen.
+  // Drop instead of palette, half-filled circle instead of contrast grid: the
+  // more detailed variants could no longer be recognised at 16 px.
   palette:'<path d="M12 3.5s6 6.6 6 10.1a6 6 0 0 1-12 0c0-3.5 6-10.1 6-10.1z"/>',
   contrast:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/>',
   terminal:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 10l2.5 2.5L7 15"/><path d="M12.5 15H17"/>',
@@ -6870,7 +6900,7 @@ function ic(k){
        + 'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg></span>';
 }
 
-// Hintergrund-Palette aus einem Grundton ableiten (alle Dunkelstufen)
+// Derive the background palette from a base tone (all dark levels)
 const BG_TONES=[
   {key:'warm',  name:'Warm',    base:'#4a3a30'},
   {key:'neutral',name:'Neutral', base:'#3a3a3a'},
@@ -6894,7 +6924,7 @@ function applyBg(base){const S=document.documentElement.style;
   S.setProperty('--select',  shade(base,0.92));}
 
 function applyAccent(c){document.documentElement.style.setProperty('--accent',c);
-  // helle Variante
+  // light variant
   const h=c.replace('#','');let r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);
   r=Math.min(255,r+25);g=Math.min(255,g+25);b=Math.min(255,b+25);
   document.documentElement.style.setProperty('--accent2',`rgb(${r},${g},${b})`);}
@@ -6909,8 +6939,8 @@ async function boot(){
     applyAccent(STATE.settings.accent || "#ec7456");
     applyBg(STATE.settings.bg_base || "#4a3a30");
     ingest(STATE);
-    // Erst einsammeln, dann uebersetzen - beides vor dem ersten Zeichnen,
-    // solange Tabelle und Panels noch leer sind.
+    // First collect, then translate - both before the first drawing, while the
+    // table and panels are still empty.
     collectStaticT();
     applyStaticT();
     buildSwatches();
@@ -6921,15 +6951,15 @@ async function boot(){
     kopfSymbole();
     renderTabs(VIEWS[0] && VIEWS[0].id);
     renderShortcutBar(VIEWS[0] && VIEWS[0].id);   // Startansicht
-    ladePlugins();   // im Hintergrund, blockiert den Start nicht
-    // Onboarding zeigen bei Erstinstallation ODER wenn seit dem letzten Anzeigen
-    // eine neue Onboarding-Version hinzugekommen ist (nach Update). Einstellungen
-    // werden dabei nicht angetastet – die Schritte spiegeln nur die aktuellen Werte.
+    ladePlugins();   // in the background, doesn't block the start
+    // Show the onboarding at first install OR when a new onboarding version
+    // was added since it was last shown (after an update). Settings aren't
+    // touched - the steps only mirror the current values.
     if(!STATE.settings.onboarded ||
        (STATE.onboarding_version && STATE.settings.onboarded_version !== STATE.onboarding_version)){
       obShow();
     }
-    checkUpdate();   // im Hintergrund, blockiert nichts
+    checkUpdate();   // in the background, blocks nothing
     if(STATE.settings.onboarded) maybeKeepNotice();
   }catch(e){
     BOOTED=false; bootTries=(bootTries||0)+1;
@@ -6940,10 +6970,10 @@ async function boot(){
 }
 let bootTries=0;
 
-// Holt man das Fenster zurueck (Tray, Taskleiste, zweiter Start), still die
-// Liste nachladen - sonst fehlen Sessions, die inzwischen dazugekommen sind.
-// 'focus' ist das eine Ereignis, das alle drei Wege melden: visibilitychange
-// bleibt beim Verstecken in den Tray auf "visible".
+// When the window is brought back (tray, taskbar, second start), quietly
+// reload the list - otherwise sessions added in the meantime are missing.
+// 'focus' is the one event all three ways report: visibilitychange stays
+// "visible" when hiding to the tray.
 const FOCUS_REFRESH={busy:false, at:0};
 window.addEventListener('focus', async ()=>{
   if(!BOOTED || FOCUS_REFRESH.busy || Date.now()-FOCUS_REFRESH.at < 2000) return;
@@ -6986,8 +7016,8 @@ function renderHead(){
   const cols = visCols(), f = fillerKey(cols);
   document.getElementById('thead').innerHTML = cols.map((c,i)=>{
     const arr = c.key===sortCol ? `<span class="arr">${sortRev?'▼':'▲'}</span>`:'';
-    // Kein Griff nur dort, wo nichts zu ziehen ist: am rechten Rand der
-    // letzten Spalte, wenn sie selbst den Rest nimmt.
+    // No handle only where there's nothing to drag: at the right edge of the
+    // last column when it takes the rest itself.
     const grip = (c.key===f && i===cols.length-1) ? '' :
       '<span class="colgrip" onmousedown="colDragStart(event,\'' + c.key + '\')"'
       + ' ondblclick="colFit(event,\'' + c.key + '\')" onclick="event.stopPropagation()"></span>';
@@ -7004,7 +7034,8 @@ function render(){
     document.getElementById('count').textContent='';
     return;
   }
-  // Auswahl loeschen, wenn die Zeile (durch Suche/Filter) nicht mehr sichtbar ist
+  // Clear the selection when the row is no longer visible (because of
+  // search/filter)
   if(selected && !rows.some(s=>s.id===selected)) selected=null;
   if(rows.length===0){
     tb.innerHTML=`<div class="empty"><div><div class="big">${t('Keine Sessions')}</div>${t('Nichts gefunden.')}</div></div>`;
@@ -7016,9 +7047,8 @@ function render(){
         style=`style="background:${col};color:${tc}"`; cls+=' colored';}
       if(selected===s.id) cls+=' sel';
       const cells=visCols().map(c=>cellHtml(s,c.key)).join('');
-      // data-raw: in den Zeilen stehen Sessiontitel und Pfade. Ein Titel, der
-      // zufaellig wie ein Oberflaechentext lautet, darf nicht mituebersetzt
-      // werden.
+      // data-raw: the rows hold session titles and paths. A title that happens
+      // to read like an interface text must not be translated along.
       return `<div class="${cls}" ${style} data-id="${s.id}" data-raw
         onclick="selectRow('${s.id}', event)" ondblclick="doResumeRow('${s.id}')">${cells}</div>`;
     }).join('');
@@ -7026,13 +7056,13 @@ function render(){
   const total=sessions.length, q=document.getElementById('search').value.trim();
   let txt = q ? t('{n} Treffer', {n: rows.length}) : t('{n} Sessions', {n: rows.length});
   document.getElementById('count').textContent=txt;
-  updateDetail();   // Panel/Buttons immer synchron zur Auswahl halten
+  updateDetail();   // always keep the panel/buttons in sync with the selection
 }
 
-// Ein Doppelklick kommt als Klick, Klick, Doppelklick an. Schaltete jeder
-// Klick die Auswahl um, ginge das Panel auf, zu und wieder auf. Deshalb
-// waehlt ein Klick sofort aus, der zweite Klick eines Doppelklicks zaehlt
-// nicht, und das Abwaehlen (erneuter Klick) wartet die Doppelklick-Zeit ab.
+// A double-click arrives as click, click, double-click. If every click toggled
+// the selection, the panel would open, close and open again. So one click
+// selects at once, the second click of a double-click doesn't count, and
+// deselecting (another click) waits out the double-click time.
 let DESELECT_T=null;
 function selectRow(id, ev){
   if(ev && ev.detail>1) return;
@@ -7046,7 +7076,7 @@ function getSel(){return sessions.find(s=>s.id===selected);}
 function updateDetail(){
   const s=getSel();
   const en=!!s;
-  // rechtes Panel nur zeigen, wenn etwas ausgewaehlt ist
+  // show the right panel only when something is selected
   document.querySelector('.main').classList.toggle('show-side', en);
   ['btn-resume','btn-rename','btn-color','btn-copy'].forEach(b=>document.getElementById(b).disabled=!en);
   const d=document.getElementById('detail');
@@ -7056,8 +7086,8 @@ function updateDetail(){
   }
   const start = (s.first_user||'').replace(/\s+/g,' ').trim().slice(0,600);
   const pfad  = s.cwd || t('(unbekannt)');
-  // Nur Anfang und Ende der ID: die vollen 36 Zeichen brachen ueber zwei
-  // Zeilen um und standen ganz oben, obwohl man sie fast nie braucht.
+  // Only the start and end of the ID: the full 36 characters wrapped over two
+  // lines and sat at the very top, although you hardly ever need them.
   const kurz = s.id.length > 16
     ? s.id.slice(0,8) + '…' + s.id.slice(-4)
     : s.id;
@@ -7085,17 +7115,17 @@ function sortBy(c){
 }
 
 let BUDDY_STATUS_TIMER = null;
-// ---- Die Ansichten --------------------------------------------------------
-// Tableiste, Umschalten, Fusszeile und der Durchgang beim Sprachwechsel lesen
-// alle aus VIEWS. Darunter steht keine Ansicht mehr namentlich im Code - ein
-// weiterer Tab ist ein Eintrag mehr, kein Eingriff an vier Stellen.
+// ---- The views ------------------------------------------------------------
+// Tab bar, switching, footer and the pass on a language change all read from
+// VIEWS. Below this no view is named in the code any more - another tab is one
+// more entry, not a change in four places.
 //
-//   id        Name in der Tableiste und in den Einstellungen
-//   label     Beschriftung, wird uebersetzt
-//   el        Zugehoeriger Container im Markup
-//   onEnter   beim Oeffnen (zeichnen, Timer starten)
-//   onLeave   beim Verlassen (Timer stoppen)
-//   shortcuts Fusszeile: [Taste, was sie tut]
+//   id        name in the tab bar and in the settings
+//   label     caption, gets translated
+//   el        matching container in the markup
+//   onEnter   on opening (draw, start timers)
+//   onLeave   on leaving (stop timers)
+//   shortcuts footer: [key, what it does]
 const VIEWS = [];
 function registerView(v){ VIEWS.push(v); return v; }
 function viewById(id){ return VIEWS.find(v=>v.id===id) || null; }
@@ -7124,16 +7154,16 @@ function switchView(v){
   }
   const neu = viewById(v);
   if(neu && neu.onEnter){ try{ neu.onEnter(); }catch(e){} }
-  // Der Einstieg kann die Ansicht selbst gewechselt haben - ein Plugin, das
-  // beim Oeffnen stolpert, nimmt seinen eigenen Tab weg. Dann gilt die
-  // Ansicht, die jetzt offen ist, nicht die angeforderte.
+  // The entry may have switched the view itself - a plugin that stumbles on
+  // opening removes its own tab. Then the view that is open now counts, not
+  // the one requested.
   const jetzt = activeViewId();
   renderShortcutBar(jetzt);
   try{ api.buddy_notify_view(jetzt); }catch(_){}
 }
 
-// Alles neu zeichnen - gebraucht beim Sprachwechsel. Die Ansichten bauen
-// sich ohnehin bei jedem Wechsel neu auf, ein Neustart ist unnoetig.
+// Redraw everything - needed on a language change. The views rebuild on every
+// switch anyway, a restart is unnecessary.
 function renderAll(){
   const v = activeViewId();
   renderTabs(v);
@@ -7165,8 +7195,8 @@ registerView({
 });
 registerView({
   id:'store', label:'Store', el:'view-store',
-  // Beim Oeffnen zeichnen und den Katalog holen: zeichnen zuerst, damit der
-  // Tab nicht leer dasteht, waehrend die Abfrage laeuft.
+  // Draw on opening and fetch the catalogue: draw first so the tab isn't empty
+  // while the request runs.
   onEnter:()=>{ renderStore(); storeLaden(false); },
 });
 registerView({
@@ -7175,8 +7205,8 @@ registerView({
 });
 
 // ---- Store ----------------------------------------------------------------
-// Zeigt den Katalog und was davon installiert ist. Installiert wird nur aus
-// dem Katalog: die Pruefsumme steht dort, und ohne sie geht nichts.
+// Shows the catalogue and what of it is installed. Installing only from the
+// catalogue: the checksum is there, and nothing goes without it.
 let STORE = {plugins: [], error: '', safe_mode: false};
 function storeKarte(p){
   const rechte = (p.permissions||[]).length
@@ -7242,13 +7272,13 @@ async function storeToggle(id, el){
   await storeLaden(false);
 }
 
-// ---- Plugins im Fenster ---------------------------------------------------
-// Ein Plugin bekommt einen Container und ein csb-Objekt, sonst nichts: keine
-// api, kein Zugriff auf STATE. Was es an Daten braucht, holt es ueber
-// csb.call(), und was dort erlaubt ist, steht in seinem Manifest.
+// ---- Plugins in the window ------------------------------------------------
+// A plugin gets a container and a csb object, nothing else: no api, no access
+// to STATE. Whatever data it needs it fetches through csb.call(), and what is
+// allowed there is in its manifest.
 //
-// Jeder Einstieg ist eingepackt - ein Plugin, das stolpert, zeigt eine Meldung
-// und verschwindet aus der Leiste, statt das Fenster mitzunehmen.
+// Every entry point is wrapped - a plugin that stumbles shows a message and
+// disappears from the bar instead of taking the window with it.
 let PLUGINS = [];
 function pluginSchnittstelle(p, el){
   return {
@@ -7257,7 +7287,7 @@ function pluginSchnittstelle(p, el){
     toast: (text) => toast(text),
     onEnter: (fn) => { p._enter = fn; },
     onLeave: (fn) => { p._leave = fn; },
-    // Rechts im Kopf, wie Buddy und Clawdmeter es nutzen.
+    // On the right in the header, as the buddy and Clawdmeter use it.
     setStatus: (text) => {
       const el2 = document.getElementById('plugin-status-' + p.id);
       if(el2) el2.textContent = text || '';
@@ -7265,9 +7295,9 @@ function pluginSchnittstelle(p, el){
   };
 }
 function pluginAbschalten(p, fehler){
-  // Wo stand der Nutzer? Nach dem Entfernen laesst sich das nicht mehr
-  // ablesen - und ohne diese Frage bleibt das Fenster leer zurueck, weil die
-  // weggenommene Ansicht die offene war.
+  // Where was the user? After removing, that can't be read any more - and
+  // without this question the window is left empty, because the view taken
+  // away was the open one.
   const war = activeViewId();
   p._enter = null; p._leave = null;
   p.laufzeitfehler = String(fehler).slice(0, 200);
@@ -7284,15 +7314,15 @@ async function startePlugin(p){
   try{ paket = await api.plugin_ui(p.id); }catch(e){ return; }
   const quelle = (paket && paket.js) || '';
   if(!quelle) return;
-  // Das Plugin bringt seine Texte selbst mit; sie kommen in dieselbe Tabelle,
-  // damit csb.t() sich nicht von t() unterscheidet.
+  // The plugin brings its own texts; they go into the same table so csb.t()
+  // doesn't differ from t().
   if(paket.i18n && I18N.table) Object.assign(I18N.table, paket.i18n);
   const leiste = document.getElementById('shortcutbar');
   const el = document.createElement('div');
   el.className = 'view'; el.id = 'view-plugin-' + p.id;
-  // Denselben Kopf wie jeder eingebaute Tab - ein Plugin soll nicht daran zu
-  // erkennen sein, dass es eins ist. Der Name geht durch t(), die Tabelle des
-  // Plugins ist oben schon eingemischt.
+  // The same header as every built-in tab - a plugin shouldn't be recognisable
+  // as one by it. The name goes through t(), the plugin's table is already
+  // mixed in above.
   el.innerHTML = `<div class="head">
       <h1 class="titlewrap"><span class="hlogo kopfsymbol">${kopfSymbolHtml('plugin')}</span>`
     + `<span>${esc(t(p.name))}</span></h1>
@@ -7302,8 +7332,8 @@ async function startePlugin(p){
   leiste.parentNode.insertBefore(el, leiste);
   const panel = el.querySelector('#plugin-panel-' + p.id);
   try{
-    // Laeuft im Fenster, nicht in einem Sandkasten - deshalb kommen Plugins
-    // nur aus dem geprueften Katalog.
+    // Runs in the window, not in a sandbox - that's why plugins come only from
+    // the reviewed catalogue.
     (new Function('csb', quelle))(pluginSchnittstelle(p, panel));
   }catch(e){
     el.remove();
@@ -7316,8 +7346,8 @@ async function startePlugin(p){
     onLeave: () => { if(p._leave){ try{ p._leave(); }catch(e){ pluginAbschalten(p, e); } } },
   });
 }
-// Nach Installieren, Entfernen oder Umschalten: alle Plugin-Tabs abraeumen
-// und neu aufbauen. Ein Neustart der App ist dafuer nicht noetig.
+// After installing, removing or toggling: clear all plugin tabs and rebuild
+// them. No app restart is needed for that.
 async function pluginsNeuLaden(){
   const war = activeViewId();
   for(let i=VIEWS.length-1; i>=0; i--){
@@ -7338,21 +7368,21 @@ async function ladePlugins(){
   for(const p of PLUGINS){
     if(p.enabled && !p.error) await startePlugin(p);
   }
-  // Einstellungen gehoeren ans Ende, egal wie viele Plugins dazukommen.
+  // Settings belong at the end, no matter how many plugins are added.
   const i = VIEWS.findIndex(v => v.id === 'settings');
   if(i >= 0) VIEWS.push(VIEWS.splice(i, 1)[0]);
   renderTabs(activeViewId());
 }
 
-// Tastaturkuerzel je Ansicht. Bewusst nur das, was der keydown-Handler und
-// die Maus-Bindungen wirklich koennen - eine Fusszeile, die Kuerzel erfindet,
-// ist schlimmer als gar keine. F11 gilt ueberall und steht deshalb ueberall.
+// Keyboard shortcuts per view. Deliberately only what the keydown handler and
+// the mouse bindings can really do - a footer that invents shortcuts is worse
+// than none. F11 works everywhere and so is shown everywhere.
 function renderShortcutBar(v){
   const bar = document.getElementById('shortcutbar');
   if(!bar) return;
   const list = (viewById(v) || {}).shortcuts || [];
-  // Beide Haelften uebersetzen: „Doppelklick" ist genauso ein Wort wie das,
-  // was danach steht - nur „resume" zu uebersetzen sah halb fertig aus.
+  // Translate both halves: „Doppelklick" is just as much a word as what
+  // follows - translating only „resume" looked half finished.
   bar.innerHTML = list.map(([k, was])=>
     `<span><kbd>${esc(t(k))}</kbd>${esc(t(was))}</span>`).join('');
 }
@@ -7378,7 +7408,7 @@ async function doResume(){const s=getSel(); if(!s)return; await api.resume(s.id,
 async function doResumeRow(id){clearTimeout(DESELECT_T); const s=sessions.find(x=>x.id===id); if(!s)return; selected=id; render(); await api.resume(s.id,s.cwd,s.project||'');}
 async function doCopy(){const s=getSel(); if(!s)return; await api.copy(s.id); toast(t('Session-ID kopiert ✓'));}
 
-/* ---- Farbe ---- */
+/* ---- Colour ---- */
 function buildSwatches(){
   const html=COLORS.map(c=>`<div class="sw" style="background:${c}" onclick="setColor('${c}')"></div>`).join('');
   document.getElementById('color-swatches').innerHTML=html;
@@ -7390,7 +7420,7 @@ function openColor(){const s=getSel(); if(!s)return;
 async function setColor(c){const s=getSel(); if(!s){closeOverlay('overlay-color');return;}
   ingest(await api.set_color(s.id,c)); render(); updateDetail(); closeOverlay('overlay-color');}
 
-/* eigener Farbwaehler (HSV) */
+/* custom colour picker (HSV) */
 let CP={h:250,s:1,v:1}, CPdrag=false;
 function hsv2hex(h,s,v){h/=360;let i=Math.floor(h*6),f=h*6-i,p=v*(1-s),q=v*(1-f*s),t=v*(1-(1-f)*s),r,g,b;
   switch(i%6){case 0:r=v,g=t,b=p;break;case 1:r=q,g=v,b=p;break;case 2:r=p,g=v,b=t;break;
@@ -7419,7 +7449,7 @@ function cpPick(e){const sv=document.getElementById('cp-sv'),r=sv.getBoundingCli
 function cpDown(e){CPdrag=true; try{e.target.setPointerCapture(e.pointerId);}catch(_){} cpPick(e);}
 function cpHexIn(v){const x=hex2hsv(v); CP.h=x.h; CP.s=x.s; CP.v=x.v; cpRender();}
 
-/* ---- Umbenennen ---- */
+/* ---- Rename ---- */
 function openRename(){const s=getSel(); if(!s)return;
   const i=document.getElementById('rename-input'); i.value=s.display_title;
   document.getElementById('overlay-rename').classList.add('show'); setTimeout(()=>{i.focus();i.select();},50);}
@@ -7427,16 +7457,16 @@ async function saveRename(){const s=getSel(); if(!s)return;
   ingest(await api.rename(s.id,document.getElementById('rename-input').value)); render(); updateDetail(); closeOverlay('overlay-rename');}
 async function resetTitle(){
   const s=getSel(); if(!s) return;
-  ingest(await api.rename(s.id,''));   // leerer Titel = Override loeschen -> Auto-Titel
+  ingest(await api.rename(s.id,''));   // empty title = delete the override -> auto title
   render(); updateDetail(); closeOverlay('overlay-rename');
   toast(t('Standard-Titel wiederhergestellt'));
 }
 function closeOverlay(id){document.getElementById(id).classList.remove('show');}
 
 /* ---- Buddy ---- */
-let BUDDY=null;   // wird beim ersten Oeffnen geladen
-let BUDDY_PREVIEWS={};  // {animName: dataURL} – Cache damit Vorschauen beim Rerender nicht flackern
-let BUDDY_MON_CACHE=[]; // Monitor-Liste zwischen Rerenders halten – verhindert Layout-Sprung
+let BUDDY=null;   // loaded on first opening
+let BUDDY_PREVIEWS={};  // {animName: dataURL} - cache so previews don't flicker on re-render
+let BUDDY_MON_CACHE=[]; // keep the monitor list between re-renders - prevents a layout jump
 async function renderBuddy(){
   const data = await api.buddy_state();
   BUDDY = data;
@@ -7444,9 +7474,9 @@ async function renderBuddy(){
   const anims = data.anims || [];
   const previewName = data.preview_name || 'idle breathe';
   const previewSrc = data.preview || '';
-  // Kopf-Vorschau (Miniatur im Titel)
-  // Ueberschrift bekommt die freigestellte Fassung, nicht den vollen
-  // 20x20-Rahmen - sonst sitzt ein kleiner Klecks in einem schwarzen Quadrat.
+  // Header preview (miniature in the title)
+  // The heading gets the cut-out version, not the full 20x20 frame - otherwise a
+  // small blob sits in a black square.
   const hp = document.getElementById('buddy-heading-preview');
   if (hp) { try { hp.src = await api.buddy_icon(previewName); } catch(e){} }
 
@@ -7463,7 +7493,7 @@ async function renderBuddy(){
   const vis = b.visibility || 'always';
   const target = b.target_window || '';
 
-  // Animations-Vorschau-Grid (Klick = kurz auf dem echten Buddy abspielen)
+  // Animation preview grid (click = play briefly on the real buddy)
   const previewList = anims.map(a=>{
     const cached = BUDDY_PREVIEWS[a.name] || '';
     const srcAttr = cached ? `src="${cached}"` : '';
@@ -7580,15 +7610,16 @@ async function renderBuddy(){
   `;
   translateDom(document.getElementById('buddy-panel'));
 
-  // BMP-Previews fuer alle Anims nachladen (nur wenn nicht im Cache)
+  // Load BMP previews for all anims (only if not in the cache)
   document.querySelectorAll('#buddy-panel img[data-anim]').forEach(async img=>{
     const n = img.dataset.anim;
-    if(img.src) return;   // schon aus Cache befuellt
+    if(img.src) return;   // already filled from the cache
     const src = await api.buddy_preview(n);
     BUDDY_PREVIEWS[n] = src;
     img.src = src;
   });
-  // Monitor-Tabs sofort aus Cache rendern damit kein Layout-Sprung entsteht
+  // Render the monitor tabs right away from the cache so there's no layout
+  // jump
   if(BUDDY_MON_CACHE.length){ renderMonitorTabs(BUDDY_MON_CACHE); }
   buddyLoadMonitors();
 }
@@ -7634,7 +7665,8 @@ async function buddyPlace(){
   await api.buddy_place();
 }
 async function buddyPickAnim(name, cell){
-  // Kurz-Feedback im Grid + Buddy spielt die Anim 3.5 s auf dem Desktop
+  // Short feedback in the grid + the buddy plays the anim for 3.5 s on the
+  // desktop
   document.querySelectorAll('#buddy-panel .ba-cell').forEach(el=>el.classList.remove('active'));
   if(cell) cell.classList.add('active');
   setTimeout(()=>{ if(cell) cell.classList.remove('active'); }, 3600);
@@ -7643,7 +7675,7 @@ async function buddyPickAnim(name, cell){
   await api.buddy_preview_anim(name);
   toast(t('Buddy zeigt: {name}', {name: name}));
 }
-let BUDDY_MON_IDX = null;   // Auswahl im Monitor-Picker (null = aktueller unter Buddy)
+let BUDDY_MON_IDX = null;   // Selection in the monitor picker (null = current one under the buddy)
 async function buddyAnchor(pos){
   const st = await api.buddy_anchor(pos, BUDDY_MON_IDX);
   BUDDY = st;
@@ -7661,9 +7693,9 @@ function buddyPickMonitor(idx){
 async function buddyPickWindow(){
   const list = await api.buddy_windows();
   if(!list || !list.length){ toast(t('Keine Fenster gefunden.')); return; }
-  // Simples Overlay-Menue
-  // data-win, nicht data-t: data-t ist fuer Uebersetzungen reserviert, sonst
-  // wuerde der Uebersetzungsdurchgang die Fenstertitel ueberschreiben.
+  // Simple overlay menu
+  // data-win, not data-t: data-t is reserved for translations, otherwise the
+  // translation pass would overwrite the window titles.
   const html = list.map(w=>`<div class="ba-wlist-row" onclick="buddyChoseWindow(this.dataset.win)" data-win="${esc(w)}">${esc(w)}</div>`).join('');
   const box = document.getElementById('overlay-buddy-win');
   box.querySelector('.ba-wlist').innerHTML = html;
@@ -7677,7 +7709,7 @@ async function buddyChoseWindow(title){
   renderBuddy();
 }
 
-/* ---- Einstellungen ---- */
+/* ---- Settings ---- */
 function renderSettings(){
   const st=STATE.settings, found=STATE.found, pdir=STATE.projects_dir||t('(nicht gesetzt)');
   const hidden=st.hidden_folders||[];
@@ -7904,8 +7936,8 @@ function renderSettings(){
       </div>
     </div>
   `;
-  // Uebersetzen bevor die Sprungleiste gebaut wird - sie liest die
-  // Ueberschriften aus dem fertigen Baum.
+  // Translate before the jump bar is built - it reads the headings from the
+  // finished tree.
   translateDom(document.getElementById('settings'));
   buildSettingsJump();
   refreshHooks();
@@ -7923,14 +7955,14 @@ let LIMIT = null;
 function fmtDauer(sek){
   sek = Math.max(0, Math.round(sek));
   const tage = Math.floor(sek/86400), h = Math.floor(sek/3600), m = Math.floor((sek%3600)/60);
-  // Ab einem Tag in Tagen rechnen - "101 h 58 min" muss man erst umrechnen,
-  // bevor man weiss, ob das viel ist.
+  // From one day on, count in days - "101 h 58 min" has to be converted before
+  // you know whether that's a lot.
   if(tage > 0) return tage + ' d ' + (h - tage*24) + ' h';
   if(h > 0) return h + ' h ' + String(m).padStart(2,'0') + ' min';
   if(m > 0) return m + ' min ' + String(sek%60).padStart(2,'0') + ' s';
   return sek + ' s';
 }
-// Eine Kachel: grosse Zahl, Balken, Restzeit - wie auf dem Clawdmeter.
+// One tile: big number, bar, time left - like on the Clawdmeter.
 function limitCard(pct, resetAt, tag, voll){
   const rest = resetAt ? (resetAt*1000 - Date.now())/1000 : 0;
   const stufe = voll || pct >= 90 ? 'hot' : (pct >= 60 ? 'mid' : '');
@@ -7955,14 +7987,14 @@ function paintLimit(){
     return;
   }
   if(d.reset_at && d.reset_at*1000 <= Date.now()){ refreshLimit(); return; }
-  // Nur die Fenster zeigen, die das Konto hat: manche Tarife haben kein
-  // 5-Stunden-Fenster mehr, eine "5 Stunden 0%"-Kachel waere dort erfunden.
+  // Only show the windows the account has: some plans no longer have a 5-hour
+  // window, a "5 hours 0%" tile would be made up there.
   const fenster = d.windows || 'sw';
   const nurWoche = !fenster.includes('s');
   let html = '';
   if(!nurWoche) html += limitCard(d.hit ? 100 : d.pct, d.reset_at, t('5 Stunden'), d.hit);
-  // Wochenwert nur wenn er wirklich vorliegt - ohne Clawdmeter-Abfrage
-  // steht er auf 0 und eine leere Kachel waere irrefuehrend.
+  // Weekly value only if it's really there - without a fresh usage report it
+  // is 0 and an empty tile would be misleading.
   if(fenster.includes('w') && (nurWoche || d.wpct > 0 || d.wreset_at))
     html += limitCard(nurWoche && d.hit ? 100 : d.wpct, d.wreset_at, t('Woche'), nurWoche && d.hit);
   box.innerHTML = html;
@@ -7983,9 +8015,9 @@ document.addEventListener('visibilitychange', ()=>{
   if(document.getElementById('clawd-status')) refreshClawd();
 });
 
-// ---- Sprungleiste ueber den Einstellungen ----
-// Baut sich aus den vorhandenen Sektionsbaendern auf, statt die Namen ein
-// zweites Mal zu pflegen: kommt eine Gruppe dazu, steht sie automatisch drin.
+// ---- Jump bar above the settings ----
+// Builds itself from the existing section bands instead of keeping the names a
+// second time: if a group is added, it's in automatically.
 function buildSettingsJump(){
   const bar = document.getElementById('settings-jump');
   const box = document.getElementById('settings');
@@ -7996,17 +8028,16 @@ function buildSettingsJump(){
     `<button data-target="${h.id}" onclick="jumpSettings('${h.id}')">${esc(h.textContent)}</button>`
   ).join('');
 
-  // Mitlaufende Hervorhebung: aktiv ist die letzte Ueberschrift, die noch
-  // ueber der Oberkante des sichtbaren Bereichs liegt.
+  // Follow-along highlight: active is the last heading that is still above the
+  // top edge of the visible area.
   //
-  // Die letzten Gruppen erreichen diese Kante nie: unter „App" steht zu wenig
-  // Inhalt, um sie nach oben zu schieben - das Scrollen endet vorher am
-  // Anschlag. Deshalb gewinnt am unteren Ende immer die letzte Ueberschrift,
-  // sonst blieb die Markierung bei „Verhalten" haengen, obwohl man laengst
-  // bei „Verbindungen" war.
+  // The last groups never reach that edge: below „App" there is too little
+  // content to push them up - scrolling stops at the end before that. So at
+  // the bottom end the last heading always wins, otherwise the highlight got
+  // stuck at „Behaviour" although you were long at „Connections".
   const mark = ()=>{
-    // Nach einem Klick kurz nicht dazwischenfunken: das weiche Scrollen
-    // laeuft noch, und der Nutzer hat sein Ziel ja gerade selbst benannt.
+    // Don't interfere for a moment after a click: the smooth scrolling is
+    // still running, and the user just named their target.
     if(Date.now() < JUMP_LOCK) return;
     let cur;
     if(box.scrollTop + box.clientHeight >= box.scrollHeight - 6){
@@ -8026,9 +8057,9 @@ function buildSettingsJump(){
 }
 let JUMP_LOCK = 0;
 function jumpSettings(id){
-  // Sofort markieren und kurz festhalten: das weiche Scrollen laeuft danach
-  // noch, und die letzten Gruppen erreichen den oberen Rand gar nicht mehr -
-  // die Markierung waere sonst nie dort angekommen.
+  // Mark it at once and hold it briefly: the smooth scrolling continues
+  // afterwards, and the last groups don't even reach the top edge - otherwise
+  // the highlight would never have arrived there.
   document.querySelectorAll('#settings-jump button').forEach(b=>
     b.classList.toggle('active', b.dataset.target === id));
   JUMP_LOCK = Date.now() + 900;
@@ -8045,9 +8076,9 @@ async function loadClawdDevices(rescan){
   const cur = (STATE.settings.clawdmeter_addr||'');
   const devs = (r&&r.devices)||[];
   const autoName = (devs.find(d=>d.address===(r&&r.auto))||{}).name;
-  // Diese Liste entsteht erst nach dem Uebersetzungslauf ueber die Seite und
-  // wird zusammengesetzt -- ein fertiger Satz stuende hier also nie in der
-  // Tabelle. Deshalb ueber t() mit Platzhalter.
+  // This list only comes about after the translation pass over the page and is
+  // put together -- so a finished sentence would never be in the table here.
+  // Hence through t() with a placeholder.
   const autoLbl = r&&r.auto ? t('Automatisch ({geraet})', {geraet: esc(autoName||r.auto)})
                             : t('Automatisch (nichts gefunden)');
   let html = `<option value="" ${cur?'':'selected'}>${autoLbl}</option>`;
@@ -8064,8 +8095,8 @@ async function pickClawd(addr){
   setClawdStatus(document.getElementById('clawd-status'), r);
   toast(addr ? t('Gerät gewählt ✓') : t('Gerät wird automatisch gesucht'));
 }
-// Verbindungszustand als {dot, text}. Der Punkt spart das Lesen - man sieht
-// auf einen Blick ob die Verbindung steht, wie beim "Aktuell ✓" der Updates.
+// Connection state as {dot, text}. The dot saves reading - you see at a glance
+// whether the connection is up, like the "Up to date ✓" of the updates.
 function clawdInfo(r){
   if(!r) return {dot:'off', text:''};
   if(!r.available) return {dot:'err', text:t('Bluetooth-Modul nicht verfügbar (bleak fehlt).')};
@@ -8073,18 +8104,15 @@ function clawdInfo(r){
   const s = r.status || {};
   if(s.connected){
     const ago = s.last_send ? Math.round(Date.now()/1000 - s.last_send) : null;
-    // Akku nur zeigen wenn das Geraet ihn meldet - aeltere Firmware tut das
-    // nicht, dann steht dort einfach nichts statt "unbekannt".
-    // Akku nur wenn das Geraet ihn meldet - aeltere Firmware tut das nicht,
-    // dann steht dort einfach nichts statt "unbekannt".
+    // Show the battery only if the device reports it - older firmware doesn't,
+    // then there is simply nothing instead of "unknown".
     const akku = (typeof s.battery === 'number') ? s.battery : null;
     return {dot:'ok', akku, laedt: s.charging, kabel: s.usb,
             text: ago===null ? t('Verbunden.')
                              : t('Verbunden — zuletzt gesendet vor {sek}s.', {sek: ago})};
   }
-  // Beim Verbinden den Versuch mitzaehlen. Ein stummes "Verbinde…" ueber
-  // eine Minute sieht aus wie ein Haenger, obwohl im Hintergrund immer
-  // wieder angeklopft wird.
+  // Count the attempts while connecting. A silent "Connecting…" for over a
+  // minute looks like a hang, although it keeps knocking in the background.
   const nr = s.attempt > 1 ? t(' ({nr}. Versuch)', {nr: s.attempt}) : '';
   return s.last_error ? {dot:'err',  text:t('Nicht verbunden: {grund}', {grund: s.last_error})}
                       : {dot:'wait', text:t('Verbinde…') + nr};
@@ -8096,8 +8124,9 @@ function battHtml(pct, laedt, kabel){
   const zusatz = laedt ? t('lädt') : (kabel ? t('am Kabel') : '');
   const titel = zusatz ? t('Akku des Clawdmeter: {pct} % – {zustand}', {pct: pct, zustand: zusatz})
                        : t('Akku des Clawdmeter: {pct} %', {pct: pct});
-  // Fuellung nie ganz auf 0, sonst sieht die Batterie kaputt statt leer aus.
-  const breite = Math.max(2, Math.round(pct * 0.18));   // 18px Innenraum
+  // Never fill all the way down to 0, otherwise the battery looks broken
+  // rather than empty.
+  const breite = Math.max(2, Math.round(pct * 0.18));   // 18px interior
   const blitz = (laedt || kabel)
     ? `<svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>` : '';
   return `<span class="batt ${stufe}" title="${esc(titel)}">`
@@ -8110,11 +8139,12 @@ function setClawdStatus(el, r){
   const i = clawdInfo(r);
   el.innerHTML = `<span class="dot ${i.dot}"></span>${esc(i.text)}` + battHtml(i.akku, i.laedt, i.kabel);
 }
-// Eigener Tab seit 1.5.0 - der Block war der groesste auf der Einstellungs-
-// seite und eher eine Geraeteansicht als eine Einstellung. Solange die
-// Anbindung aus ist, steht nur der Schalter mit dem Kopplungshinweis da.
-// Das Symbol im Kopf einer Ansicht. Eine Stelle fuer alle Tabs, damit kein
-// Tab sein eigenes Muster bekommt.
+// Own tab since 1.5.0 - the block was the largest on the settings page and
+// more a device view than a setting. While the link is off, only the switch
+// with the pairing hint is there.
+//
+// The icon in the header of a view. One place for all tabs, so no tab gets a
+// pattern of its own.
 function kopfSymbolHtml(name, groesse){
   const g = groesse || 30;
   return `<svg width="${g}" height="${g}" viewBox="0 0 24 24" fill="none" stroke="currentColor"`
@@ -8132,8 +8162,8 @@ function renderClawd(){
   const box = document.getElementById('clawd-panel');
   if(!box) return;
   const st = STATE.settings, on = !!st.clawdmeter;
-  // Getrennt statt verschachtelt: tools/check_i18n.py liest keine
-  // Template-Strings in Template-Strings.
+  // Separate instead of nested: tools/check_i18n.py doesn't read template
+  // strings inside template strings.
   const rest = on ? `
       <div class="row2">
         <div><div class="lbl">Gerät</div><div class="desc">Welches gekoppelte Gerät benutzt wird.</div></div>
@@ -8150,9 +8180,9 @@ function renderClawd(){
         <button class="btn" onclick="loadClawdDevices(true)">Geräte neu suchen</button>
       </div>
 ` : '';
-  // Die Auslastung steht hier statt in den Einstellungen: sie ist eine
-  // Anzeige, keine Einstellung - und sie gehoert zu dem, was das Geraet zeigt.
-  // Ohne Geraet bleibt sie nuetzlich, deshalb haengt sie nicht am Schalter.
+  // The usage is here instead of in the settings: it is a display, not a
+  // setting - and it belongs to what the device shows. It stays useful without
+  // a device, so it doesn't depend on the switch.
   box.innerHTML = `
     <div class="secthead">Auslastung</div>
     <div class="card">
@@ -8200,8 +8230,8 @@ async function clawdReconnect(btn){
     setClawdStatus(document.getElementById('clawd-status'),
                    await api.clawdmeter_reconnect());
   }catch(e){}
-  // Kurz nachfassen: der Versuch laeuft im Hintergrund weiter, der erste
-  // Status kommt noch aus der alten Lage.
+  // Check again shortly: the attempt continues in the background, the first
+  // status still comes from the old situation.
   setTimeout(refreshClawd, 1500);
   setTimeout(refreshClawd, 5000);
   btn.disabled = false; btn.textContent = alt;
@@ -8217,7 +8247,7 @@ async function toggleTray(el){
   const on=!el.classList.contains('on'); el.classList.toggle('on',on);
   ingest(await api.update_setting('close_to_tray', on));
   await api.buddy_apply_tray(on);
-  renderSettings();   // der Hinweis darunter haengt am Schalter
+  renderSettings();   // the note below depends on the switch
 }
 async function toggleLimitNotif(el){
   const on=!el.classList.contains('on'); el.classList.toggle('on',on);
@@ -8227,7 +8257,7 @@ async function toggleLimitNotif(el){
 async function toggleLimitNear(el){
   const on=!el.classList.contains('on'); el.classList.toggle('on',on);
   ingest(await api.update_setting('notify_limit_near', on));
-  renderSettings();   // der Hinweis darunter haengt am Schalter
+  renderSettings();   // the note below depends on the switch
   toast(on?t('Vorwarnung an ✓'):t('Vorwarnung aus'));
 }
 async function toggleTestChannel(el){
@@ -8252,8 +8282,8 @@ async function setClawdBatteryPct(el){
   let v=parseInt(el.value,10); if(isNaN(v)) v=15;
   v=Math.max(5,Math.min(90,v)); el.value=v;
   ingest(await api.update_setting('clawd_battery_pct', v));
-  // Sperre loesen: nach einer neuen Schwelle soll wieder gewarnt werden
-  // duerfen, sonst bliebe eine frueher ausgeloeste Meldung fuer immer stumm.
+  // Release the latch: after a new threshold a warning should be allowed
+  // again, otherwise a message triggered earlier would stay silent forever.
   await api.update_setting('clawd_battery_warned', false);
   toast(t('Akku-Warnung ab {v}%', {v: v}));
 }
@@ -8284,7 +8314,7 @@ async function unhideIdx(i){const f=(STATE.settings.hidden_folders||[])[i]; if(f
 async function hideCurrent(){const s=getSel();
   if(!s||!s.cwd){toast(t('Erst im Tab „Sessions" eine Session auswählen.'));return;}
   ingest(await api.add_hidden_folder(s.cwd)); render(); renderSettings(); }
-// ---- Hook fuer die Rueckfrage-Erkennung ----
+// ---- Hook for detecting prompts ----
 // Once: sessions are kept by default now - say so and offer the way back.
 // The usage notice, if due, follows after it.
 function maybeKeepNotice(){
@@ -8405,7 +8435,7 @@ async function setBg(base){applyBg(base); ingest(await api.update_setting('bg_ba
 
 async function persistCols(arr){ ingest(await api.update_setting('columns',arr)); renderHead(); render(); renderSettings(); }
 function toggleCol(key){ const cols=normCols(); const col=cols.find(c=>c.key===key);
-  if(col.on && cols.filter(c=>c.on).length<=1) return;  // mind. eine Spalte sichtbar lassen
+  if(col.on && cols.filter(c=>c.on).length<=1) return;  // keep at least one column visible
   col.on=!col.on; persistCols(cols); }
 function moveCol(i,dir){ const cols=normCols(); const j=i+dir; if(j<0||j>=cols.length) return;
   const tmp=cols[i]; cols[i]=cols[j]; cols[j]=tmp; persistCols(cols); }
@@ -8425,7 +8455,7 @@ function showUpdateBar(u){
 }
 async function checkUpdate(){
   try{
-    // Falls das letzte Update-Batch nicht durchkam, informieren.
+    // If the last update batch didn't get through, say so.
     if(await api.consume_update_failed_marker()){
       toast(t('Update konnte nicht übernommen werden – bitte manuell installieren'));
     }
@@ -8467,7 +8497,7 @@ function startInstallUI(){
   buildConfetti();
   document.getElementById('overlay-update').classList.add('show');
 }
-// von Python aufgerufen
+// called from Python
 window.updateProgress=function(p){
   setProgress(p);
   if(p>=100) document.getElementById('inst-state').textContent=t('Fast fertig…');
@@ -8478,18 +8508,18 @@ window.downloadDone=function(){
   document.getElementById('inst-state').textContent=t('Bereit! Programm startet neu…');
 };
 async function doInstall(){
-  if(!(UPD && UPD.frozen)){   // Dev/keine .exe -> nur Release-Seite oeffnen
+  if(!(UPD && UPD.frozen)){   // dev/no .exe -> just open the release page
     try{ await api.install_update(); }catch(_){}
     closeOverlay('overlay-update'); return;
   }
   startInstallUI();
   let r=null; try{ r=await api.install_update(); }catch(_){}
-  if(r && !r.ok){   // Fehler -> zurueck zur Info-Ansicht
+  if(r && !r.ok){   // error -> back to the info view
     const pop=document.getElementById('upd-pop');
     pop.classList.remove('installing','ready');
     toast(t('Update fehlgeschlagen: {grund}', {grund: (r&&r.error)||t('unbekannt')}));
   }
-  // bei Erfolg schliesst Python das Fenster nach der Animation
+  // on success Python closes the window after the animation
 }
 function dismissUpdate(){ document.getElementById('updatebar').classList.remove('show'); }
 async function manualCheck(btn){
@@ -8503,7 +8533,7 @@ async function manualCheck(btn){
   btn.disabled=false;
 }
 
-/* ---- Onboarding (erster Start) ---- */
+/* ---- Onboarding (first start) ---- */
 const OB_ACCENTS=['#ec7456','#6c6cff','#3ecf8e','#4aa3ff','#ffb454','#ff6b6b','#c08cff','#34d6c8','#ffe066','#ff8fcf'];
 const OB_STEPS=6;
 let obStep=0;
@@ -8552,7 +8582,7 @@ async function obFinish(){
   render(); renderSettings();
 }
 
-/* ---- Tastatur ---- */
+/* ---- Keyboard ---- */
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){closeOverlay('overlay-color');closeOverlay('overlay-rename');}
   if(e.key==='F11'){ e.preventDefault(); try{api.toggle_fullscreen();}catch(_){}}
@@ -8582,21 +8612,22 @@ whenReady();
 
 
 # --------------------------------------------------------------------------- #
-#  Selbst-Installation (beim ersten Doppelklick der heruntergeladenen .exe)
+#  Self-installation (on the first double-click of the downloaded .exe)
 # --------------------------------------------------------------------------- #
 def _autostart_target_exe():
-    """Pfad der zu startenden EXE fuer Autostart (installierte Kopie)."""
+    """Path of the EXE to start for autostart (installed copy)."""
     if getattr(sys, "frozen", False):
-        # Installierte Version bevorzugen, sonst laufende
+        # Prefer the installed version, otherwise the running one
         installed = os.path.join(install_dir(), "ClaudeSessionBrowser.exe")
         if os.path.isfile(installed):
             return installed
         return os.path.abspath(sys.executable)
-    return None  # Dev-Modus: kein Autostart-Eintrag
+    return None  # dev mode: no autostart entry
 
 
 def set_autostart(enable):
-    """Windows-Autostart via HKCU\\...\\Run. `enable=False` entfernt Eintrag."""
+    """Windows autostart via HKCU\\...\\Run. `enable=False` removes the entry.
+    """
     if not _IS_WIN:
         return False
     try:
@@ -8612,7 +8643,7 @@ def set_autostart(enable):
                 exe = _autostart_target_exe()
                 if not exe:
                     return False
-                # In Anfuehrungszeichen setzen (Pfad mit Leerzeichen)
+                # Put it in quotes (path with spaces)
                 winreg.SetValueEx(k, name, 0, winreg.REG_SZ, f'"{exe}"')
             else:
                 try:
@@ -8625,9 +8656,10 @@ def set_autostart(enable):
 
 
 def is_autostart_enabled():
-    """Liest den aktuellen Autostart-Status aus der Registry und prueft
-    dass die referenzierte .exe wirklich existiert (verwaiste Eintraege
-    werden als 'nicht aktiv' behandelt)."""
+    """Read the current autostart state from the registry and check that the
+    referenced .exe really exists (orphaned entries are treated as 'not
+    active').
+    """
     if not _IS_WIN:
         return False
     try:
@@ -8642,10 +8674,10 @@ def is_autostart_enabled():
                 v, _ = winreg.QueryValueEx(k, "ClaudeSessionBrowser")
                 if not v:
                     return False
-                # Pfad extrahieren – v ist typischerweise '"C:\...\exe"'
+                # Extract the path - v is typically '"C:\...\exe"'
                 path = str(v).strip().strip('"')
                 if not os.path.isfile(path):
-                    # Verwaister Eintrag – gleich entsorgen
+                    # Orphaned entry - remove it right away
                     try:
                         with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
                                             r"Software\Microsoft\Windows\CurrentVersion\Run",
@@ -8741,16 +8773,18 @@ def set_desktop_shortcut(enable):
 
 
 def install_dir():
-    """Standard-Install-Ort seit v1.1.0: von Inno Setup installiert nach
-    %LOCALAPPDATA%\\Programs\\ClaudeSessionBrowser. Wird nur noch von
-    _autostart_target_exe() als Fallback benutzt."""
+    """Default install location since v1.1.0: installed by Inno Setup to
+    %LOCALAPPDATA%\\Programs\\ClaudeSessionBrowser. Only used by
+    _autostart_target_exe() as a fallback now.
+    """
     base = os.environ.get("LOCALAPPDATA") or os.path.join(HOME, "AppData", "Local")
     return os.path.join(base, "Programs", "ClaudeSessionBrowser")
 
 
 def _ps_escape(s):
-    """Escaped einen String fuer PowerShell-Single-Quote-Literals.
-    In PS werden `'` innerhalb '...' durch '' escaped."""
+    """Escape a string for PowerShell single-quote literals. In PS a `'` inside
+    '...' is escaped as ''.
+    """
     return str(s).replace("'", "''")
 
 
@@ -8762,8 +8796,8 @@ def _make_shortcuts(target):
         targets.append(os.path.join(appdata, "Microsoft", "Windows", "Start Menu",
                                     "Programs", "Claude Session Browser.lnk"))
     targets.append(os.path.join(HOME, "Desktop", "Claude Session Browser.lnk"))
-    # Pfade escapen – ein `'` in einem Username (z.B. "O'Brien") wuerde sonst
-    # aus dem String ausbrechen und PowerShell-Code injizieren.
+    # Escape the paths - a `'` in a user name (e.g. "O'Brien") would otherwise
+    # break out of the string and inject PowerShell code.
     t_e = _ps_escape(target)
     wd_e = _ps_escape(wd)
     for lnk in targets:
@@ -8780,22 +8814,24 @@ def _make_shortcuts(target):
 
 
 def self_install():
-    """Deaktiviert seit v1.1.0: Installation laeuft ab jetzt ueber Inno Setup
-    Installer (%LOCALAPPDATA%\\Programs\\ClaudeSessionBrowser). Diese alte
-    Onefile-Self-Copy-Logik hat bei onedir-Builds die exe ohne _internal-
-    Ordner kopiert und die App unstartbar gemacht. Bleibt als No-op stehen
-    damit alter Ruf-Code (main() bei aelteren Downloads) nichts kaputt macht."""
+    """Disabled since v1.1.0: installation now goes through the Inno Setup
+    installer (%LOCALAPPDATA%\\Programs\\ClaudeSessionBrowser). This old
+    onefile self-copy logic copied the exe without the _internal folder in
+    onedir builds and made the app unstartable. Kept as a no-op so old calling
+    code (main() in older downloads) doesn't break.
+    """
     return False
 
 
 def _migrate_from_selfinstall():
-    """v1.1.0 Ein-Mal-Aufraeumung fuer Nutzer die von v1.0.x updaten. Die alte
-    Self-Install-Logik hat Shortcuts + Autostart auf
-    %LOCALAPPDATA%\\ClaudeSessionBrowser\\ClaudeSessionBrowser.exe gebogen
-    (fehlender _internal-Ordner) - bei onedir startet das nicht mehr.
-    Diese Funktion putzt das automatisch weg wenn die neue installierte
-    App aus dem Inno-Setup-Pfad startet. Idempotent - kann bei jedem Start
-    laufen und tut nichts wenn schon sauber."""
+    """v1.1.0 one-time cleanup for users updating from v1.0.x. The old
+    self-install logic pointed shortcuts and autostart at
+    %LOCALAPPDATA%\\ClaudeSessionBrowser\\ClaudeSessionBrowser.exe (missing
+    _internal folder) - with onedir that no longer starts. This function cleans
+    that up automatically when the new installed app starts from the Inno Setup
+    path. Idempotent - can run at every start and does nothing if already
+    clean.
+    """
     if not getattr(sys, "frozen", False):
         return
     if not _IS_WIN:
@@ -8805,13 +8841,14 @@ def _migrate_from_selfinstall():
         return
     cur = os.path.abspath(sys.executable)
     new_dir = os.path.join(lad, "Programs", "ClaudeSessionBrowser")
-    # Nur greifen wenn wir wirklich die installierte v1.1.0 sind
+    # Only act if we really are the installed v1.1.0
     if os.path.normcase(cur).lower() != os.path.normcase(
             os.path.join(new_dir, "ClaudeSessionBrowser.exe")).lower():
         return
     old_dir = os.path.join(lad, "ClaudeSessionBrowser")
     old_exe = os.path.join(old_dir, "ClaudeSessionBrowser.exe")
-    # 1) Verwaisten alten exe/dir loeschen (nie User-Daten - nur exe drin)
+    # 1) Delete the orphaned old exe/dir (never user data - only the exe is in
+    # it)
     if os.path.isfile(old_exe):
         try:
             os.remove(old_exe)
@@ -8819,20 +8856,20 @@ def _migrate_from_selfinstall():
             pass
     if os.path.isdir(old_dir):
         try:
-            # Nur loeschen wenn wirklich leer (Safety-Net)
+            # Delete only if really empty (safety net)
             if not os.listdir(old_dir):
                 os.rmdir(old_dir)
         except OSError:
             pass
 
-    # 2) Shortcuts umbiegen die auf den alten kaputten Pfad zeigen
+    # 2) Redirect shortcuts that point at the old broken path
     def _mentions_old_path(path):
-        """Steht der alte Pfad ueberhaupt in der .lnk?
+        """Is the old path in the .lnk at all?
 
-        Ohne diese Vorpruefung startete die Migration bei JEDEM App-Start
-        PowerShell - und jeder dieser Aufrufe blitzt als Konsolenfenster auf.
-        Eine .lnk legt Pfade als ASCII und/oder UTF-16 ab, also in beiden
-        Kodierungen suchen."""
+        Without this check the migration started PowerShell at EVERY app start
+        - and each of those calls flashes up as a console window. A .lnk stores
+        paths as ASCII and/or UTF-16, so search in both encodings.
+        """
         try:
             with open(path, "rb") as f:
                 data = f.read().lower()
@@ -8846,9 +8883,9 @@ def _migrate_from_selfinstall():
         if not os.path.isfile(path):
             return
         if not _mentions_old_path(path):
-            return          # zeigt schon woanders hin - nichts zu tun
+            return          # already points elsewhere - nothing to do
         try:
-            # Nur ueber PowerShell, weil pywin32 nicht ueberall da ist
+            # Only via PowerShell, because pywin32 isn't everywhere
             ps_target = _ps_escape(cur)
             ps_wd = _ps_escape(new_dir)
             ps_path = _ps_escape(path)
@@ -8874,7 +8911,8 @@ def _migrate_from_selfinstall():
     if appdata:
         _fix_lnk(os.path.join(appdata, "Microsoft", "Windows", "Start Menu",
                               "Programs", "Claude Session Browser.lnk"))
-        # Und den alten Startup-Ordner-Eintrag komplett weg (Registry uebernimmt)
+        # And remove the old startup folder entry entirely (the registry takes
+        # over)
         old_startup = os.path.join(appdata, "Microsoft", "Windows", "Start Menu",
                                    "Programs", "Startup",
                                    "Claude Session Browser.lnk")
@@ -8884,7 +8922,8 @@ def _migrate_from_selfinstall():
             except OSError:
                 pass
 
-    # 3) Autostart-Registry umbiegen falls sie noch auf den alten Pfad zeigt
+    # 3) Redirect the autostart registry entry if it still points at the old
+    # path
     try:
         import winreg
         key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -8904,32 +8943,33 @@ def _migrate_from_selfinstall():
 
 # --------------------------------------------------------------------------- #
 _SINGLE_INSTANCE_MUTEX = "Local\\ClaudeSessionBrowser_SingleInstance_juppeee"
-_SINGLE_INSTANCE_LOCKFILE = None  # wird beim Acquire gesetzt
+_SINGLE_INSTANCE_LOCKFILE = None  # set on acquire
 
 
 def _acquire_single_instance():
-    """Doppelt gesicherter Single-Instance-Guard.
+    """Doubly secured single-instance guard.
 
-    Ansatz 1: Named-Mutex (`Local\\...`). Windows garantiert dass nur der
-    ERSTE Prozess owned=True bekommt. Handle muss gehalten werden bis der
-    Prozess zumacht.
+    Approach 1: named mutex (`Local\\...`). Windows guarantees that only the
+    FIRST process gets owned=True. The handle must be held until the process
+    exits.
 
-    Ansatz 2: Zusaetzlich exclusive Lock-File in `%LOCALAPPDATA%`. Faengt
-    Faelle ab wo das Mutex-Handling nicht sauber funktioniert (z.B. Onefile-
-    Extract-Race, Antivirus-Injection, alte Windows-Version).
+    Approach 2: additionally an exclusive lock file in `%LOCALAPPDATA%`.
+    Catches cases where the mutex handling doesn't work cleanly (e.g. onefile
+    extract race, antivirus injection, old Windows version).
 
-    Rueckgabe: (owned, mutex_handle). owned=False -> zweite Instanz."""
+    Returns: (owned, mutex_handle). owned=False -> second instance.
+    """
     global _SINGLE_INSTANCE_LOCKFILE
     if not _IS_WIN:
         return True, None
 
-    # Ansatz 1: Named-Mutex
+    # Approach 1: named mutex
     mutex_says_first = True
     handle = None
     try:
         k = ctypes.windll.kernel32
         ERROR_ALREADY_EXISTS = 183
-        # kernel32 mit use_last_error damit GetLastError korrekt lesbar ist
+        # kernel32 with use_last_error so GetLastError can be read correctly
         k.SetLastError(0)
         # CreateMutexW: (SECURITY_ATTRS, bInitialOwner, lpName)
         k.CreateMutexW.restype = ctypes.c_void_p
@@ -8938,24 +8978,23 @@ def _acquire_single_instance():
         if handle and err == ERROR_ALREADY_EXISTS:
             mutex_says_first = False
     except Exception:
-        # Mutex fehlgeschlagen - verlassen wir uns nur auf Lock-File
+        # Mutex failed - rely on the lock file alone
         pass
 
-    # Ansatz 2: Lock-File mit exklusiver Sperre
+    # Approach 2: lock file with an exclusive lock
     file_says_first = True
     try:
         lad = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
         lock_path = os.path.join(lad, "ClaudeSessionBrowser.instance.lock")
-        # Auf Windows brauchen wir msvcrt.locking() fuer exklusive Sperre.
-        # Wenn ein anderer Prozess die Datei schon offen und gelockt hat,
-        # bekommen wir hier eine OSError.
+        # On Windows we need msvcrt.locking() for an exclusive lock. If another
+        # process already has the file open and locked, we get an OSError here.
         import msvcrt
         lf = open(lock_path, "wb")
         try:
             msvcrt.locking(lf.fileno(), msvcrt.LK_NBLCK, 1)
-            _SINGLE_INSTANCE_LOCKFILE = lf  # in globals halten -> lock bleibt
+            _SINGLE_INSTANCE_LOCKFILE = lf  # keep in globals -> lock stays
         except OSError:
-            # Datei gelockt - andere Instanz laeuft
+            # File locked - another instance is running
             file_says_first = False
             try:
                 lf.close()
@@ -9002,15 +9041,15 @@ def _screen_h():
 
 
 def _position_is_usable(x, y, w, h):
-    """True wenn ein Fenster an (x,y) mit Groesse (w,h) noch greifbar waere.
+    """True if a window at (x,y) with size (w,h) could still be reached.
 
-    Gemerkte Positionen koennen ins Nichts zeigen: ein Monitor wurde
-    abgesteckt, die Anordnung hat sich geaendert, oder es steht die
-    Minimiert-Position -32000 drin. Das Fenster laege dann ausserhalb jedes
-    Bildschirms - in der Taskleiste sichtbar, auf dem Schreibtisch nicht.
+    Remembered positions can point into nowhere: a monitor was unplugged, the
+    layout changed, or the minimised position -32000 is stored. The window
+    would then be outside every screen - visible in the taskbar, not on the
+    desktop.
 
-    Verlangt wird nicht die volle Flaeche, sondern ein Stueck Titelleiste, das
-    man mit der Maus noch treffen kann.
+    Not the full area is required, but a piece of title bar the mouse can still
+    hit.
     """
     if not _IS_WIN:
         return True
@@ -9019,8 +9058,8 @@ def _position_is_usable(x, y, w, h):
         vx, vy = u.GetSystemMetrics(76), u.GetSystemMetrics(77)
         vw, vh = u.GetSystemMetrics(78), u.GetSystemMetrics(79)
         if vw <= 0 or vh <= 0:
-            return True                      # nichts Verlaessliches -> zulassen
-        # Ueberlappung von Fenster und Gesamt-Schreibtisch
+            return True                      # nothing reliable -> allow
+        # Overlap of the window and the whole desktop
         ox = min(x + w, vx + vw) - max(x, vx)
         oy = min(y + h, vy + vh) - max(y, vy)
         return ox >= 160 and oy >= 40
@@ -9029,15 +9068,14 @@ def _position_is_usable(x, y, w, h):
 
 
 def _fit_window_to_screen(x, y, w, h):
-    """Rueckt ein Fenster so zurecht, dass es ganz auf den Arbeitsbereich
-    passt. Rueckgabe: (x, y, w, h).
+    """Move a window so it fits entirely into the work area. Returns: (x, y, w,
+    h).
 
-    Eine gemerkte Geometrie kann von einem groesseren Bildschirm stammen, von
-    einer anderen Skalierung oder von einer anderen Monitor-Anordnung. Dann
-    faengt das Fenster oberhalb des Schreibtischs an und die Titelleiste mit
-    dem X liegt ausserhalb - das Fenster laesst sich weder schliessen noch
-    verschieben. Deshalb erst die Groesse auf den Arbeitsbereich begrenzen,
-    dann die Ecke hineinschieben.
+    A remembered geometry can come from a larger screen, another scaling or
+    another monitor layout. Then the window starts above the desktop and the
+    title bar with the X is outside - the window can be neither closed nor
+    moved. So first limit the size to the work area, then push the corner
+    inside.
     """
     if not _IS_WIN:
         return x, y, w, h
@@ -9045,9 +9083,9 @@ def _fit_window_to_screen(x, y, w, h):
         x, y, w, h = int(x), int(y), int(w), int(h)
     except (TypeError, ValueError):
         return x, y, w, h
-    # Der Monitor unter der Fenstermitte - nicht unter der Ecke: die Ecke
-    # liegt im Fehlerfall gerade ausserhalb und wuerde den Nachbarmonitor
-    # treffen.
+    # The monitor under the window's centre - not under the corner: in the
+    # failure case the corner is just outside and would hit the neighbouring
+    # monitor.
     work = _win_monitor_work_from_point(x + w // 2, y + h // 2)
     if not work:
         return x, y, w, h
@@ -9063,10 +9101,10 @@ def _fit_window_to_screen(x, y, w, h):
 
 
 def _own_window_hwnd():
-    """Fensterhandle des eigenen Hauptfensters, oder 0.
+    """Window handle of our own main window, or 0.
 
-    Sucht nur in den Fenstern dieses Prozesses - der Titel allein wuerde auch
-    eine zweite Instanz treffen.
+    Searches only among this process's windows - the title alone would also
+    match a second instance.
     """
     if not _IS_WIN:
         return 0
@@ -9101,8 +9139,9 @@ def _own_window_hwnd():
 
 
 def _window_is_normal(hwnd):
-    """True wenn das Fenster weder maximiert noch minimiert ist. Ohne Handle
-    (oder ausserhalb von Windows) True - dann entscheidet der Aufrufer allein."""
+    """True if the window is neither maximised nor minimised. Without a handle
+    (or outside Windows) True - then the caller decides alone.
+    """
     if not _IS_WIN or not hwnd:
         return True
     try:
@@ -9113,13 +9152,13 @@ def _window_is_normal(hwnd):
 
 
 def _fit_main_window_now():
-    """Holt das Hauptfenster ganz auf den Bildschirm. True wenn etwas
-    geaendert wurde.
+    """Bring the main window fully onto the screen. True if something was
+    changed.
 
-    Bewusst ueber das Fensterhandle statt ueber win.move()/win.x: pywebview
-    rechnet in seiner API in logischen Pixeln, GetMonitorInfo liefert
-    physische. Auf einem skalierten Bildschirm (125 %, 150 %) waeren das zwei
-    verschiedene Massstaebe - ueber das Handle bleibt alles in einem.
+    Deliberately through the window handle instead of win.move()/win.x:
+    pywebview's API works in logical pixels, GetMonitorInfo returns physical
+    ones. On a scaled screen (125 %, 150 %) those would be two different scales
+    - through the handle everything stays in one.
     """
     hwnd = _own_window_hwnd()
     if not hwnd:
@@ -9332,9 +9371,10 @@ def _webview_memory_saver(win):
 
 
 def _restore_existing_window():
-    """Sucht das Hauptfenster der laufenden Instanz und bringt es nach vorne
-    (auch aus dem Tray heraus falls verstecked). Return True wenn was gefunden
-    und aktiviert wurde."""
+    """Find the main window of the running instance and bring it to the front
+    (also out of the tray if hidden). Returns True if something was found and
+    activated.
+    """
     if not _IS_WIN:
         return False
     try:
@@ -9361,15 +9401,15 @@ def _restore_existing_window():
         hwnd = found["hwnd"]
         if not hwnd:
             return False
-        # SW_RESTORE=9, SW_SHOW=5. IsIconic pruefen fuer Minimized.
+        # SW_RESTORE=9, SW_SHOW=5. Check IsIconic for minimised.
         SW_RESTORE = 9
         SW_SHOW = 5
         if user32.IsIconic(hwnd):
             user32.ShowWindow(hwnd, SW_RESTORE)
         else:
             user32.ShowWindow(hwnd, SW_SHOW)
-        # SetForegroundWindow ist mit Windows-Restrictions oft eingeschraenkt.
-        # Trick: kurz Fenster ganz nach oben ziehen und wieder loslassen.
+        # SetForegroundWindow is often restricted by Windows. Trick: briefly
+        # pull the window to the very top and let go again.
         HWND_TOPMOST = -1
         HWND_NOTOPMOST = -2
         SWP_NOMOVE = 0x0002
@@ -9386,9 +9426,9 @@ def _restore_existing_window():
 
 
 def main():
-    # Hook-Aufruf: nur die Meldung wegschreiben und sofort wieder raus. Kein
-    # Fenster, kein Einzelinstanz-Schloss - sonst wuerde jeder Hook-Aufruf
-    # mit der laufenden App kollidieren.
+    # Hook call: just write the message and leave at once. No window, no
+    # single-instance lock - otherwise every hook call would collide with the
+    # running app.
     if "--csb-hook" in sys.argv:
         try:
             _hook_entry()
@@ -9396,14 +9436,14 @@ def main():
             pass
         return
     if self_install():
-        return  # heruntergeladene Instanz beendet sich; installierte Kopie laeuft
+        return  # downloaded instance exits; the installed copy runs
     try:
         _migrate_from_selfinstall()
     except Exception:
         pass
-    # Single-Instance-Guard: nur eine App-Instanz gleichzeitig. Weiterer
-    # Doppel-Klick bringt die bestehende (evtl. im Tray versteckte) Instanz
-    # nach vorne statt eine neue zu starten.
+    # Single-instance guard: only one app instance at a time. Another
+    # double-click brings the existing (possibly tray-hidden) instance to the
+    # front instead of starting a new one.
     owned, mutex_handle = _acquire_single_instance()
     if not owned:
         # Never start a second instance alongside a running one. Either this
@@ -9431,8 +9471,8 @@ def main():
         if _position_is_usable(wx, wy, kw["width"], kw["height"]):
             kw["x"], kw["y"] = wx, wy
         else:
-            # Unerreichbar gewordene Position wegwerfen statt das Fenster ins
-            # Nichts zu setzen. Ohne x/y zentriert pywebview von selbst.
+            # Discard a position that became unreachable instead of putting the
+            # window into nowhere. Without x/y pywebview centres it by itself.
             s["win_x"] = s["win_y"] = None
             s["win_max"] = False
             kw["maximized"] = False
@@ -9443,8 +9483,8 @@ def main():
     win = webview.create_window("Claude Session Browser", **kw)
     api.bind_window(win)
 
-    # Autostart: beim ersten Start eintragen wenn Default aktiv ist.
-    # Der Nutzer kann in den Einstellungen abschalten.
+    # Autostart: register at first start if the default is on. The user can
+    # turn it off in the settings.
     if getattr(sys, "frozen", False):
         want_autostart = bool(s.get("autostart", True))
         already = is_autostart_enabled()
@@ -9479,14 +9519,14 @@ def main():
     # with the installed version (an update brings a new one).
     statusline_aktualisieren()
 
-    # Buddy automatisch anwerfen, wenn er zuletzt an war.
+    # Start the buddy automatically if it was on last time.
     if s.get("buddy", {}).get("enabled"):
         try:
             api.buddy.start()
         except Exception:
             pass
 
-    # Clawdmeter-Anbindung anwerfen, wenn sie zuletzt an war.
+    # Start the Clawdmeter link if it was on last time.
     if s.get("clawdmeter"):
         try:
             link = api._clawd_link()
@@ -9511,7 +9551,7 @@ def main():
         except Exception:
             pass
 
-    # System-Tray – aktiv wenn "close_to_tray" gesetzt ist (Default).
+    # System tray - active if "close_to_tray" is set (default).
     _quit_wanted = {"v": False}
 
     def real_quit():
@@ -9528,10 +9568,10 @@ def main():
         tray.start()
 
     def on_before_close():
-        # Rueckgabewert True erlaubt Schliessen, False verhindert es.
-        # WICHTIG: Nur in den Tray verstecken wenn das Tray-Icon auch
-        # tatsaechlich laeuft – sonst haette der User keine Moeglichkeit
-        # das versteckte Fenster wieder zu holen (Zombie-Prozess).
+        # Returning True allows closing, False prevents it. IMPORTANT: only
+        # hide to the tray if the tray icon is actually running - otherwise the
+        # user would have no way to get the hidden window back (zombie
+        # process).
         if (api.settings.get("close_to_tray", True)
                 and not _quit_wanted["v"]
                 and tray.icon is not None):
@@ -9547,7 +9587,7 @@ def main():
     except Exception:
         pass
 
-    # Fuers UI erreichbar machen: echtes Beenden ueber die App
+    # Make it reachable for the UI: really quit via the app
     api._real_quit = real_quit
     api._tray = tray
 
