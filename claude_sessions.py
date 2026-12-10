@@ -459,14 +459,14 @@ DEFAULT_SETTINGS = {
     "notify_limit_reset": True,  # Windows-Notification wenn Claude-Limit sich zurueckgesetzt hat
     "limit_reset_at": 0,         # Epoche wann Limit zurueckgesetzt wird (aus JSONL geparst, 0 = unbekannt)
     "limit_reset_notified_for": 0,  # Fuer welche limit_reset_at wurde schon benachrichtigt (verhindert Doppel-Feuer)
-    "update_channel": "stable",  # stable | beta (Testversionen anbieten)
+    "update_channel": "stable",  # stable | beta (offer test versions)
     "notify_limit_near": True,   # Warnen bevor das Limit (5h bzw. Woche) voll ist
     "limit_warn_pct": 90,        # ab wieviel Prozent gewarnt wird
-    "usage_notice_seen": False,  # Hinweis "Auslastung jetzt ueber die Statuszeile" gezeigt
+    "usage_notice_seen": False,  # notice "usage now comes from the status line" shown
     "notify_clawd_battery": True,  # Warnen wenn der Clawdmeter leer wird
     "clawd_battery_pct": 15,       # ab wieviel Prozent Restladung
     "clawd_battery_warned": False,  # Sperre, damit es nicht dauernd meldet
-    # --- intern, aus der von Claude Code gemeldeten Auslastung gepflegt ---
+    # --- internal, kept from the usage Claude Code reports ---
     "limit_window_at": 0,        # Reset-Zeitpunkt des ueberwachten Fensters (Epoche)
     "limit_window_kind": "s",    # Welches Fenster ueberwacht wird: "s" = 5h, "w" = Woche
     "limit_window_peak": 0,      # hoechste Auslastung in diesem Fenster (Prozent)
@@ -2884,7 +2884,7 @@ class BuddyController:
                         else:
                             # Kein reset_at: 60s Hysterese
                             state["limited_until"] = now + 60
-                        # Reset-Zeit speichern - nur fuer ein echtes Nutzungslimit.
+                        # Remember the reset time - only for a real usage limit.
                         try:
                             prev = float(self.api.settings.get("limit_reset_at", 0) or 0)
                             if (new_limit_type == "rate_limited" and reset_at > 0
@@ -4613,11 +4613,11 @@ class Api:
             s["limit_window_kind"] = kind
             dirty = True
         if abs(window - reset_at) > 60:
-            # Neues Fenster. War das alte voll, ist das Limit jetzt zurueck -
-            # ausser es ist gar nicht abgelaufen, sondern das Konto misst
-            # jetzt ein anderes Fenster (Tarifwechsel). Nur "voll" zaehlt:
-            # ein Fenster, das bloss die Warnschwelle erreicht hatte, war nie
-            # gesperrt, und "dein Limit ist zurueck" waere dann falsch.
+            # New window. If the old one was full, the limit is back now -
+            # unless it didn't run out at all and the account just measures
+            # another window (plan change). Only "full" counts: a window that
+            # merely reached the warning threshold never blocked anything, and
+            # "your limit is back" would be wrong.
             if window > 0 and peak >= 100 and same_kind:
                 s["limit_reset_at"] = window
                 try:
@@ -7750,11 +7750,11 @@ function renderSettings(){
   refreshLimit();
 }
 
-// ---- Limit-Anzeige ----
-// LIMIT haelt den zuletzt geholten Stand; der Countdown laeuft daraus jede
-// Sekunde weiter, ohne dafuer neu nachzufragen. Frische Zahlen holt
-// refreshLimit() im 20-Sekunden-Takt - haeufiger waere sinnlos, die
-// Auslastung aendert sich nur, wenn Claude Code eine Antwort meldet.
+// ---- Usage display ----
+// LIMIT holds the last state fetched; the countdown runs on from it every
+// second without asking again. refreshLimit() fetches fresh numbers every
+// 20 seconds - more often would be pointless, the usage only changes when
+// Claude Code reports a response.
 let LIMIT = null;
 function fmtDauer(sek){
   sek = Math.max(0, Math.round(sek));
@@ -9076,8 +9076,8 @@ def main():
         except Exception:
             pass
 
-    # Limit-Ueberwachung. Liest, was Claude Code ueber die Statuszeile
-    # gemeldet hat - laeuft auch ohne Clawdmeter-Hardware.
+    # Limit watch. Reads what Claude Code reported through the status
+    # line - runs without Clawdmeter hardware too.
     if s.get("notify_limit_reset", True) or s.get("notify_limit_near", True):
         try:
             from clawdmeter import UsageWatcher
