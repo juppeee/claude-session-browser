@@ -9367,25 +9367,66 @@ def _webview_memory_saver(win):
     if form is None:
         return False
 
-    def apply(_sender=None, _args=None):
-        shown = bool(form.Visible)
+    def log(msg):
         try:
-            # Hiding the form alone leaves the page "visible" to Chromium, so
-            # its timers kept running in the tray. With the control hidden
-            # too, the page is hidden (document.hidden) and throttled.
-            form.browser.webview.Visible = shown
+            from clawdmeter import file_log
+            file_log("window: " + msg)
         except Exception:
             pass
+
+    def repaint():
+        # WebView2 does not always draw again after its control was hidden:
+        # the window came back empty until it was hidden and shown once more.
+        # A change of the control's bounds makes it hand over a fresh frame.
         try:
-            core = form.browser.webview.CoreWebView2
+            wv = form.browser.webview
+            wv.Invalidate()
+            size = wv.Size
+            wv.Size = type(size)(size.Width, max(1, size.Height - 1))
+            wv.Size = size
+            form.PerformLayout()
+        except Exception as e:
+            log(f"repaint failed: {e}")
+
+    def sync(reason):
+        shown = bool(form.Visible)
+        try:
+            wv = form.browser.webview
+        except Exception:
+            return
+        was = bool(wv.Visible)
+        try:
+            core = wv.CoreWebView2
             if core is not None:
                 core.MemoryUsageTargetLevel = (
                     Level.Normal if shown else Level.Low)
         except Exception:
             pass
+        if was == shown:
+            return
+        try:
+            # Hiding the form alone leaves the page "visible" to Chromium, so
+            # its timers kept running in the tray. With the control hidden
+            # too, the page is hidden (document.hidden) and throttled.
+            wv.Visible = shown
+        except Exception as e:
+            log(f"{reason}: setting the control visible failed: {e}")
+            return
+        if shown:
+            if reason != "shown":
+                log(f"control was still hidden ({reason})")
+            try:
+                from System import Action
+                form.BeginInvoke(Action(repaint))
+            except Exception:
+                repaint()
 
     try:
-        form.VisibleChanged += apply
+        form.VisibleChanged += lambda *_: sync("shown" if form.Visible else "hidden")
+        # A second start brings the window back with ShowWindow from the
+        # other process; that need not go through VisibleChanged. Activation
+        # always comes, so the control is checked again there.
+        form.Activated += lambda *_: sync("activated")
     except Exception:
         return False
     return True
