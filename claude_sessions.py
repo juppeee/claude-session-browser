@@ -7171,6 +7171,10 @@ registerView({
 });
 registerView({
   id:'settings', label:'Einstellungen', el:'view-settings',
+  onEnter(){
+    const box = document.getElementById('settings');
+    if(box && box._jumpMark) requestAnimationFrame(box._jumpMark);
+  },
   shortcuts:[['Esc','Dialog schließen'], ['F11','Vollbild']],
 });
 
@@ -8008,6 +8012,9 @@ function buildSettingsJump(){
     // Nach einem Klick kurz nicht dazwischenfunken: das weiche Scrollen
     // laeuft noch, und der Nutzer hat sein Ziel ja gerade selbst benannt.
     if(Date.now() < JUMP_LOCK) return;
+    // Built while the tab is hidden, everything measures 0 and the "at the
+    // bottom" rule below would mark the last group. Marked again on entering.
+    if(!box.clientHeight) return;
     let cur;
     if(box.scrollTop + box.clientHeight >= box.scrollHeight - 6){
       cur = heads[heads.length - 1];
