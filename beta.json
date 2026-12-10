@@ -1,9 +1,9 @@
 {
-  "version": "1.8.1-beta.9",
-  "notes": "The Clawdmeter tab shows when the device is charging (needs Clawdmeter firmware v0.1.0-test.4 or later). Also contains everything from beta.8: usage from Claude Code's status line, the new installer look, the desktop shortcut switch and the shell animation fix.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.1-beta.9",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.9/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.1-beta.9/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "98fed78e2799c65065a86562a49115ae958bbb9ca64571ade99f44d28304e822",
-  "sha256": "2d5a091fa150fef182e849ffd26d223fbb66b2799dbed80d521da08caefcdcd6"
+  "version": "1.8.2-beta.1",
+  "notes": "The \"limit is back\" notification no longer appears after a server overload or sign-in error, or after a window that was only near the limit. Please keep an eye on it: see issue #37.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.2-beta.1",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.1/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.1/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "5d1931be3be0fdf580eb6cbe08fb1d4ae8b118dc060d78d4793c11399f13212a",
+  "sha256": "f4d9d09fae3a1f7eecc81d16a326e65286edd8cb633c32e729ef17de9850f610"
 }
