@@ -1,6 +1,6 @@
 {
   "version": "1.8.3-beta.2",
-  "notes": "{\"message\":\"Not Found\",\"documentation_url\":\"https://docs.github.com/rest/git/tags#get-a-tag\",\"status\":\"404\"}",
+  "notes": "Fresh installs get a short note about the status line instead of the story of the old usage request, right after the welcome screens. The settings jump bar marks the group you are in. Comments in the code are now English (no change in behaviour).",
   "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.2",
   "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.2/ClaudeSessionBrowser.exe",
   "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.2/ClaudeSessionBrowser-Setup.exe",
