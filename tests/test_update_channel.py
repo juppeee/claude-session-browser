@@ -91,13 +91,28 @@ class ChannelTests(unittest.TestCase):
         self.assertFalse(r["test"])
         self.assertEqual(r["latest"], "1.9.0")
 
-    def test_turned_off_on_a_test_build_waits_for_the_release(self):
-        r, _ = self.check("1.9.0-beta.2", manifest("1.8.0"),
-                          manifest("1.9.0-beta.2"), "stable")
-        self.assertFalse(r["available"])
+    def test_turned_off_on_a_test_build_offers_the_way_back(self):
+        r, api = self.check("1.9.0-beta.2", manifest("1.8.0"),
+                            manifest("1.9.0-beta.2"), "stable")
+        self.assertTrue(r["available"])
+        self.assertTrue(r["back"])
+        self.assertEqual(r["latest"], "1.8.0")
+        self.assertEqual(api._update_info["version"], "1.8.0")
+        # Once the release is out it is a normal update, not a way back.
         r, _ = self.check("1.9.0-beta.2", manifest("1.9.0"),
                           manifest("1.9.0-beta.2"), "stable")
         self.assertTrue(r["available"])
+        self.assertFalse(r["back"])
+
+    def test_no_way_back_offered_on_a_release_or_while_testing(self):
+        r, _ = self.check("1.8.0", manifest("1.8.0"), manifest("1.9.0-beta.2"),
+                          "stable")
+        self.assertFalse(r["available"])
+        self.assertFalse(r["back"])
+        r, _ = self.check("1.9.0-beta.2", manifest("1.8.0"),
+                          manifest("1.9.0-beta.2"), "beta")
+        self.assertFalse(r["available"])
+        self.assertFalse(r["back"])
 
     def test_missing_or_bad_test_file_falls_back_to_stable(self):
         r, _ = self.check("1.8.0", manifest("1.8.0"), None, "beta")
