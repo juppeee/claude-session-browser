@@ -6340,7 +6340,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       </label>
       <button class="btn" onclick="doRefresh(this)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
-        Aktualisieren
+        Neu laden
       </button>
     </div>
 
@@ -6729,9 +6729,9 @@ function normCols(){
     if(f && f.w) col.w=Math.max(COL_MIN[k]||60, Math.round(f.w));
     return col;});
 }
-// Minimum widths. Messages and Last active as since e4fe3b2 - below that they
-// cut off the count and date.
-const COL_MIN = {title:160, project:120, msgs:120, when:150, id:110, first:160};
+// Minimum widths. "Last active" needs room for "yesterday 18:59" with its
+// icon (about 175 px); at 150 it was cut off at every window size.
+const COL_MIN = {title:160, project:120, msgs:120, when:175, id:110, first:160};
 // This much room should remain for the title. If it gets less, the folder
 // gives way - it is in the detail panel anyway. With the default widths the
 // limit is at about 640 px table width, as it was fixed before.
@@ -7199,7 +7199,7 @@ function renderAll(){
 
 registerView({
   id:'sessions', label:'Sessions', el:'view-sessions',
-  shortcuts:[['Doppelklick','einsteigen'], ['Enter','einsteigen'],
+  shortcuts:[[['Doppelklick','Enter'],'einsteigen'],
              ['F2','umbenennen'], ['Rechtsklick','Menü'], ['F11','Vollbild']],
 });
 registerView({
@@ -7409,8 +7409,9 @@ function renderShortcutBar(v){
   const list = (viewById(v) || {}).shortcuts || [];
   // Translate both halves: „Doppelklick" is just as much a word as what
   // follows - translating only „resume" looked half finished.
+  // A key may be a list: several ways to do the same thing share one entry.
   bar.innerHTML = list.map(([k, was])=>
-    `<span><kbd>${esc(t(k))}</kbd>${esc(t(was))}</span>`).join('');
+    `<span>${(Array.isArray(k) ? k : [k]).map(x=>`<kbd>${esc(t(x))}</kbd>`).join('')}${esc(t(was))}</span>`).join('');
 }
 async function refreshBuddyStatus(){
   if(document.hidden) return;
