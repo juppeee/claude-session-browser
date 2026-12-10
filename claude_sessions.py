@@ -1389,9 +1389,10 @@ def resume_session(session_id, cwd, settings, project=""):
         return {"ok": False, "error": t("Ungültige Session-ID.")}
     workdir = _safe_workdir(cwd, project)
     claude = settings.get("claude_cmd") or "claude"
-    # `claude_cmd` kommt aus User-Settings – wir erlauben nur einen einfachen
-    # Programmnamen oder absoluten Pfad, keine Shell-Metazeichen.
-    if any(c in claude for c in '&|;<>"`$'):
+    # `claude_cmd` comes from the user's settings - only a plain program name
+    # or path, nothing cmd.exe or Windows Terminal would interpret (% expands
+    # variables even in quotes, ^ escapes, ; starts a new tab in wt).
+    if any(c in claude for c in '&|;<>"`$%^\r\n'):
         return {"ok": False, "error": t("Unsicherer claude_cmd-Wert.")}
     term = settings.get("terminal", "auto")
     # Wichtig: CLAUDE_CODE_FORCE_SESSION_PERSIST=1 setzen damit die resumed
@@ -1399,21 +1400,25 @@ def resume_session(session_id, cwd, settings, project=""):
     # und Transcript-Speicherung ist aus).
     env = os.environ.copy()
     env["CLAUDE_CODE_FORCE_SESSION_PERSIST"] = "1"
+    # The folder goes in as the new process's working directory, never into
+    # the command line: cmd.exe reads & ^ % in it as syntax and Windows
+    # Terminal splits on ; - a project folder like "Tom&Jerry" broke the
+    # resume and could run something else.
     try:
         if term in ("auto", "wt"):
             try:
-                # argv-Form, KEIN shell=True -> keine Shell-Interpretation
-                subprocess.Popen(["wt", "-d", workdir, "cmd", "/k",
-                                  claude, "--resume", sid], env=env)
+                subprocess.Popen(["wt", "-d", ".", "cmd", "/k",
+                                  claude, "--resume", sid],
+                                 env=env, cwd=workdir)
                 return {"ok": True}
             except FileNotFoundError:
                 if term == "wt":
                     return {"ok": False, "error": t("Windows Terminal (wt) nicht gefunden.")}
-        # Fallback: cmd.exe direkt starten – ohne shell=True, argv als Liste.
-        # `start` ist ein cmd-Builtin, deshalb rufen wir cmd /c start …
+        # Fallback: cmd.exe directly. `start` is a cmd built-in; without /D it
+        # opens in the current directory, which is the workdir.
         subprocess.Popen(
-            ["cmd", "/c", "start", "Claude Code", "/D", workdir,
-             "cmd", "/k", claude, "--resume", sid], env=env)
+            ["cmd", "/c", "start", "Claude Code",
+             "cmd", "/k", claude, "--resume", sid], env=env, cwd=workdir)
         return {"ok": True}
     except OSError as e:
         return {"ok": False, "error": str(e)}
@@ -4409,7 +4414,8 @@ class Api:
 
     def copy(self, text):
         try:
-            subprocess.run(["clip"], input=str(text), text=True, shell=True)
+            subprocess.run(["clip"], input=str(text), text=True,
+                           creationflags=0x08000000 if _IS_WIN else 0)
             return True
         except OSError:
             return False
