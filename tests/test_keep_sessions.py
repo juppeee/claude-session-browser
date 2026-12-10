@@ -52,5 +52,23 @@ class KeepSessionsTests(unittest.TestCase):
             self.assertFalse(app.keep_sessions_status()["set"], v)
 
 
+class DefaultOnTests(KeepSessionsTests):
+    def test_switched_on_once_by_default(self):
+        self.write({"model": "opus"})
+        settings = {}
+        self.assertTrue(app.keep_sessions_by_default(settings))
+        self.assertEqual(self.read()["cleanupPeriodDays"], 36500)
+        self.assertTrue(settings["keep_sessions_decided"])
+        # Turned off by the user afterwards: the default doesn't come back.
+        app.set_keep_sessions(False)
+        self.assertFalse(app.keep_sessions_by_default(settings))
+        self.assertNotIn("cleanupPeriodDays", self.read())
+
+    def test_a_retention_the_user_chose_is_respected(self):
+        self.write({"cleanupPeriodDays": 14})
+        self.assertFalse(app.keep_sessions_by_default({}))
+        self.assertEqual(self.read()["cleanupPeriodDays"], 14)
+
+
 if __name__ == "__main__":
     unittest.main()
