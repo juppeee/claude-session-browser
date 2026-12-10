@@ -1,9 +1,9 @@
 {
-  "version": "1.8.2-beta.6",
-  "notes": "Uses much less memory while the window is in the tray, starts a much lighter program for Claude Code's hooks and the status line, and leaves nothing behind in the temp folder. Fixes resuming sessions in folders with & ; % in their name, and Clawd missing the active session when there are many. Also: two Session Browsers after an update, keep sessions (on by default, with a one-time notice), the way back to the regular version, and the reset card fixes.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.2-beta.6",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.6/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.6/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "71fac5549920bdc5294d6c580e660af47a82fc5b16e7cbe0d93dadcc8d05f537",
-  "sha256": "af011aad6041cd33c933f3391aec5097cff11bd6b60277360e3c23a5671ecd4b"
+  "version": "1.8.3-beta.1",
+  "notes": "{\"message\":\"Not Found\",\"documentation_url\":\"https://docs.github.com/rest/git/tags#get-a-tag\",\"status\":\"404\"}",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.1",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.1/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.1/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "21f6dc1d925db68d571a437f35c7fb1645e18fafded9a1435cda3471ea548fc8",
+  "sha256": "bb4503bf651a88d65c8f3e9020c80c257ae010f53cee28616af43e53176a020e"
 }
