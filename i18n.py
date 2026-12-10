@@ -608,8 +608,10 @@ TRANSLATIONS = {
             "You already have a status line of your own. Claude Code allows only one and the app leaves yours in place, so the Clawdmeter and the limit warnings get no usage.",
         "Nicht jetzt": "Not now",
         "Einrichten": "Set up",
-        "Bietet zusätzlich Vorabversionen zum Ausprobieren an. Sie können Fehler enthalten. Ausgeschaltet geht es mit der nächsten regulären Version weiter.":
-            "Also offers pre-release versions to try out. They may contain bugs. Turned off, you move on with the next regular version.",
+        "Bietet zusätzlich Vorabversionen zum Ausprobieren an. Sie können Fehler enthalten. Ausschalten bietet dir die aktuelle reguläre Version an.":
+            "Also offers pre-release versions to try out. They may contain bugs. Turning it off offers you the current regular version.",
+        "Zurück zur regulären Version: v{v}": "Back to the regular version: v{v}",
+        "Zurück zu v{neu} (aktuell Testversion v{alt})": "Back to v{neu} (now test version v{alt})",
         "Testversionen an ✓": "Test versions on ✓",
         "Testversionen aus": "Test versions off",
         "Update verfügbar: v{v}": "Update available: v{v}",
