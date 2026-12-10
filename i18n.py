@@ -677,6 +677,7 @@ TRANSLATIONS = {
         "Katalog neu laden": "Reload the catalogue",
         "Installieren": "Install",
         "Aktualisieren": "Update",
+        "Neu laden": "Reload",
         "Entfernen": "Remove",
         "{n} installiert": "{n} installed",
         "Version {v} installiert": "Version {v} installed",
