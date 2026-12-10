@@ -162,6 +162,50 @@ jobs:
           if ($after.Mei -gt $before.Mei) { throw "helper left _MEI folders in TEMP" }
           if (($after.Bytes - $before.Bytes) -gt 1MB) { throw "helper left $($after.Bytes - $before.Bytes) bytes in TEMP" }
 
+      - name: Resource use of the running app
+        # Starts the built app with a demo session folder, without and with the
+        # desktop buddy, and samples CPU time, memory, threads and handles of
+        # the app and its WebView2 child processes. Also times one hook call
+        # (Claude Code starts the app exe for each hook event). Report only;
+        # fails only if the app doesn't start.
+        shell: pwsh
+        run: |
+          $demo = Join-Path $env:RUNNER_TEMP "demo-sessions"
+          python tools/make_demo_sessions.py $demo | Out-Null
+          $app = (Resolve-Path "dist\ClaudeSessionBrowser\ClaudeSessionBrowser.exe").Path
+          $cfg = Join-Path $HOME ".claude\session_browser_settings.json"
+          function Tree($root) {
+            $all = Get-CimInstance Win32_Process
+            $ids = [System.Collections.Generic.List[int]]::new(); $ids.Add($root)
+            do { $added = $false
+              foreach ($p in $all) { if ($ids.Contains([int]$p.ParentProcessId) -and -not $ids.Contains([int]$p.ProcessId)) { $ids.Add([int]$p.ProcessId); $added = $true } }
+            } while ($added)
+            Get-Process -Id $ids -ErrorAction SilentlyContinue }
+          function Measure-App($label, $buddy) {
+            @{ projects_dir = $demo; onboarded = $true; onboarded_version = "1.0.12"; autostart = $false
+               keep_sessions_decided = $true; usage_notice_seen = $true; update_channel = "stable"
+               buddy = @{ enabled = $buddy; visibility = "always" } } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 $cfg
+            $p = Start-Process -FilePath $app -PassThru
+            Start-Sleep -Seconds 15
+            $t0 = Tree $p.Id; $cpu0 = ($t0 | Measure-Object CPU -Sum).Sum
+            Start-Sleep -Seconds 30
+            $t1 = Tree $p.Id
+            if (-not $t1) { throw "$label: app not running" }
+            $cpu1 = ($t1 | Measure-Object CPU -Sum).Sum
+            $ws = [math]::Round((($t1 | Measure-Object WorkingSet64 -Sum).Sum) / 1MB)
+            $own = Get-Process -Id $p.Id
+            "{0}: idle CPU {1:N1} % of one core over 30 s, memory {2} MB in {3} processes (app {4} MB, {5} threads, {6} handles)" -f `
+              $label, (($cpu1 - $cpu0) / 30 * 100), $ws, @($t1).Count, [math]::Round($own.WorkingSet64 / 1MB), $own.Threads.Count, $own.HandleCount
+            $t1 | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 3 }
+          Measure-App "window, no buddy" $false
+          Measure-App "window + buddy  " $true
+          $hook = '{"hook_event_name":"Notification","session_id":"ci","message":"needs permission"}'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $hook | & $app --csb-hook
+          $sw.Stop()
+          "one hook call: $($sw.ElapsedMilliseconds) ms"
+
       - name: Checksums
         shell: bash
         run: |
