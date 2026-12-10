@@ -85,6 +85,11 @@ def _vtuple(v):
     return tuple(nums) + (0,) + tuple(parts)
 
 
+def _is_test_build(version):
+    """A pre-release such as 1.8.2-beta.1 (as opposed to a release)."""
+    return "-" in str(version).strip().lstrip("vV")
+
+
 def _beta_manifest_ok(data):
     """Whether a test-channel manifest is safe to offer."""
     if not isinstance(data, dict):
@@ -5104,7 +5109,7 @@ class Api:
         frozen = bool(getattr(sys, "frozen", False))
         try:
             data = self._remote_info()
-            test = False
+            test = back = False
             if self.settings.get("update_channel") == "beta":
                 beta = self._beta_info()
                 if beta and (_vtuple(beta.get("version", "0"))
@@ -5113,9 +5118,15 @@ class Api:
             self._update_info = data
             latest = data.get("version", "0")
             avail = _vtuple(latest) > _vtuple(VERSION)
+            # Test versions turned off while running one: offer the current
+            # release as the way back, even though it sorts lower.
+            if (not test and not avail and _is_test_build(VERSION)
+                    and self.settings.get("update_channel") != "beta"
+                    and _vtuple(latest) != _vtuple(VERSION)):
+                avail = back = True
             return {"available": avail, "latest": latest, "current": VERSION,
                     "url": data.get("url", ""), "notes": data.get("notes", ""),
-                    "frozen": frozen, "error": "", "test": test}
+                    "frozen": frozen, "error": "", "test": test, "back": back}
         except Exception as e:
             # Explizit Fehler-Info liefern, damit die UI "Netzwerkfehler"
             # von "aktuelle Version" trennen kann.
@@ -7734,7 +7745,7 @@ function renderSettings(){
       </div>
       <div class="row2">
         <div><div class="lbl">Testversionen erhalten</div>
-          <div class="desc">Bietet zusätzlich Vorabversionen zum Ausprobieren an. Sie können Fehler enthalten. Ausgeschaltet geht es mit der nächsten regulären Version weiter.</div></div>
+          <div class="desc">Bietet zusätzlich Vorabversionen zum Ausprobieren an. Sie können Fehler enthalten. Ausschalten bietet dir die aktuelle reguläre Version an.</div></div>
         <div class="toggle ${st.update_channel==='beta'?'on':''}" onclick="toggleTestChannel(this)"></div>
       </div>
     </div>
@@ -8080,6 +8091,9 @@ async function toggleTestChannel(el){
   const on=!el.classList.contains('on'); el.classList.toggle('on',on);
   ingest(await api.update_setting('update_channel', on?'beta':'stable'));
   toast(on?t('Testversionen an ✓'):t('Testversionen aus'));
+  // On a test version, turning it off offers the regular release right away.
+  let u=null; try{ u=await api.check_update(); }catch(_){}
+  if(u && u.available){ showUpdateBar(u); if(u.back) openUpdateDialog(); }
 }
 async function setWarnPct(el){
   let v=parseInt(el.value,10); if(isNaN(v)) v=90;
@@ -8219,7 +8233,9 @@ let UPD=null;
 function showUpdateBar(u){
   UPD=u;
   const bar=document.getElementById('updatebar');
-  bar.querySelector('.utext').textContent=u.test
+  bar.querySelector('.utext').textContent=u.back
+    ? t('Zurück zur regulären Version: v{v}', {v: u.latest})
+    : u.test
     ? t('Testversion verfügbar: v{v}', {v: u.latest})
     : t('Update verfügbar: v{v}', {v: u.latest});
   bar.querySelector('.unotes').textContent=u.notes? ('— '+u.notes) : '';
@@ -8237,7 +8253,9 @@ async function checkUpdate(){
 }
 function openUpdateDialog(){
   if(!UPD) return;
-  document.getElementById('upd-title').textContent=UPD.test
+  document.getElementById('upd-title').textContent=UPD.back
+    ? t('Zurück zu v{neu} (aktuell Testversion v{alt})', {neu: UPD.latest, alt: UPD.current})
+    : UPD.test
     ? t('Testversion v{neu} (aktuell v{alt})', {neu: UPD.latest, alt: UPD.current})
     : t('Update auf v{neu} (aktuell v{alt})', {neu: UPD.latest, alt: UPD.current});
   document.getElementById('upd-notes').textContent=UPD.notes||t('Verbesserungen und Fehlerbehebungen.');
