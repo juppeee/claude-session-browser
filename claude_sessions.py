@@ -5737,7 +5737,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .view.active{display:flex}
 
   /* ---- Kopf ---- */
-  .head{display:flex; align-items:baseline; justify-content:space-between; margin:6px 2px 12px}
+  .head{display:flex; align-items:center; justify-content:space-between; margin:6px 2px 12px}
   .head h1{font-size:26px; font-weight:700; letter-spacing:-.5px}
   .head h1 .g{
     background:linear-gradient(90deg,var(--accent),var(--accent2));
