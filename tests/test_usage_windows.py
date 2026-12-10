@@ -161,14 +161,25 @@ class LimitWatchTests(unittest.TestCase):
         # "s" is the default, so it is only written once it has to change.
         self.assertEqual(api.settings.get("limit_window_kind", "s"), "s")
 
-    def test_weekly_reset_after_a_hot_week_announces_the_reset(self):
+    def test_weekly_reset_after_a_full_week_announces_the_reset(self):
         api = make_api()
         old = self.now + 3600
-        api.on_usage_meta(self.meta(windows="w", weekly_pct=97,
+        api.on_usage_meta(self.meta(windows="w", weekly_pct=100,
                                     weekly_reset_at=old))
         api.on_usage_meta(self.meta(windows="w", weekly_pct=0,
                                     weekly_reset_at=old + 7 * 86400))
         self.assertEqual(api.buddy.resets, 1)
+
+    def test_a_window_that_was_only_near_the_limit_is_no_reset(self):
+        # Reported: "limit is back" although the limit was never full.
+        api = make_api()
+        old = self.now + 1800
+        api.on_usage_meta(self.meta(session_pct=97, session_reset_at=old,
+                                    weekly_pct=20, weekly_reset_at=self.now + 86400))
+        api.on_usage_meta(self.meta(session_pct=3, session_reset_at=old + 5 * 3600,
+                                    weekly_pct=21, weekly_reset_at=self.now + 86400))
+        self.assertEqual(api.buddy.resets, 0)
+        self.assertEqual(len(api._tray.messages), 1)   # the warning, nothing else
 
     def test_losing_the_five_hour_window_is_not_a_reset(self):
         # Hot 5-hour window, then the plan stops reporting one. The weekly

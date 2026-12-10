@@ -575,14 +575,28 @@ TRANSLATIONS = {
         "Fehler beim Laden: {grund}": "Couldn't load: {grund}",
         "Lädt erneut…": "Trying again…",
         "Nicht verbunden: {grund}": "Not connected: {grund}",
-        "Noch keine Auslastungsdaten – kommt mit der nächsten Abfrage.":
-            "No usage data yet – it arrives with the next check.",
+        "Noch keine Auslastung – kommt mit der nächsten Antwort von Claude Code.":
+            "No usage yet – it arrives with Claude Code's next response.",
         "Prüfe…": "Checking…",
         "Reset-Zeit noch unbekannt": "Reset time not known yet",
         "Testversion verfügbar: v{v}": "Test version available: v{v}",
         "Testversion v{neu} (aktuell v{alt})": "Test version v{neu} (current v{alt})",
         "Testversionen erhalten": "Get test versions",
         "Auslastung von Claude Code übernehmen": "Take usage from Claude Code",
+        "Sessions dauerhaft aufbewahren": "Keep sessions",
+        "Claude Code löscht Sessions sonst nach 30 Tagen, ohne Meldung – dann fehlen sie auch hier. Standardmäßig an.":
+            "Otherwise Claude Code deletes sessions after 30 days without telling you – and then they're gone here too. On by default.",
+        "Deine Sessions bleiben jetzt erhalten": "Your sessions are kept now",
+        "Claude Code löscht Sessions normalerweise nach 30 Tagen, ohne Meldung – dann wären sie auch hier verschwunden. Der Session Browser hat das deshalb abgestellt.":
+            "Claude Code normally deletes sessions after 30 days without telling you – they would be gone here too. So the Session Browser turned that off.",
+        "Du kannst es jederzeit unter Einstellungen → Verbindungen ändern.": "You can change this any time under Settings → Connections.",
+        "Nach 30 Tagen löschen": "Delete after 30 days",
+        "Passt so": "Keep them",
+        "Eingerichtet. Claude Code löscht keine alten Sessions mehr.": "Set up. Claude Code no longer deletes old sessions.",
+        "In Claude Code ist gerade eingestellt: {tage} Tage.": "Claude Code is currently set to {tage} days.",
+        "Einstellung von Claude Code konnte nicht geändert werden": "Could not change Claude Code's setting",
+        "Sessions bleiben erhalten ✓": "Sessions are kept ✓",
+        "Wieder Standard von Claude Code: 30 Tage": "Back to Claude Code's default: 30 days",
         "Für Clawdmeter und Limit-Warnungen. Claude Code reicht die Werte selbst an die App weiter.":
             "For the Clawdmeter and limit warnings. Claude Code passes the numbers to the app itself.",
         "Trägt in": "Adds a status line to",
@@ -608,8 +622,10 @@ TRANSLATIONS = {
             "You already have a status line of your own. Claude Code allows only one and the app leaves yours in place, so the Clawdmeter and the limit warnings get no usage.",
         "Nicht jetzt": "Not now",
         "Einrichten": "Set up",
-        "Bietet zusätzlich Vorabversionen zum Ausprobieren an. Sie können Fehler enthalten. Ausgeschaltet geht es mit der nächsten regulären Version weiter.":
-            "Also offers pre-release versions to try out. They may contain bugs. Turned off, you move on with the next regular version.",
+        "Bietet zusätzlich Vorabversionen zum Ausprobieren an. Sie können Fehler enthalten. Ausschalten bietet dir die aktuelle reguläre Version an.":
+            "Also offers pre-release versions to try out. They may contain bugs. Turning it off offers you the current regular version.",
+        "Zurück zur regulären Version: v{v}": "Back to the regular version: v{v}",
+        "Zurück zu v{neu} (aktuell Testversion v{alt})": "Back to v{neu} (now test version v{alt})",
         "Testversionen an ✓": "Test versions on ✓",
         "Testversionen aus": "Test versions off",
         "Update verfügbar: v{v}": "Update available: v{v}",

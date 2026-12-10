@@ -47,7 +47,7 @@ except Exception:
 logging.getLogger("pywebview").setLevel(logging.CRITICAL)
 
 # ----- Version & Update ---------------------------------------------------- #
-VERSION = "1.8.1"
+VERSION = "1.8.2"
 # Wird beim GitHub-Setup auf dein echtes Repo gesetzt (OWNER/REPO):
 UPDATE_URL = "https://raw.githubusercontent.com/juppeee/claude-session-browser/main/version.json"
 # Test channel: the same manifest format for pre-releases, on the unprotected
@@ -83,6 +83,11 @@ def _vtuple(v):
     for p in pre.split("."):
         parts.append((0, int(p)) if p.isdigit() else (1, p))
     return tuple(nums) + (0,) + tuple(parts)
+
+
+def _is_test_build(version):
+    """A pre-release such as 1.8.2-beta.1 (as opposed to a release)."""
+    return "-" in str(version).strip().lstrip("vV")
 
 
 def _beta_manifest_ok(data):
@@ -136,39 +141,13 @@ def norm(p):
 # Ereignisse wie PreToolUse waeren jedes Mal ein Prozessstart und wuerden
 # Claude bei jedem Werkzeugaufruf ausbremsen.
 def _hook_entry():
-    """Laeuft als eigener, kurzlebiger Prozess: Claude Code ruft die App mit
-    --csb-hook auf und schickt die Meldung als JSON auf die Standardeingabe."""
+    """Runs as its own short-lived process when Claude Code starts the app
+    with --csb-hook (hooks set up before the helper took this over). Same
+    work as the helper, from the same code."""
+    import csb_statusline
     try:
-        roh = sys.stdin.read()
+        csb_statusline.run_hook(sys.stdin.buffer.read(), HOOK_DIR)
     except Exception:
-        return
-    try:
-        d = json.loads(roh) if roh.strip() else {}
-    except (ValueError, TypeError):
-        d = {}
-    sid = str(d.get("session_id") or "unbekannt")
-    # Dateinamen absichern - die Kennung kommt von aussen und landet in einem
-    # Pfad. Alles ausser dem, was eine Session-ID sein darf, fliegt raus.
-    sid = re.sub(r"[^A-Za-z0-9_-]", "", sid)[:64] or "unbekannt"
-    try:
-        os.makedirs(HOOK_DIR, exist_ok=True)
-        with open(os.path.join(HOOK_DIR, sid + ".json"), "w",
-                  encoding="utf-8") as fh:
-            json.dump(hook_eintrag(d), fh)
-    except OSError:
-        return
-    # Alte Dateien wegraeumen: jede Session hinterlaesst eine, sonst waechst
-    # der Ordner unbegrenzt.
-    try:
-        grenze = time.time() - 7 * 24 * 3600
-        for name in os.listdir(HOOK_DIR):
-            p = os.path.join(HOOK_DIR, name)
-            try:
-                if os.path.getmtime(p) < grenze:
-                    os.remove(p)
-            except OSError:
-                pass
-    except OSError:
         pass
 
 
@@ -209,29 +188,15 @@ def _hook_wartet(session_id, seit):
 HOOK_EREIGNISSE = ("Notification", "SubagentStart", "SubagentStop",
                    "PreCompact", "PostCompact", "StopFailure")
 
-# Welcher Buddy-Zustand gehoert zu welchem Ereignis. Die Namen sind die der
-# Animationen; was es noch nicht gibt, bleibt unsichtbar, bis die Sprites
-# dafuer da sind.
-HOOK_ZUSTAND = {
-    "Notification": "awaiting_approval",
-    "SubagentStart": "subagent",
-    "SubagentStop": None,
-    "PreCompact": "compact",
-    "PostCompact": None,
-    "StopFailure": "error",
-}
+# Which buddy state belongs to which event, and what is kept of an event:
+# defined once, in the helper that Claude Code starts for each event.
+from csb_statusline import HOOK_STATE as HOOK_ZUSTAND  # noqa: E402
 
 
 def hook_eintrag(daten):
-    """Aus der Meldung von Claude Code wird das, was wir uns merken."""
-    ereignis = str(daten.get("hook_event_name") or "")[:40]
-    return {
-        "ereignis": ereignis,
-        "zustand": HOOK_ZUSTAND.get(ereignis),
-        "meldung": str(daten.get("message") or "")[:300],
-        "grund": str(daten.get("error") or "")[:80],
-        "zeit": time.time(),
-    }
+    """What is kept of a Claude Code hook event."""
+    import csb_statusline
+    return csb_statusline.hook_entry(daten)
 
 
 def hook_meldung(session_id):
@@ -256,8 +221,13 @@ _HOOK_MARKE = "--csb-hook"
 
 
 def _hook_command():
-    """Der Befehl, den Claude Code aufrufen soll."""
+    """The command Claude Code runs for each hook event: the small helper
+    (~70 ms) rather than the whole app (~440 ms). Falls back to the app if
+    the helper can't be put in place."""
     if getattr(sys, "frozen", False):
+        if _statusline_helfer_kopieren():
+            return "~/.claude/csb/statusline-%s/csb_statusline.exe %s" % (
+                VERSION, _HOOK_MARKE)
         return '"%s" %s' % (sys.executable, _HOOK_MARKE)
     return '"%s" "%s" %s' % (sys.executable,
                              os.path.abspath(__file__), _HOOK_MARKE)
@@ -351,6 +321,57 @@ def hooks_einrichten(an):
 
 
 # --------------------------------------------------------------------------- #
+#  Keep sessions: Claude Code deletes transcripts after cleanupPeriodDays
+# --------------------------------------------------------------------------- #
+# By default Claude Code silently deletes session transcripts older than 30
+# days when a session starts - they then vanish from this app as well. The
+# switch sets cleanupPeriodDays to 100 years. A value the user set themselves
+# is shown and only replaced when they turn the switch on.
+KEEP_SESSIONS_DAYS = 36500
+CLAUDE_CLEANUP_DEFAULT_DAYS = 30
+
+
+def keep_sessions_status():
+    """{"days": effective retention in days, "own": True if it is ours,
+    "set": whether the key is set at all}."""
+    d = _claude_settings_lesen()
+    v = d.get("cleanupPeriodDays")
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 1:
+        return {"days": CLAUDE_CLEANUP_DEFAULT_DAYS, "own": False, "set": False}
+    return {"days": int(v), "own": int(v) == KEEP_SESSIONS_DAYS, "set": True}
+
+
+def keep_sessions_by_default(settings):
+    """Once per install: keep sessions unless the user already chose a
+    retention in Claude Code. Returns True if the app just switched it on,
+    which the UI then announces once (with a way to turn it off)."""
+    if settings.get("keep_sessions_decided"):
+        return False
+    settings["keep_sessions_decided"] = True
+    if keep_sessions_status()["set"]:
+        return False                  # the user's own value stays
+    return set_keep_sessions(True)
+
+
+def set_keep_sessions(an):
+    """Keep sessions (an=True) or go back to Claude Code's default.
+    Turning it off removes only our value; a value set by the user stays."""
+    d = _claude_settings_lesen()
+    if an:
+        d["cleanupPeriodDays"] = KEEP_SESSIONS_DAYS
+    elif d.get("cleanupPeriodDays") == KEEP_SESSIONS_DAYS:
+        d.pop("cleanupPeriodDays", None)
+    else:
+        return True
+    try:
+        os.makedirs(os.path.dirname(CLAUDE_SETTINGS_FILE), exist_ok=True)
+        save_json(CLAUDE_SETTINGS_FILE, d)
+    except OSError:
+        return False
+    return True
+
+
+# --------------------------------------------------------------------------- #
 #  Status line: Claude Code hands its own usage numbers to csb_statusline
 # --------------------------------------------------------------------------- #
 # The only source for the 5-hour and weekly usage. The helper is copied next
@@ -359,13 +380,17 @@ def hooks_einrichten(an):
 # working if the app is uninstalled. A status line someone else set up is
 # never replaced: Claude Code has room for only one.
 STATUSLINE_DIR = os.path.join(HOME, ".claude", "csb")
-STATUSLINE_EXE = os.path.join(STATUSLINE_DIR, "csb_statusline.exe")
+# One folder per app version: an update never has to replace files Claude
+# Code may be running at that moment, and old folders are removed once
+# nothing points at them any more.
+STATUSLINE_VERSION_DIR = os.path.join(STATUSLINE_DIR, "statusline-" + VERSION)
+STATUSLINE_EXE = os.path.join(STATUSLINE_VERSION_DIR, "csb_statusline.exe")
 _STATUSLINE_MARKE = "csb_statusline"
 
 
 def _statusline_command():
     if getattr(sys, "frozen", False):
-        return "~/.claude/csb/csb_statusline.exe"
+        return "~/.claude/csb/statusline-%s/csb_statusline.exe" % VERSION
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "csb_statusline.py")
     return '"%s" "%s"' % (sys.executable.replace("\\", "/"),
@@ -385,27 +410,77 @@ def statuszeile_zustand():
 
 
 def _statusline_helfer_kopieren():
-    """Put the installed helper where the status line command points.
-    True if it is there afterwards. A copy in use (Claude Code is running
-    it this very moment) is retried on the next start."""
+    """Put this version's helper folder where the status line command points.
+    True if it is complete there afterwards."""
     if not getattr(sys, "frozen", False):
         return True                     # dev: the command runs the .py
-    quelle = os.path.join(os.path.dirname(sys.executable), "csb_statusline.exe")
-    if not os.path.isfile(quelle):
-        return os.path.isfile(STATUSLINE_EXE)
+    quelle = os.path.join(os.path.dirname(sys.executable), "statusline")
+    if os.path.isfile(STATUSLINE_EXE):
+        return True
+    if not os.path.isfile(os.path.join(quelle, "csb_statusline.exe")):
+        return False
+    tmp = STATUSLINE_VERSION_DIR + ".new"
     try:
-        if (os.path.isfile(STATUSLINE_EXE)
-                and os.path.getsize(STATUSLINE_EXE) == os.path.getsize(quelle)):
-            with open(STATUSLINE_EXE, "rb") as a, open(quelle, "rb") as b:
-                if a.read() == b.read():
-                    return True
+        shutil.rmtree(tmp, ignore_errors=True)
         os.makedirs(STATUSLINE_DIR, exist_ok=True)
-        tmp = STATUSLINE_EXE + ".new"
-        shutil.copyfile(quelle, tmp)
-        os.replace(tmp, STATUSLINE_EXE)
+        shutil.copytree(quelle, tmp)
+        os.replace(tmp, STATUSLINE_VERSION_DIR)
     except OSError:
-        pass
+        shutil.rmtree(tmp, ignore_errors=True)
     return os.path.isfile(STATUSLINE_EXE)
+
+
+def _statusline_aufraeumen():
+    """Remove helper copies of other versions (and the single-file helper of
+    1.8.1). One that Claude Code is running right now is locked; it goes on
+    a later start."""
+    try:
+        names = os.listdir(STATUSLINE_DIR)
+    except OSError:
+        return
+    for name in names:
+        p = os.path.join(STATUSLINE_DIR, name)
+        if name.startswith("statusline-") and p != STATUSLINE_VERSION_DIR:
+            shutil.rmtree(p, ignore_errors=True)
+        elif name in ("csb_statusline.exe", "csb_statusline.exe.new"):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+
+def _our_hook_commands():
+    cmds = set()
+    hooks = _claude_settings_lesen().get("hooks")
+    for gruppen in (hooks.values() if isinstance(hooks, dict) else []):
+        for g in gruppen if isinstance(gruppen, list) else []:
+            for h in (g.get("hooks") or []) if isinstance(g, dict) else []:
+                if _ist_unser_hook(h):
+                    cmds.add(str(h.get("command", "")))
+    return cmds
+
+
+def statusline_aktualisieren():
+    """At start: point our status line and hooks at this version's helper
+    and clean up older copies. Touches Claude Code's settings only when a
+    command actually changes."""
+    d = _claude_settings_lesen()
+    sl = d.get("statusLine")
+    ours_sl = _ist_unsere_statuszeile(sl)
+    hook_cmds = _our_hook_commands()
+    if not ours_sl and not hook_cmds:
+        return
+    if not _statusline_helfer_kopieren():
+        return
+    if ours_sl and sl.get("command") != _statusline_command():
+        d["statusLine"] = {"type": "command", "command": _statusline_command()}
+        try:
+            save_json(CLAUDE_SETTINGS_FILE, d)
+        except OSError:
+            return
+    if hook_cmds and hook_cmds != {_hook_command()}:
+        hooks_einrichten(True)
+    _statusline_aufraeumen()
 
 
 def statuszeile_einrichten(an):
@@ -459,14 +534,16 @@ DEFAULT_SETTINGS = {
     "notify_limit_reset": True,  # Windows-Notification wenn Claude-Limit sich zurueckgesetzt hat
     "limit_reset_at": 0,         # Epoche wann Limit zurueckgesetzt wird (aus JSONL geparst, 0 = unbekannt)
     "limit_reset_notified_for": 0,  # Fuer welche limit_reset_at wurde schon benachrichtigt (verhindert Doppel-Feuer)
-    "update_channel": "stable",  # stable | beta (Testversionen anbieten)
+    "update_channel": "stable",  # stable | beta (offer test versions)
     "notify_limit_near": True,   # Warnen bevor das Limit (5h bzw. Woche) voll ist
     "limit_warn_pct": 90,        # ab wieviel Prozent gewarnt wird
-    "usage_notice_seen": False,  # Hinweis "Auslastung jetzt ueber die Statuszeile" gezeigt
+    "keep_sessions_decided": False,  # keep-sessions default applied once
+    "keep_sessions_notice": False,   # tell the user once that sessions are kept
+    "usage_notice_seen": False,  # notice "usage now comes from the status line" shown
     "notify_clawd_battery": True,  # Warnen wenn der Clawdmeter leer wird
     "clawd_battery_pct": 15,       # ab wieviel Prozent Restladung
     "clawd_battery_warned": False,  # Sperre, damit es nicht dauernd meldet
-    # --- intern, aus der von Claude Code gemeldeten Auslastung gepflegt ---
+    # --- internal, kept from the usage Claude Code reports ---
     "limit_window_at": 0,        # Reset-Zeitpunkt des ueberwachten Fensters (Epoche)
     "limit_window_kind": "s",    # Welches Fenster ueberwacht wird: "s" = 5h, "w" = Woche
     "limit_window_peak": 0,      # hoechste Auslastung in diesem Fenster (Prozent)
@@ -785,34 +862,7 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         "recent_tool_name": None,
         "recent_tool_at": 0.0,
     }
-    if not projects_dir or not os.path.isdir(projects_dir):
-        return empty
-    newest_path = None
-    newest_mtime = 0.0
-    count = 0
-    try:
-        for entry in os.scandir(projects_dir):
-            if not entry.is_dir():
-                continue
-            try:
-                for sub in os.scandir(entry.path):
-                    if sub.is_file() and sub.name.endswith(".jsonl"):
-                        try:
-                            m = sub.stat().st_mtime
-                            if m > newest_mtime:
-                                newest_mtime = m
-                                newest_path = sub.path
-                        except OSError:
-                            pass
-                        count += 1
-                        if count >= max_files:
-                            break
-            except OSError:
-                pass
-            if count >= max_files:
-                break
-    except OSError:
-        pass
+    newest_path, newest_mtime = _newest_jsonl(projects_dir)
     if not newest_path:
         return empty
 
@@ -1389,9 +1439,10 @@ def resume_session(session_id, cwd, settings, project=""):
         return {"ok": False, "error": t("Ungültige Session-ID.")}
     workdir = _safe_workdir(cwd, project)
     claude = settings.get("claude_cmd") or "claude"
-    # `claude_cmd` kommt aus User-Settings – wir erlauben nur einen einfachen
-    # Programmnamen oder absoluten Pfad, keine Shell-Metazeichen.
-    if any(c in claude for c in '&|;<>"`$'):
+    # `claude_cmd` comes from the user's settings - only a plain program name
+    # or path, nothing cmd.exe or Windows Terminal would interpret (% expands
+    # variables even in quotes, ^ escapes, ; starts a new tab in wt).
+    if any(c in claude for c in '&|;<>"`$%^\r\n'):
         return {"ok": False, "error": t("Unsicherer claude_cmd-Wert.")}
     term = settings.get("terminal", "auto")
     # Wichtig: CLAUDE_CODE_FORCE_SESSION_PERSIST=1 setzen damit die resumed
@@ -1399,21 +1450,25 @@ def resume_session(session_id, cwd, settings, project=""):
     # und Transcript-Speicherung ist aus).
     env = os.environ.copy()
     env["CLAUDE_CODE_FORCE_SESSION_PERSIST"] = "1"
+    # The folder goes in as the new process's working directory, never into
+    # the command line: cmd.exe reads & ^ % in it as syntax and Windows
+    # Terminal splits on ; - a project folder like "Tom&Jerry" broke the
+    # resume and could run something else.
     try:
         if term in ("auto", "wt"):
             try:
-                # argv-Form, KEIN shell=True -> keine Shell-Interpretation
-                subprocess.Popen(["wt", "-d", workdir, "cmd", "/k",
-                                  claude, "--resume", sid], env=env)
+                subprocess.Popen(["wt", "-d", ".", "cmd", "/k",
+                                  claude, "--resume", sid],
+                                 env=env, cwd=workdir)
                 return {"ok": True}
             except FileNotFoundError:
                 if term == "wt":
                     return {"ok": False, "error": t("Windows Terminal (wt) nicht gefunden.")}
-        # Fallback: cmd.exe direkt starten – ohne shell=True, argv als Liste.
-        # `start` ist ein cmd-Builtin, deshalb rufen wir cmd /c start …
+        # Fallback: cmd.exe directly. `start` is a cmd built-in; without /D it
+        # opens in the current directory, which is the workdir.
         subprocess.Popen(
-            ["cmd", "/c", "start", "Claude Code", "/D", workdir,
-             "cmd", "/k", claude, "--resume", sid], env=env)
+            ["cmd", "/c", "start", "Claude Code",
+             "cmd", "/k", claude, "--resume", sid], env=env, cwd=workdir)
         return {"ok": True}
     except OSError as e:
         return {"ok": False, "error": str(e)}
@@ -1901,34 +1956,62 @@ def _win_list_windows():
     return sorted(seen, key=str.lower)
 
 
-def _latest_session_mtime(projects_dir, max_files=200):
-    """Neueste mtime aller .jsonl-Dateien unter projects_dir. 0 wenn nichts
-    gefunden. Bricht nach `max_files` ab um die Latenz klein zu halten."""
+# How often the whole projects folder is listed to find the newest session.
+# In between only the newest file found is checked. A new session is noticed
+# within this time; an ongoing one at once.
+NEWEST_FULL_SCAN_S = 3.0
+_NEWEST = {"dir": None, "path": None, "mtime": 0.0, "scanned": 0.0}
+_NEWEST_LOCK = threading.Lock()
+
+
+def _newest_jsonl(projects_dir, now=None):
+    """(path, mtime) of the most recently written session file, or
+    (None, 0.0).
+
+    Every file is considered: the buddy used to look at the first 200 only,
+    and with more sessions than that (sessions are kept) the one in use could
+    be among the rest, so Clawd stopped reacting. Listing is cheap - on
+    Windows the directory listing carries the file times - but it is still
+    done only every NEWEST_FULL_SCAN_S; in between, one stat of the newest
+    file is enough to follow an ongoing session.
+    """
     if not projects_dir or not os.path.isdir(projects_dir):
-        return 0.0
-    latest = 0.0
-    count = 0
-    try:
-        for entry in os.scandir(projects_dir):
-            if not entry.is_dir():
-                continue
+        return None, 0.0
+    now = time.time() if now is None else now
+    with _NEWEST_LOCK:
+        c = _NEWEST
+        if (c["dir"] == projects_dir and c["path"]
+                and now - c["scanned"] < NEWEST_FULL_SCAN_S):
             try:
-                for sub in os.scandir(entry.path):
-                    if sub.is_file() and sub.name.endswith(".jsonl"):
-                        try:
-                            m = sub.stat().st_mtime
-                            if m > latest:
-                                latest = m
-                        except OSError:
-                            pass
-                        count += 1
-                        if count >= max_files:
-                            return latest
+                c["mtime"] = os.stat(c["path"]).st_mtime
+                return c["path"], c["mtime"]
             except OSError:
-                pass
-    except OSError:
-        pass
-    return latest
+                pass                         # gone: fall through to a scan
+        path, latest = None, 0.0
+        try:
+            for entry in os.scandir(projects_dir):
+                if not entry.is_dir():
+                    continue
+                try:
+                    for sub in os.scandir(entry.path):
+                        if sub.name.endswith(".jsonl") and sub.is_file():
+                            try:
+                                m = sub.stat().st_mtime
+                            except OSError:
+                                continue
+                            if m > latest:
+                                path, latest = sub.path, m
+                except OSError:
+                    pass
+        except OSError:
+            pass
+        c.update(dir=projects_dir, path=path, mtime=latest, scanned=now)
+        return path, latest
+
+
+def _latest_session_mtime(projects_dir, max_files=None):
+    """Newest mtime of all .jsonl files under projects_dir, 0 if none."""
+    return _newest_jsonl(projects_dir)[1]
 
 
 def _draw_frame_on_canvas(canvas, style, w, h, pad, color, label, chroma):
@@ -2884,10 +2967,11 @@ class BuddyController:
                         else:
                             # Kein reset_at: 60s Hysterese
                             state["limited_until"] = now + 60
-                        # Reset-Zeit speichern
+                        # Remember the reset time - only for a real usage limit.
                         try:
                             prev = float(self.api.settings.get("limit_reset_at", 0) or 0)
-                            if reset_at > 0 and abs(prev - reset_at) > 30:
+                            if (new_limit_type == "rate_limited" and reset_at > 0
+                                    and abs(prev - reset_at) > 30):
                                 self.api.settings["limit_reset_at"] = reset_at
                                 save_json(SETTINGS_FILE, self.api.settings)
                                 self._schedule_reset_timer(reset_at)
@@ -2898,7 +2982,12 @@ class BuddyController:
                         if now > state["limited_until"]:
                             # Erfolgreiche neue Aktivitaet -> Limit aufheben
                             int_state = status.get("internal_state", "")
-                            if int_state in _WORKING_STATES or int_state == "done":
+                            # "Limit is back" only after a real usage limit.
+                            # An overloaded API or a sign-in error also block
+                            # Claude for a moment, but no quota ran out.
+                            if (state.get("limit_type") == "rate_limited"
+                                    and (int_state in _WORKING_STATES
+                                         or int_state == "done")):
                                 try:
                                     self._notify_limit_reset()
                                 except Exception:
@@ -3381,20 +3470,39 @@ class LimitResetToast:
             pass
         root.configure(bg=self._BG_KEY)
 
-        # Card selbst ohne Schatten-Rand: Fenster = Card-Bounds
-        W, H = 300, 78
+        # Size follows the display scaling and the text. The fonts are given
+        # in points and grow with Windows' scaling (125 %, 150 %), the card
+        # used to be a fixed 300 x 78 pixels - so at higher scaling the text
+        # was cut off or ran over the edge.
+        try:
+            f = max(1.0, float(root.winfo_fpixels("1i")) / 96.0)
+        except Exception:
+            f = 1.0
+        title_font = ("Segoe UI Semibold", 10)
+        sub_font = ("Segoe UI", 9)
+        try:
+            import tkinter.font as tkfont
+            text_w = max(tkfont.Font(root=root, font=title_font).measure(title),
+                         tkfont.Font(root=root, font=sub_font).measure(subtitle))
+        except Exception:
+            text_w = int(256 * f)
+        px = lambda v: int(round(v * f))
+        tx = px(44)
+        W = max(px(300), tx + text_w + px(30))
+        H = px(78)
         try:
             sw = root.winfo_screenwidth()
         except Exception:
             sw = 1920
-        target_x = sw - W - 28
-        target_y = 40
+        W = min(W, sw - px(56))
+        target_x = sw - W - px(28)
+        target_y = px(40)
         try:
             sh = root.winfo_screenheight()
         except Exception:
             sh = 1080
         target_y = _dodge_y(target_x, target_y, W, H, avoid, sh)
-        start_x = sw + 20
+        start_x = sw + px(20)
         root.geometry(f"{W}x{H}+{start_x}+{target_y}")
 
         cv = tk.Canvas(root, width=W, height=H,
@@ -3411,28 +3519,27 @@ class LimitResetToast:
             card_fill = self._CARD_HOVER if hover else self._CARD
             # Karte mit Rundungen
             state["card_id"] = self._rounded_rect(
-                cv, 0, 0, W, H, 12, fill=card_fill)
-            # Kleiner cleaner Orange-Dot links (kein Text/Icon drin)
-            cx, cy = 24, H // 2
-            r_outer, r_inner = 9, 5
+                cv, 0, 0, W, H, px(12), fill=card_fill)
+            # Small orange dot on the left (no text or icon in it)
+            cx, cy = px(24), H // 2
+            r_outer, r_inner = px(9), px(5)
             cv.create_oval(cx - r_outer, cy - r_outer,
                            cx + r_outer, cy + r_outer,
                            fill=self._ACCENT_SOFT, outline="")
             cv.create_oval(cx - r_inner, cy - r_inner,
                            cx + r_inner, cy + r_inner,
                            fill=self._ACCENT, outline="")
-            # Text-Block
-            tx = 44
+            # Text block
             cv.create_text(
-                tx, 26, text=title, anchor="w",
-                font=("Segoe UI Semibold", 10), fill=self._TITLE)
+                tx, px(26), text=title, anchor="w",
+                font=title_font, fill=self._TITLE)
             cv.create_text(
-                tx, 48, text=subtitle, anchor="w",
-                font=("Segoe UI", 9), fill=self._SUBTLE)
-            # Close-Button oben rechts
+                tx, px(48), text=subtitle, anchor="w",
+                font=sub_font, fill=self._SUBTLE)
+            # Close button top right
             close_col = self._CLOSE_HOVER if hover else self._CLOSE
             cv.create_text(
-                W - 14, 12, text="✕", font=("Segoe UI", 9),
+                W - px(14), px(12), text="✕", font=sub_font,
                 fill=close_col)
 
         _redraw(False)
@@ -4258,6 +4365,8 @@ class Api:
                 self._geo["x"], self._geo["y"] = a[0], a[1]
 
         def on_shown(*a):
+            if not getattr(self, "_mem_saver", False):
+                self._mem_saver = _webview_memory_saver(win)
             # Erst wenn das Fenster steht, laesst sich seine Lage gegen die
             # Bildschirme pruefen. Eine gemerkte Groesse von einem groesseren
             # Monitor oder einer anderen Skalierung schiebt die Titelleiste
@@ -4409,7 +4518,8 @@ class Api:
 
     def copy(self, text):
         try:
-            subprocess.run(["clip"], input=str(text), text=True, shell=True)
+            subprocess.run(["clip"], input=str(text), text=True,
+                           creationflags=0x08000000 if _IS_WIN else 0)
             return True
         except OSError:
             return False
@@ -4607,10 +4717,12 @@ class Api:
             s["limit_window_kind"] = kind
             dirty = True
         if abs(window - reset_at) > 60:
-            # Neues Fenster. War das alte heiss, ist das Limit jetzt zurueck -
-            # ausser es ist gar nicht abgelaufen, sondern das Konto misst
-            # jetzt ein anderes Fenster (Tarifwechsel).
-            if window > 0 and peak >= warn_at and same_kind:
+            # New window. If the old one was full, the limit is back now -
+            # unless it didn't run out at all and the account just measures
+            # another window (plan change). Only "full" counts: a window that
+            # merely reached the warning threshold never blocked anything, and
+            # "your limit is back" would be wrong.
+            if window > 0 and peak >= 100 and same_kind:
                 s["limit_reset_at"] = window
                 try:
                     self.buddy._notify_limit_reset()
@@ -4674,6 +4786,23 @@ class Api:
         self.settings["usage_notice_seen"] = True
         save_json(SETTINGS_FILE, self.settings)
         return {"ok": ok, "state": zustand}
+
+    def keep_sessions_state(self):
+        return keep_sessions_status()
+
+    def keep_sessions_set(self, on):
+        ok = set_keep_sessions(bool(on))
+        self.settings["keep_sessions_decided"] = True
+        self.settings["keep_sessions_notice"] = False
+        save_json(SETTINGS_FILE, self.settings)
+        r = keep_sessions_status()
+        r["ok"] = ok
+        return r
+
+    def keep_sessions_notice_done(self):
+        self.settings["keep_sessions_notice"] = False
+        save_json(SETTINGS_FILE, self.settings)
+        return True
 
     def usage_notice_done(self):
         self.settings["usage_notice_seen"] = True
@@ -5078,7 +5207,7 @@ class Api:
         frozen = bool(getattr(sys, "frozen", False))
         try:
             data = self._remote_info()
-            test = False
+            test = back = False
             if self.settings.get("update_channel") == "beta":
                 beta = self._beta_info()
                 if beta and (_vtuple(beta.get("version", "0"))
@@ -5087,9 +5216,15 @@ class Api:
             self._update_info = data
             latest = data.get("version", "0")
             avail = _vtuple(latest) > _vtuple(VERSION)
+            # Test versions turned off while running one: offer the current
+            # release as the way back, even though it sorts lower.
+            if (not test and not avail and _is_test_build(VERSION)
+                    and self.settings.get("update_channel") != "beta"
+                    and _vtuple(latest) != _vtuple(VERSION)):
+                avail = back = True
             return {"available": avail, "latest": latest, "current": VERSION,
                     "url": data.get("url", ""), "notes": data.get("notes", ""),
-                    "frozen": frozen, "error": "", "test": test}
+                    "frozen": frozen, "error": "", "test": test, "back": back}
         except Exception as e:
             # Explizit Fehler-Info liefern, damit die UI "Netzwerkfehler"
             # von "aktuelle Version" trennen kann.
@@ -5210,8 +5345,7 @@ class Api:
                 subprocess.Popen([updater, "--install", setup],
                                  creationflags=DETACHED, close_fds=True)
                 time.sleep(0.5)
-                if win:
-                    win.destroy()
+                self._quit_for_update(win)
             else:
                 # Fallback: Batch (fuer alte Installationen ohne Updater)
                 bat = os.path.join(tempfile.gettempdir(), "csb_installer.bat")
@@ -5227,8 +5361,7 @@ class Api:
                 time.sleep(2.6)
                 NOWIN = 0x08000000 | 0x00000200
                 subprocess.Popen(["cmd", "/c", bat], creationflags=NOWIN)
-                if win:
-                    win.destroy()
+                self._quit_for_update(win)
             return {"ok": True}
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -5238,6 +5371,25 @@ class Api:
                 if os.path.exists(part):
                     os.remove(part)
             except OSError:
+                pass
+
+    def _quit_for_update(self, win):
+        """End the app for an update - for real.
+
+        Closing the window normally only hides it in the tray (when "keep
+        running in the background" is on), so the old version kept running
+        next to the new one. Take the same way out as "Quit completely"."""
+        fn = getattr(self, "_real_quit", None)
+        if fn:
+            try:
+                fn()
+                return
+            except Exception:
+                pass
+        if win:
+            try:
+                win.destroy()
+            except Exception:
                 pass
 
     def install_update(self):
@@ -5406,8 +5558,8 @@ class Api:
                       "-ArgumentList '/c','\"%s\"' -Verb RunAs -WindowStyle Hidden" % bat)
                 subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden",
                                   "-Command", ps], creationflags=NOWIN)
-            if win:
-                win.destroy()      # entsperrt die .exe -> Batch tauscht & startet neu
+            # Quitting unlocks the .exe -> the batch swaps it and restarts
+            self._quit_for_update(win)
             return {"ok": True}
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -6353,6 +6505,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   </div>
 </div>
 
+<div class="overlay" id="overlay-keep">
+  <div class="pop" style="width:480px">
+    <h3>Deine Sessions bleiben jetzt erhalten</h3>
+    <div class="sub">Claude Code löscht Sessions normalerweise nach 30 Tagen, ohne Meldung – dann wären sie auch hier verschwunden. Der Session Browser hat das deshalb abgestellt.</div>
+    <div class="sub">Du kannst es jederzeit unter Einstellungen → Verbindungen ändern.</div>
+    <div class="actions2">
+      <button class="btn" onclick="keepNoticeAnswer(false)">Nach 30 Tagen löschen</button>
+      <button class="btn accent" onclick="keepNoticeAnswer(true)">Passt so</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="overlay-usage">
   <div class="pop" style="width:500px">
     <h3>Auslastung: neue Quelle</h3>
@@ -6766,7 +6930,7 @@ async function boot(){
       obShow();
     }
     checkUpdate();   // im Hintergrund, blockiert nichts
-    if(STATE.settings.onboarded) maybeUsageNotice();
+    if(STATE.settings.onboarded) maybeKeepNotice();
   }catch(e){
     BOOTED=false; bootTries=(bootTries||0)+1;
     const c=document.getElementById('count');
@@ -7193,6 +7357,7 @@ function renderShortcutBar(v){
     `<span><kbd>${esc(t(k))}</kbd>${esc(t(was))}</span>`).join('');
 }
 async function refreshBuddyStatus(){
+  if(document.hidden) return;
   try{
     const d = await api.buddy_state();
     if(!d) return;
@@ -7687,6 +7852,12 @@ function renderSettings(){
         <div class="toggle" id="hook-toggle" onclick="toggleHooks(this)"></div>
       </div>
       <div class="row2">
+        <div><div class="lbl">Sessions dauerhaft aufbewahren</div>
+          <div class="desc">Claude Code löscht Sessions sonst nach 30 Tagen, ohne Meldung – dann fehlen sie auch hier. Standardmäßig an.</div>
+          <div class="desc" id="keep-hint"></div></div>
+        <div class="toggle" id="keep-toggle" onclick="toggleKeepSessions(this)"></div>
+      </div>
+      <div class="row2">
         <div><div class="lbl">Auslastung von Claude Code übernehmen</div>
           <div class="desc">Für Clawdmeter und Limit-Warnungen. Claude Code reicht die Werte selbst an die App weiter.</div>
           <details class="mehr"><summary>Was das genau tut</summary>
@@ -7708,7 +7879,7 @@ function renderSettings(){
       </div>
       <div class="row2">
         <div><div class="lbl">Testversionen erhalten</div>
-          <div class="desc">Bietet zusätzlich Vorabversionen zum Ausprobieren an. Sie können Fehler enthalten. Ausgeschaltet geht es mit der nächsten regulären Version weiter.</div></div>
+          <div class="desc">Bietet zusätzlich Vorabversionen zum Ausprobieren an. Sie können Fehler enthalten. Ausschalten bietet dir die aktuelle reguläre Version an.</div></div>
         <div class="toggle ${st.update_channel==='beta'?'on':''}" onclick="toggleTestChannel(this)"></div>
       </div>
     </div>
@@ -7738,15 +7909,16 @@ function renderSettings(){
   translateDom(document.getElementById('settings'));
   buildSettingsJump();
   refreshHooks();
+  refreshKeepSessions();
   refreshUsage();
   refreshLimit();
 }
 
-// ---- Limit-Anzeige ----
-// LIMIT haelt den zuletzt geholten Stand; der Countdown laeuft daraus jede
-// Sekunde weiter, ohne dafuer neu nachzufragen. Frische Zahlen holt
-// refreshLimit() im 20-Sekunden-Takt - haeufiger waere sinnlos, die
-// Auslastung kommt ohnehin nur aus periodischen API-Abfragen.
+// ---- Usage display ----
+// LIMIT holds the last state fetched; the countdown runs on from it every
+// second without asking again. refreshLimit() fetches fresh numbers every
+// 20 seconds - more often would be pointless, the usage only changes when
+// Claude Code reports a response.
 let LIMIT = null;
 function fmtDauer(sek){
   sek = Math.max(0, Math.round(sek));
@@ -7778,7 +7950,7 @@ function paintLimit(){
   const d = LIMIT;
   if(!d || !d.known){
     box.innerHTML = '<div class="lempty">'
-      + t('Noch keine Auslastungsdaten – kommt mit der nächsten Abfrage.')
+      + t('Noch keine Auslastung – kommt mit der nächsten Antwort von Claude Code.')
       + '</div>';
     return;
   }
@@ -7800,8 +7972,16 @@ async function refreshLimit(){
   try{ LIMIT = await api.limit_state(); }catch(e){ return; }
   paintLimit();
 }
-setInterval(()=>{ if(document.getElementById('limitbox')) paintLimit(); }, 1000);
-setInterval(()=>{ if(document.getElementById('limitbox')) refreshLimit(); }, 20000);
+// Timers do nothing while the window is hidden (tray): no point in redrawing
+// or asking the app for numbers nobody sees. Shown again, everything is
+// refreshed at once.
+setInterval(()=>{ if(!document.hidden && document.getElementById('limitbox')) paintLimit(); }, 1000);
+setInterval(()=>{ if(!document.hidden && document.getElementById('limitbox')) refreshLimit(); }, 20000);
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden) return;
+  if(document.getElementById('limitbox')) refreshLimit();
+  if(document.getElementById('clawd-status')) refreshClawd();
+});
 
 // ---- Sprungleiste ueber den Einstellungen ----
 // Baut sich aus den vorhandenen Sektionsbaendern auf, statt die Namen ein
@@ -8031,7 +8211,7 @@ async function toggleClawdBuddy(el){
   ingest(await api.update_setting('clawdmeter_buddy', on));
   toast(on?t('Gerät spiegelt den Clawd-Buddy ✓'):t('Gerät wählt wieder selbst'));
 }
-setInterval(()=>{ if(document.getElementById('clawd-status')) refreshClawd(); }, 5000);
+setInterval(()=>{ if(!document.hidden && document.getElementById('clawd-status')) refreshClawd(); }, 5000);
 
 async function toggleTray(el){
   const on=!el.classList.contains('on'); el.classList.toggle('on',on);
@@ -8054,6 +8234,9 @@ async function toggleTestChannel(el){
   const on=!el.classList.contains('on'); el.classList.toggle('on',on);
   ingest(await api.update_setting('update_channel', on?'beta':'stable'));
   toast(on?t('Testversionen an ✓'):t('Testversionen aus'));
+  // On a test version, turning it off offers the regular release right away.
+  let u=null; try{ u=await api.check_update(); }catch(_){}
+  if(u && u.available){ showUpdateBar(u); if(u.back) openUpdateDialog(); }
 }
 async function setWarnPct(el){
   let v=parseInt(el.value,10); if(isNaN(v)) v=90;
@@ -8102,6 +8285,45 @@ async function hideCurrent(){const s=getSel();
   if(!s||!s.cwd){toast(t('Erst im Tab „Sessions" eine Session auswählen.'));return;}
   ingest(await api.add_hidden_folder(s.cwd)); render(); renderSettings(); }
 // ---- Hook fuer die Rueckfrage-Erkennung ----
+// Once: sessions are kept by default now - say so and offer the way back.
+// The usage notice, if due, follows after it.
+function maybeKeepNotice(){
+  if(STATE.settings.keep_sessions_notice){
+    document.getElementById('overlay-keep').classList.add('show');
+  } else {
+    maybeUsageNotice();
+  }
+}
+async function keepNoticeAnswer(keep){
+  closeOverlay('overlay-keep');
+  try{
+    if(keep) await api.keep_sessions_notice_done();
+    else { await api.keep_sessions_set(false); toast(t('Wieder Standard von Claude Code: 30 Tage')); }
+  }catch(e){}
+  ingest(await api.get_state());
+  refreshKeepSessions();
+  maybeUsageNotice();
+}
+async function refreshKeepSessions(){
+  const el = document.getElementById('keep-toggle');
+  if(!el) return;
+  let r = null;
+  try{ r = await api.keep_sessions_state(); }catch(e){ return; }
+  el.classList.toggle('on', !!(r && r.own));
+  const hint = document.getElementById('keep-hint');
+  if(!hint || !r) return;
+  hint.textContent = r.own ? t('Eingerichtet. Claude Code löscht keine alten Sessions mehr.')
+    : r.set ? t('In Claude Code ist gerade eingestellt: {tage} Tage.', {tage: r.days})
+    : '';
+}
+async function toggleKeepSessions(el){
+  const an = !el.classList.contains('on');
+  let r = null;
+  try{ r = await api.keep_sessions_set(an); }catch(e){}
+  if(!r || !r.ok) toast(t('Einstellung von Claude Code konnte nicht geändert werden'));
+  else toast(an ? t('Sessions bleiben erhalten ✓') : t('Wieder Standard von Claude Code: 30 Tage'));
+  refreshKeepSessions();
+}
 function usageHintText(r){
   if(!r) return '';
   if(r.state === 'foreign')
@@ -8193,7 +8415,9 @@ let UPD=null;
 function showUpdateBar(u){
   UPD=u;
   const bar=document.getElementById('updatebar');
-  bar.querySelector('.utext').textContent=u.test
+  bar.querySelector('.utext').textContent=u.back
+    ? t('Zurück zur regulären Version: v{v}', {v: u.latest})
+    : u.test
     ? t('Testversion verfügbar: v{v}', {v: u.latest})
     : t('Update verfügbar: v{v}', {v: u.latest});
   bar.querySelector('.unotes').textContent=u.notes? ('— '+u.notes) : '';
@@ -8211,7 +8435,9 @@ async function checkUpdate(){
 }
 function openUpdateDialog(){
   if(!UPD) return;
-  document.getElementById('upd-title').textContent=UPD.test
+  document.getElementById('upd-title').textContent=UPD.back
+    ? t('Zurück zu v{neu} (aktuell Testversion v{alt})', {neu: UPD.latest, alt: UPD.current})
+    : UPD.test
     ? t('Testversion v{neu} (aktuell v{alt})', {neu: UPD.latest, alt: UPD.current})
     : t('Update auf v{neu} (aktuell v{alt})', {neu: UPD.latest, alt: UPD.current});
   document.getElementById('upd-notes').textContent=UPD.notes||t('Verbesserungen und Fehlerbehebungen.');
@@ -8738,9 +8964,26 @@ def _acquire_single_instance():
     except Exception:
         pass
 
-    # Wenn EINER von beiden Wegen sagt "zweite Instanz" -> zweite Instanz.
-    # Nur wenn BEIDE sagen "erste Instanz" duerfen wir starten.
+    # If EITHER says "second instance", it is one. Only when BOTH say
+    # "first instance" may this start carry on.
     owned = mutex_says_first and file_says_first
+    if not owned:
+        # Don't keep the mutex alive from a failed attempt: as long as any
+        # handle is open the mutex exists, and a later attempt could never
+        # come out first - not even after the other instance has ended.
+        if handle:
+            try:
+                ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
+            except Exception:
+                pass
+        handle = None
+        # Same for the lock file, if this attempt got it but the mutex said no.
+        if file_says_first and _SINGLE_INSTANCE_LOCKFILE is not None:
+            try:
+                _SINGLE_INSTANCE_LOCKFILE.close()
+            except Exception:
+                pass
+            _SINGLE_INSTANCE_LOCKFILE = None
     return owned, handle
 
 
@@ -8905,6 +9148,189 @@ def _fit_main_window_now():
         return False
 
 
+_INSTANCE_INFO = os.path.join(
+    os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+    "ClaudeSessionBrowser.instance.json")
+
+
+def _write_instance_info():
+    """Tell later starts which version owns the single-instance lock."""
+    try:
+        with open(_INSTANCE_INFO, "w", encoding="utf-8") as fh:
+            json.dump({"pid": os.getpid(), "version": VERSION}, fh)
+    except OSError:
+        pass
+
+
+def _read_instance_info():
+    try:
+        with open(_INSTANCE_INFO, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _other_app_pids():
+    """PIDs of other processes running this app's executable."""
+    if not _IS_WIN or not getattr(sys, "frozen", False):
+        return []
+    try:
+        from ctypes import wintypes
+
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                        ("th32ProcessID", wintypes.DWORD),
+                        ("th32DefaultHeapID", ctypes.c_void_p),
+                        ("th32ModuleID", wintypes.DWORD),
+                        ("cntThreads", wintypes.DWORD),
+                        ("th32ParentProcessID", wintypes.DWORD),
+                        ("pcPriClassBase", ctypes.c_long),
+                        ("dwFlags", wintypes.DWORD),
+                        ("szExeFile", ctypes.c_wchar * 260)]
+        k32 = ctypes.windll.kernel32
+        k32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+        snap = k32.CreateToolhelp32Snapshot(0x2, 0)
+        if not snap or snap == ctypes.c_void_p(-1).value:
+            return []
+        me, name = os.getpid(), os.path.basename(sys.executable).lower()
+        pids = []
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+        ok = k32.Process32FirstW(ctypes.c_void_p(snap), ctypes.byref(entry))
+        while ok:
+            if (entry.szExeFile.lower() == name
+                    and entry.th32ProcessID != me):
+                pids.append(int(entry.th32ProcessID))
+            ok = k32.Process32NextW(ctypes.c_void_p(snap), ctypes.byref(entry))
+        k32.CloseHandle(ctypes.c_void_p(snap))
+        return pids
+    except Exception:
+        return []
+
+
+def _terminate(pid):
+    try:
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x0001, False, int(pid))   # PROCESS_TERMINATE
+        if h:
+            k32.TerminateProcess(h, 0)
+            k32.CloseHandle(h)
+    except Exception:
+        pass
+
+
+def _resolve_second_start():
+    """Another instance holds the lock. Returns (owned, mutex_handle) if this
+    start should carry on, or None if it should quit.
+
+    After an update the old version can still be running hidden in the tray
+    (closing it for the installer is not reliable for a window-less app).
+    The lock can't be stale - Windows releases it when a process ends - so
+    there is always a live owner. If it is a different version (or one from
+    before this check, which writes no instance info), it is outdated: end it
+    and take over. If it is this version, bring its window up and quit.
+    """
+    info = None
+    # A start of this version that won the lock a moment ago may not have
+    # written its info yet; give it a moment before judging.
+    for _ in range(6):
+        info = _read_instance_info()
+        if info and int(info.get("pid") or 0) in _other_app_pids():
+            break
+        info = None
+        time.sleep(0.25)
+    outdated = (info is None) or (str(info.get("version")) != VERSION)
+    if outdated:
+        for pid in _other_app_pids():
+            _terminate(pid)
+        for _ in range(40):
+            owned, handle = _acquire_single_instance()
+            if owned:
+                return owned, handle
+            time.sleep(0.25)
+        return None
+    # Same version: its window may still be starting up.
+    for _ in range(30):
+        if _restore_existing_window():
+            return None
+        owned, handle = _acquire_single_instance()
+        if owned:                      # it went away meanwhile
+            return owned, handle
+        time.sleep(0.5)
+    return None
+
+
+# What an update leaves in %TEMP%: the updater's scratch copy (~10 MB, it
+# can't delete itself while running), the downloaded installer if the
+# updater didn't get to it, and interrupted downloads.
+_UPDATE_LEFTOVERS = ("csb_updater_run.exe", "ClaudeSessionBrowser_setup.exe",
+                     "ClaudeSessionBrowser_setup.exe.part",
+                     "ClaudeSessionBrowser_update.exe",
+                     "ClaudeSessionBrowser_update.exe.part")
+
+
+def _clean_update_leftovers(min_age_s=120):
+    """Delete update leftovers in %TEMP%. Runs at start, when no update is
+    in progress; anything younger than `min_age_s` is left alone in case an
+    update is just running."""
+    tmp = tempfile.gettempdir()
+    now = time.time()
+    removed = []
+    for name in _UPDATE_LEFTOVERS:
+        p = os.path.join(tmp, name)
+        try:
+            if now - os.path.getmtime(p) >= min_age_s:
+                os.remove(p)
+                removed.append(name)
+        except OSError:
+            pass
+    return removed
+
+
+def _webview_memory_saver(win):
+    """Put WebView2 in its low-memory mode while the window is hidden.
+
+    Most of the time the app sits in the tray, but the browser engine behind
+    the window kept its full ~300 MB. WebView2 has a documented target level
+    for inactive apps (it trims caches and working set); it goes to Low when
+    the window is hidden - however that happens: closing to the tray, the
+    tray menu, a second start - and back to Normal when it is shown. The
+    page is marked hidden as well, so Chromium throttles it.
+    Returns True if it could be wired up (older WebView2 SDKs lack it)."""
+    try:
+        form = win.native
+        from Microsoft.Web.WebView2.Core import (
+            CoreWebView2MemoryUsageTargetLevel as Level)
+    except Exception:
+        return False
+    if form is None:
+        return False
+
+    def apply(_sender=None, _args=None):
+        shown = bool(form.Visible)
+        try:
+            # Hiding the form alone leaves the page "visible" to Chromium, so
+            # its timers kept running in the tray. With the control hidden
+            # too, the page is hidden (document.hidden) and throttled.
+            form.browser.webview.Visible = shown
+        except Exception:
+            pass
+        try:
+            core = form.browser.webview.CoreWebView2
+            if core is not None:
+                core.MemoryUsageTargetLevel = (
+                    Level.Normal if shown else Level.Low)
+        except Exception:
+            pass
+
+    try:
+        form.VisibleChanged += apply
+    except Exception:
+        return False
+    return True
+
+
 def _restore_existing_window():
     """Sucht das Hauptfenster der laufenden Instanz und bringt es nach vorne
     (auch aus dem Tray heraus falls verstecked). Return True wenn was gefunden
@@ -8980,28 +9406,16 @@ def main():
     # nach vorne statt eine neue zu starten.
     owned, mutex_handle = _acquire_single_instance()
     if not owned:
-        if _restore_existing_window():
-            return  # bestehende Instanz wiederhergestellt -> wir sind fertig
-        # Kein Fenster findbar - das kann passieren wenn a) eine alte
-        # Instanz gerade sauber beendet wurde aber der Mutex/Lock noch
-        # kurz gehalten wird, oder b) ein stale-Lock nach einem Crash
-        # rumhaengt. Statt still zu enden (der User sieht nichts passieren!)
-        # kurz warten und nochmal versuchen. Wenn dann immer noch nicht
-        # frei, trotzdem starten - besser als "App reagiert nicht auf
-        # Doppelklick" nach einem Update.
-        import time as _time
-        _time.sleep(1.5)
-        owned2, mutex_handle2 = _acquire_single_instance()
-        if owned2:
-            mutex_handle = mutex_handle2
-        else:
-            # Immer noch nicht frei UND kein Fenster gefunden ->
-            # trotzdem starten. Der Guard hat sich verzockt, aber
-            # der User erwartet dass die App aufgeht.
-            if _restore_existing_window():
-                return
-            mutex_handle = mutex_handle2  # womoeglich None
-    # Handle in Modul-Scope halten bis Prozess-Ende (Mutex faellt sonst weg)
+        # Never start a second instance alongside a running one. Either this
+        # start takes over from an outdated version, or it hands over to the
+        # running one and quits.
+        taken = _resolve_second_start()
+        if taken is None:
+            return
+        owned, mutex_handle = taken
+    _write_instance_info()
+    # Keep the handle in module scope until the process ends (otherwise the
+    # mutex goes away).
     globals()["_SINGLE_INSTANCE_HANDLE"] = mutex_handle
     api = Api()
     s = api.settings
@@ -9047,10 +9461,23 @@ def main():
         if want_lnk is not None and bool(want_lnk) != desktop_shortcut_exists():
             set_desktop_shortcut(bool(want_lnk))
 
+    # Keep sessions by default (Claude Code deletes them after 30 days);
+    # the UI tells the user once and offers to turn it off.
+    try:
+        if keep_sessions_by_default(s):
+            s["keep_sessions_notice"] = True
+        save_json(SETTINGS_FILE, s)
+    except Exception:
+        pass
+
+    try:
+        _clean_update_leftovers()
+    except Exception:
+        pass
+
     # Our status line points at a copy of the helper; keep that copy current
     # with the installed version (an update brings a new one).
-    if statuszeile_zustand() == "ours":
-        _statusline_helfer_kopieren()
+    statusline_aktualisieren()
 
     # Buddy automatisch anwerfen, wenn er zuletzt an war.
     if s.get("buddy", {}).get("enabled"):
@@ -9068,8 +9495,8 @@ def main():
         except Exception:
             pass
 
-    # Limit-Ueberwachung. Liest, was Claude Code ueber die Statuszeile
-    # gemeldet hat - laeuft auch ohne Clawdmeter-Hardware.
+    # Limit watch. Reads what Claude Code reported through the status
+    # line - runs without Clawdmeter hardware too.
     if s.get("notify_limit_reset", True) or s.get("notify_limit_near", True):
         try:
             from clawdmeter import UsageWatcher

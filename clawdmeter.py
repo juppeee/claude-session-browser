@@ -1,10 +1,10 @@
 """
 Clawdmeter-Anbindung fuer den Claude Session Browser.
 
-Ersetzt den separaten Clawdmeter-Daemon: der Session Browser schickt die
-Auslastung per BLE an das Geraet. Die Zahlen kommen von Claude Code selbst,
-ueber die Statuszeile (csb_statusline.py legt sie in ~/.claude/csb/usage.json
-ab). Die App liest keine Zugangsdaten und fragt die API nicht selbst ab.
+Replaces the separate Clawdmeter daemon: the Session Browser sends the usage
+to the device over BLE. The numbers come from Claude Code itself, through its
+status line (csb_statusline.py stores them in ~/.claude/csb/usage.json). The
+app reads no credentials and never calls the API itself.
 
 Protokoll (aus der Clawdmeter-Firmware):
   Service  4c41555a-4465-7669-6365-000000000001
@@ -41,7 +41,7 @@ REQ_CHAR_UUID = "4c41555a-4465-7669-6365-000000000004"
 # Eigenes - jedes Werkzeug kann den Ladestand lesen.
 BATTERY_CHAR_UUID = "00002a19-0000-1000-8000-00805f9b34fb"
 
-POLL_INTERVAL = 60      # Sekunden zwischen zwei Sendungen ans Geraet
+POLL_INTERVAL = 60      # seconds between two updates to the device
 RETRY_INTERVAL = 15     # Obergrenze der Wartezeit nach einem Fehlschlag
 # Erster Versuch kurz: ein BLE-Geraet, das gerade wirklich erreichbar ist,
 # antwortet in wenigen Sekunden. Wartet man stattdessen 20 s in einen
@@ -99,7 +99,7 @@ def file_log(msg: str) -> None:
 
 
 # --------------------------------------------------------------------------
-# Auslastung aus der Statuszeile von Claude Code
+# Usage from Claude Code's status line
 # --------------------------------------------------------------------------
 
 # Written by csb_statusline.py, which Claude Code runs as its status line.
@@ -164,7 +164,7 @@ def usage_from_statusline(now: float | None = None,
     status = "rejected" if limiting[0] >= 100 else "allowed"
     payload = {
         "s": five[0] if five else 0,
-        # -1 = "Fenster fehlt", nicht "laeuft gerade ab"
+        # -1 = "no such window", not "resetting right now"
         "sr": _minutes_until(five[1], now) if five else -1,
         "w": week[0] if week else 0,
         "wr": _minutes_until(week[1], now) if week else -1,
@@ -172,15 +172,15 @@ def usage_from_statusline(now: float | None = None,
         "acct": "pro",
         "ok": True,
     }
-    # Nur mitschicken, wenn ein Fenster fehlt: der uebliche Payload bleibt
-    # unveraendert, und aeltere Firmware ignoriert das Feld ohnehin.
+    # Only sent when a window is missing: the usual payload stays unchanged,
+    # and older firmware ignores the field anyway.
     if windows_code != "sw":
         payload["lim"] = windows_code
-    # Dasselbe in der Schreibweise der Original-Firmware (Upstream
-    # Clawdmeter): acct "week" = kein 5-Stunden-Limit.
+    # The same in the original firmware's spelling (upstream Clawdmeter):
+    # acct "week" = no 5-hour limit.
     if windows_code == "w":
         payload["acct"] = "week"
-    # Uhrzeit fuers Display (lokale Wall-Clock als Epoch)
+    # Clock for the display (local wall-clock time as epoch)
     payload["t"] = int(now) + time.localtime(now).tm_gmtoff
     payload["tf"] = 24
     try:
@@ -395,8 +395,8 @@ class ClawdmeterLink:
         (leer/None = automatisch suchen). Wird bei jedem Versuch neu gefragt,
         damit eine Aenderung in den Einstellungen sofort greift.
 
-        on_usage: wird nach jedem Lesen der Auslastung mit dem Meta-Dict
-        gerufen (siehe usage_from_statusline).
+        on_usage: called with the meta dict each time the usage is read
+        (see usage_from_statusline).
 
         anim_provider: liefert den Namen der Animation die das Geraet zeigen
         soll (= was der Desktop-Buddy gerade zeigt), oder "" wenn das Geraet
@@ -419,8 +419,8 @@ class ClawdmeterLink:
         self._status = {"connected": False, "last_send": None,
                         "last_error": None, "address": None,
                         "battery": None,   # Ladestand in %, None = unbekannt
-                        "charging": None,  # laedt gerade? None = Firmware sagt es nicht
-                        "usb": None,       # Kabel steckt? None = unbekannt
+                        "charging": None,  # charging? None = firmware doesn't say
+                        "usb": None,       # cable in? None = unknown
                         "attempt": 0}      # laufender Verbindungsversuch
         self._lock = threading.Lock()
         # Bricht eine laufende Wartezeit ab ("Jetzt verbinden").
@@ -719,7 +719,7 @@ class ClawdmeterLink:
                 return
             self._log_change("poll", "Auslastung gelesen")
             self._last_payload = payload
-            # Die Limit-Ueberwachung mitfuettern.
+            # Feed the limit watch.
             if self._on_usage and meta:
                 try:
                     self._on_usage(meta)

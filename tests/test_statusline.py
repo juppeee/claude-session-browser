@@ -72,6 +72,48 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(out, "")
 
 
+class HookModeTests(unittest.TestCase):
+    def test_hook_event_is_stored_per_session(self):
+        d = tempfile.mkdtemp()
+        path = sl.run_hook(json.dumps({"hook_event_name": "PreCompact",
+                                       "session_id": "ab-12"}).encode(),
+                           hook_dir=d, now=1000.0)
+        self.assertEqual(os.path.basename(path), "ab-12.json")
+        with open(path, encoding="utf-8") as fh:
+            stored = json.load(fh)
+        self.assertEqual(stored["zustand"], "compact")
+        self.assertEqual(stored["zeit"], 1000.0)
+        # The app reads it the same way as before.
+        with mock.patch.object(app, "HOOK_DIR", d):
+            self.assertEqual(app.hook_meldung("ab-12")["zustand"], "compact")
+
+    def test_session_id_cannot_escape_the_folder(self):
+        d = tempfile.mkdtemp()
+        path = sl.run_hook(json.dumps({"hook_event_name": "Notification",
+                                       "session_id": "../../evil"}).encode(),
+                           hook_dir=d)
+        self.assertEqual(os.path.dirname(path), d)
+        self.assertEqual(os.path.basename(path), "evil.json")
+
+    def test_week_old_files_are_removed(self):
+        d = tempfile.mkdtemp()
+        old = os.path.join(d, "old.json")
+        open(old, "w").close()
+        os.utime(old, (1000.0, 1000.0))
+        sl.run_hook(b'{"hook_event_name":"Notification","session_id":"n"}',
+                    hook_dir=d, now=1000.0 + sl.HOOK_KEEP_S + 1)
+        self.assertFalse(os.path.exists(old))
+
+    def test_hook_command_uses_the_helper_when_installed(self):
+        with mock.patch.object(app.sys, "frozen", True, create=True), \
+                mock.patch.object(app, "_statusline_helfer_kopieren",
+                                  return_value=True):
+            cmd = app._hook_command()
+        self.assertEqual(cmd, "~/.claude/csb/statusline-%s/csb_statusline.exe "
+                         "--csb-hook" % app.VERSION)
+        self.assertTrue(app._ist_unser_hook({"command": cmd}))
+
+
 class SetupTests(unittest.TestCase):
     def setUp(self):
         self.settings = os.path.join(tempfile.mkdtemp(), "settings.json")
@@ -110,7 +152,9 @@ class SetupTests(unittest.TestCase):
     def test_frozen_command_works_in_bash_and_powershell(self):
         with mock.patch.object(app.sys, "frozen", True, create=True):
             cmd = app._statusline_command()
-        self.assertEqual(cmd, "~/.claude/csb/csb_statusline.exe")
+        self.assertEqual(cmd, "~/.claude/csb/statusline-%s/csb_statusline.exe"
+                         % app.VERSION)
+        self.assertNotIn(" ", cmd)
         self.assertNotIn("\\\\", cmd)
 
 
