@@ -575,8 +575,8 @@ TRANSLATIONS = {
         "Fehler beim Laden: {grund}": "Couldn't load: {grund}",
         "Lädt erneut…": "Trying again…",
         "Nicht verbunden: {grund}": "Not connected: {grund}",
-        "Noch keine Auslastungsdaten – kommt mit der nächsten Abfrage.":
-            "No usage data yet – it arrives with the next check.",
+        "Noch keine Auslastung – kommt mit der nächsten Antwort von Claude Code.":
+            "No usage yet – it arrives with Claude Code's next response.",
         "Prüfe…": "Checking…",
         "Reset-Zeit noch unbekannt": "Reset time not known yet",
         "Testversion verfügbar: v{v}": "Test version available: v{v}",

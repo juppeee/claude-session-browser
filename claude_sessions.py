@@ -7754,7 +7754,7 @@ function renderSettings(){
 // LIMIT haelt den zuletzt geholten Stand; der Countdown laeuft daraus jede
 // Sekunde weiter, ohne dafuer neu nachzufragen. Frische Zahlen holt
 // refreshLimit() im 20-Sekunden-Takt - haeufiger waere sinnlos, die
-// Auslastung kommt ohnehin nur aus periodischen API-Abfragen.
+// Auslastung aendert sich nur, wenn Claude Code eine Antwort meldet.
 let LIMIT = null;
 function fmtDauer(sek){
   sek = Math.max(0, Math.round(sek));
@@ -7786,7 +7786,7 @@ function paintLimit(){
   const d = LIMIT;
   if(!d || !d.known){
     box.innerHTML = '<div class="lempty">'
-      + t('Noch keine Auslastungsdaten – kommt mit der nächsten Abfrage.')
+      + t('Noch keine Auslastung – kommt mit der nächsten Antwort von Claude Code.')
       + '</div>';
     return;
   }
