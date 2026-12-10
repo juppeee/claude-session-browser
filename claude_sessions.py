@@ -356,6 +356,45 @@ def hooks_einrichten(an):
 
 
 # --------------------------------------------------------------------------- #
+#  Keep sessions: Claude Code deletes transcripts after cleanupPeriodDays
+# --------------------------------------------------------------------------- #
+# By default Claude Code silently deletes session transcripts older than 30
+# days when a session starts - they then vanish from this app as well. The
+# switch sets cleanupPeriodDays to 100 years. A value the user set themselves
+# is shown and only replaced when they turn the switch on.
+KEEP_SESSIONS_DAYS = 36500
+CLAUDE_CLEANUP_DEFAULT_DAYS = 30
+
+
+def keep_sessions_status():
+    """{"days": effective retention in days, "own": True if it is ours,
+    "set": whether the key is set at all}."""
+    d = _claude_settings_lesen()
+    v = d.get("cleanupPeriodDays")
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 1:
+        return {"days": CLAUDE_CLEANUP_DEFAULT_DAYS, "own": False, "set": False}
+    return {"days": int(v), "own": int(v) == KEEP_SESSIONS_DAYS, "set": True}
+
+
+def set_keep_sessions(an):
+    """Keep sessions (an=True) or go back to Claude Code's default.
+    Turning it off removes only our value; a value set by the user stays."""
+    d = _claude_settings_lesen()
+    if an:
+        d["cleanupPeriodDays"] = KEEP_SESSIONS_DAYS
+    elif d.get("cleanupPeriodDays") == KEEP_SESSIONS_DAYS:
+        d.pop("cleanupPeriodDays", None)
+    else:
+        return True
+    try:
+        os.makedirs(os.path.dirname(CLAUDE_SETTINGS_FILE), exist_ok=True)
+        save_json(CLAUDE_SETTINGS_FILE, d)
+    except OSError:
+        return False
+    return True
+
+
+# --------------------------------------------------------------------------- #
 #  Status line: Claude Code hands its own usage numbers to csb_statusline
 # --------------------------------------------------------------------------- #
 # The only source for the 5-hour and weekly usage. The helper is copied next
@@ -4706,6 +4745,15 @@ class Api:
         save_json(SETTINGS_FILE, self.settings)
         return {"ok": ok, "state": zustand}
 
+    def keep_sessions_state(self):
+        return keep_sessions_status()
+
+    def keep_sessions_set(self, on):
+        ok = set_keep_sessions(bool(on))
+        r = keep_sessions_status()
+        r["ok"] = ok
+        return r
+
     def usage_notice_done(self):
         self.settings["usage_notice_seen"] = True
         save_json(SETTINGS_FILE, self.settings)
@@ -7741,6 +7789,12 @@ function renderSettings(){
         <div class="toggle" id="hook-toggle" onclick="toggleHooks(this)"></div>
       </div>
       <div class="row2">
+        <div><div class="lbl">Sessions dauerhaft aufbewahren</div>
+          <div class="desc">Claude Code löscht Sessions sonst nach 30 Tagen, ohne Meldung – dann fehlen sie auch hier.</div>
+          <div class="desc" id="keep-hint"></div></div>
+        <div class="toggle" id="keep-toggle" onclick="toggleKeepSessions(this)"></div>
+      </div>
+      <div class="row2">
         <div><div class="lbl">Auslastung von Claude Code übernehmen</div>
           <div class="desc">Für Clawdmeter und Limit-Warnungen. Claude Code reicht die Werte selbst an die App weiter.</div>
           <details class="mehr"><summary>Was das genau tut</summary>
@@ -7792,6 +7846,7 @@ function renderSettings(){
   translateDom(document.getElementById('settings'));
   buildSettingsJump();
   refreshHooks();
+  refreshKeepSessions();
   refreshUsage();
   refreshLimit();
 }
@@ -8159,6 +8214,26 @@ async function hideCurrent(){const s=getSel();
   if(!s||!s.cwd){toast(t('Erst im Tab „Sessions" eine Session auswählen.'));return;}
   ingest(await api.add_hidden_folder(s.cwd)); render(); renderSettings(); }
 // ---- Hook fuer die Rueckfrage-Erkennung ----
+async function refreshKeepSessions(){
+  const el = document.getElementById('keep-toggle');
+  if(!el) return;
+  let r = null;
+  try{ r = await api.keep_sessions_state(); }catch(e){ return; }
+  el.classList.toggle('on', !!(r && r.own));
+  const hint = document.getElementById('keep-hint');
+  if(!hint || !r) return;
+  hint.textContent = r.own ? t('Eingerichtet. Claude Code löscht keine alten Sessions mehr.')
+    : r.set ? t('In Claude Code ist gerade eingestellt: {tage} Tage.', {tage: r.days})
+    : '';
+}
+async function toggleKeepSessions(el){
+  const an = !el.classList.contains('on');
+  let r = null;
+  try{ r = await api.keep_sessions_set(an); }catch(e){}
+  if(!r || !r.ok) toast(t('Einstellung von Claude Code konnte nicht geändert werden'));
+  else toast(an ? t('Sessions bleiben erhalten ✓') : t('Wieder Standard von Claude Code: 30 Tage'));
+  refreshKeepSessions();
+}
 function usageHintText(r){
   if(!r) return '';
   if(r.state === 'foreign')
