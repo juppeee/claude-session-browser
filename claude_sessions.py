@@ -539,6 +539,7 @@ DEFAULT_SETTINGS = {
     "limit_warn_pct": 90,        # ab wieviel Prozent gewarnt wird
     "keep_sessions_decided": False,  # keep-sessions default applied once
     "keep_sessions_notice": False,   # tell the user once that sessions are kept
+    "fresh_install": False,      # first start was a fresh install (never used the old usage request)
     "usage_notice_seen": False,  # notice "usage now comes from the status line" shown
     "notify_clawd_battery": True,  # Warnen wenn der Clawdmeter leer wird
     "clawd_battery_pct": 15,       # ab wieviel Prozent Restladung
@@ -6519,9 +6520,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 <div class="overlay" id="overlay-usage">
   <div class="pop" style="width:500px">
-    <h3>Auslastung: neue Quelle</h3>
-    <div class="sub">Bisher hat die App die Auslastung für Clawdmeter und Limit-Warnungen selbst bei Anthropic abgefragt, mit dem Anmelde-Token von Claude Code. Das erlauben die Nutzungsbedingungen von Claude Code Drittanbieter-Apps nicht – deshalb macht die App das nicht mehr.</div>
-    <div class="sub">Stattdessen reicht Claude Code die Werte selbst weiter, über eine Statuszeile unten im Terminal. Sie sind genauso genau, bewegen sich aber nur, solange du Claude Code benutzt.</div>
+    <h3 id="usage-notice-title-old">Auslastung: neue Quelle</h3>
+    <h3 id="usage-notice-title-new" hidden>Auslastung anzeigen</h3>
+    <div class="sub" id="usage-notice-new" hidden>Für Limit-Warnungen und den Clawdmeter braucht die App deine Auslastung. Claude Code reicht sie über eine kleine Statuszeile unten im Terminal weiter – sie bewegt sich, solange du Claude Code benutzt.</div>
+    <div class="sub usage-notice-old">Bisher hat die App die Auslastung für Clawdmeter und Limit-Warnungen selbst bei Anthropic abgefragt, mit dem Anmelde-Token von Claude Code. Das erlauben die Nutzungsbedingungen von Claude Code Drittanbieter-Apps nicht – deshalb macht die App das nicht mehr.</div>
+    <div class="sub usage-notice-old">Stattdessen reicht Claude Code die Werte selbst weiter, über eine Statuszeile unten im Terminal. Sie sind genauso genau, bewegen sich aber nur, solange du Claude Code benutzt.</div>
     <div class="sub" id="usage-notice-foreign" hidden>Du hast bereits eine eigene Statuszeile. Claude Code erlaubt nur eine, und die App lässt deine stehen – Clawdmeter und Limit-Warnungen bekommen dann keine Auslastung mehr.</div>
     <div class="actions2">
       <button class="btn" onclick="usageNoticeAnswer(false)">Nicht jetzt</button>
@@ -6925,6 +6928,8 @@ async function boot(){
     // Onboarding zeigen bei Erstinstallation ODER wenn seit dem letzten Anzeigen
     // eine neue Onboarding-Version hinzugekommen ist (nach Update). Einstellungen
     // werden dabei nicht angetastet – die Schritte spiegeln nur die aktuellen Werte.
+    // Remembered for good: the usage notice may come at a later start.
+    if(!STATE.settings.onboarded) api.update_setting('fresh_install', true);
     if(!STATE.settings.onboarded ||
        (STATE.onboarding_version && STATE.settings.onboarded_version !== STATE.onboarding_version)){
       obShow();
@@ -8360,6 +8365,13 @@ async function maybeUsageNotice(){
   if(st.usage_notice_seen || STATE.statusline === 'ours') return;
   if(!(st.clawdmeter || st.notify_limit_near !== false || st.notify_limit_reset !== false)) return;
   const foreign = STATE.statusline === 'foreign';
+  // A fresh install never used the old way, so "until now the app asked
+  // Anthropic" would explain something that never happened.
+  const fresh = !!STATE.settings.fresh_install;
+  document.getElementById('usage-notice-title-old').hidden = fresh;
+  document.getElementById('usage-notice-title-new').hidden = !fresh;
+  document.getElementById('usage-notice-new').hidden = !fresh;
+  document.querySelectorAll('#overlay-usage .usage-notice-old').forEach(el => el.hidden = fresh);
   document.getElementById('usage-notice-foreign').hidden = !foreign;
   document.getElementById('usage-notice-on').hidden = foreign;
   document.getElementById('overlay-usage').classList.add('show');
@@ -8550,6 +8562,8 @@ async function obFinish(){
   ingest(await api.update_setting('onboarded_version', STATE.onboarding_version || ''));
   document.getElementById('onboard').classList.remove('show');
   render(); renderSettings();
+  // Boot skips the notices while the onboarding is open; they follow now.
+  maybeKeepNotice();
 }
 
 /* ---- Tastatur ---- */
