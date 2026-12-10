@@ -3713,20 +3713,32 @@ class TrayManager:
         win = self.get_window()
         if not win:
             return
+        hwnd = _own_window_hwnd()
         try:
             win.show()
         except Exception:
             pass
-        try:
-            win.restore()
-        except Exception:
-            pass
+        # Only a minimised window is restored. restore() on a maximised one
+        # makes it normal-sized: it came back from the tray small every time.
+        minimised = True
+        if hwnd:
+            try:
+                minimised = bool(ctypes.windll.user32.IsIconic(hwnd))
+            except Exception:
+                pass
+        if minimised:
+            try:
+                win.restore()
+            except Exception:
+                pass
         # Escape hatch: if the window is outside all screens or sticks out at
         # the top (monitor unplugged, layout changed), "Open" puts it back.
         # Otherwise it would be out of reach from the tray menu. Only if no
         # window handle could be found does the old way through the window's
         # centre remain.
-        if not _fit_main_window_now():
+        if hwnd:
+            _fit_main_window_now()
+        else:
             try:
                 w, h = int(win.width or 1180), int(win.height or 760)
                 if not _position_is_usable(int(win.x), int(win.y), w, h):
@@ -9183,6 +9195,10 @@ def _fit_main_window_now():
     """
     hwnd = _own_window_hwnd()
     if not hwnd:
+        return False
+    # A maximised window sits a few pixels outside the screen on purpose;
+    # "fitting" it would turn it into a normal window.
+    if not _window_is_normal(hwnd):
         return False
     try:
         user32 = ctypes.windll.user32
