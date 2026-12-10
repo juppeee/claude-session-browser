@@ -2884,10 +2884,11 @@ class BuddyController:
                         else:
                             # Kein reset_at: 60s Hysterese
                             state["limited_until"] = now + 60
-                        # Reset-Zeit speichern
+                        # Reset-Zeit speichern - nur fuer ein echtes Nutzungslimit.
                         try:
                             prev = float(self.api.settings.get("limit_reset_at", 0) or 0)
-                            if reset_at > 0 and abs(prev - reset_at) > 30:
+                            if (new_limit_type == "rate_limited" and reset_at > 0
+                                    and abs(prev - reset_at) > 30):
                                 self.api.settings["limit_reset_at"] = reset_at
                                 save_json(SETTINGS_FILE, self.api.settings)
                                 self._schedule_reset_timer(reset_at)
@@ -2898,7 +2899,12 @@ class BuddyController:
                         if now > state["limited_until"]:
                             # Erfolgreiche neue Aktivitaet -> Limit aufheben
                             int_state = status.get("internal_state", "")
-                            if int_state in _WORKING_STATES or int_state == "done":
+                            # "Limit is back" only after a real usage limit.
+                            # An overloaded API or a sign-in error also block
+                            # Claude for a moment, but no quota ran out.
+                            if (state.get("limit_type") == "rate_limited"
+                                    and (int_state in _WORKING_STATES
+                                         or int_state == "done")):
                                 try:
                                     self._notify_limit_reset()
                                 except Exception:
@@ -4607,10 +4613,12 @@ class Api:
             s["limit_window_kind"] = kind
             dirty = True
         if abs(window - reset_at) > 60:
-            # Neues Fenster. War das alte heiss, ist das Limit jetzt zurueck -
+            # Neues Fenster. War das alte voll, ist das Limit jetzt zurueck -
             # ausser es ist gar nicht abgelaufen, sondern das Konto misst
-            # jetzt ein anderes Fenster (Tarifwechsel).
-            if window > 0 and peak >= warn_at and same_kind:
+            # jetzt ein anderes Fenster (Tarifwechsel). Nur "voll" zaehlt:
+            # ein Fenster, das bloss die Warnschwelle erreicht hatte, war nie
+            # gesperrt, und "dein Limit ist zurueck" waere dann falsch.
+            if window > 0 and peak >= 100 and same_kind:
                 s["limit_reset_at"] = window
                 try:
                     self.buddy._notify_limit_reset()
