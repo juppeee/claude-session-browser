@@ -45,7 +45,7 @@ class SurfaceTests(unittest.TestCase):
 
     def test_sprite_pixel_lands_at_the_offset(self):
         frame = [0] * (app.SPRITE_PX * app.SPRITE_PX)
-        frame[0] = 5                      # oben links im Sprite
+        frame[0] = 5                      # top left of the sprite
         zellen = app.flaeche_zellen(frame, 1)
         treffer = [i for i, v in enumerate(zellen) if v is not None]
         self.assertEqual(len(treffer), 1)

@@ -1,16 +1,16 @@
-"""Packt einen Ordner mit editierten 20x20-PNGs zurueck zu clawd_sprites.py.
+"""Packs a folder of edited 20x20 PNGs back into clawd_sprites.py.
 
-Struktur erwartet:
+Expected layout:
   <root>/<anim_name_underscored>/frame_XX.png
 
-Regeln:
-- Alle PNGs muessen 20x20 sein
-- Alpha < 128 -> Transparent-Slot (Palette-Index 0)
-- Alpha >= 128 -> in Palette einsortieren (Index 1-9)
-- Max 9 opake Farben pro Anim (wenn mehr: automatische Quantisierung)
-- Anim-Namen: Underscore -> Space (`work_coding` -> `work coding`)
-- Reihenfolge im BLOB wird aus dem alten clawd_sprites.py uebernommen, damit
-  neue Anim-Positionen die gleichen bleiben.
+Rules:
+- every PNG has to be 20x20
+- alpha < 128 -> transparent slot (palette index 0)
+- alpha >= 128 -> sorted into the palette (indices 1-9)
+- at most 9 opaque colours per animation (more: quantised automatically)
+- animation names: underscore -> space (`work_coding` -> `work coding`)
+- the order in the BLOB is taken from the old clawd_sprites.py, so existing
+  animations keep their positions.
 """
 import os
 import sys
