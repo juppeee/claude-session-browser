@@ -613,6 +613,9 @@ TRANSLATIONS = {
         "Statuszeile entfernt": "Status line removed",
         "Noch keine Auslastung von Claude Code": "No usage from Claude Code yet",
         "Auslastung: neue Quelle": "Usage: a new source",
+        "Auslastung anzeigen": "Show your usage",
+        "Für Limit-Warnungen und den Clawdmeter braucht die App deine Auslastung. Claude Code reicht sie über eine kleine Statuszeile unten im Terminal weiter – sie bewegt sich, solange du Claude Code benutzt.":
+            "Limit warnings and the Clawdmeter need your usage. Claude Code passes it on through a small status line at the bottom of the terminal – it moves while you use Claude Code.",
         "Bisher hat die App die Auslastung für Clawdmeter und Limit-Warnungen selbst bei Anthropic abgefragt, mit dem Anmelde-Token von Claude Code. Das erlauben die Nutzungsbedingungen von Claude Code Drittanbieter-Apps nicht – deshalb macht die App das nicht mehr.":
             "Until now the app asked Anthropic for the usage itself, for the Clawdmeter and the limit warnings, using Claude Code's sign-in token. Claude Code's terms don't allow third-party apps to do that, so the app no longer does.",
         "Stattdessen reicht Claude Code die Werte selbst weiter, über eine Statuszeile unten im Terminal. Sie sind genauso genau, bewegen sich aber nur, solange du Claude Code benutzt.":
