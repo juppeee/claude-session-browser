@@ -51,7 +51,7 @@ class SpeicherTests(unittest.TestCase):
         self.assertEqual(app.hook_meldung("abc")["zustand"], "compact")
 
     def test_older_files_without_the_state_field_still_work(self):
-        # Dateien aus Fassungen vor den neuen Ereignissen.
+        # Files from versions before the new events.
         self.schreibe("alt", {"ereignis": "Notification", "meldung": "",
                               "zeit": app.time.time()})
         self.assertEqual(app.hook_meldung("alt")["zustand"],
@@ -78,8 +78,8 @@ class SpeicherTests(unittest.TestCase):
 
 
 class EinstellungenTests(unittest.TestCase):
-    """hooks_einrichten schreibt in eine fremde Datei - fremde Hooks muessen
-    das unbeschadet ueberstehen."""
+    """hooks_einrichten writes into someone else's file - other hooks have to survive that unharmed.
+    """
 
     def setUp(self):
         self.datei = {}
