@@ -356,6 +356,57 @@ def hooks_einrichten(an):
 
 
 # --------------------------------------------------------------------------- #
+#  Keep sessions: Claude Code deletes transcripts after cleanupPeriodDays
+# --------------------------------------------------------------------------- #
+# By default Claude Code silently deletes session transcripts older than 30
+# days when a session starts - they then vanish from this app as well. The
+# switch sets cleanupPeriodDays to 100 years. A value the user set themselves
+# is shown and only replaced when they turn the switch on.
+KEEP_SESSIONS_DAYS = 36500
+CLAUDE_CLEANUP_DEFAULT_DAYS = 30
+
+
+def keep_sessions_status():
+    """{"days": effective retention in days, "own": True if it is ours,
+    "set": whether the key is set at all}."""
+    d = _claude_settings_lesen()
+    v = d.get("cleanupPeriodDays")
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 1:
+        return {"days": CLAUDE_CLEANUP_DEFAULT_DAYS, "own": False, "set": False}
+    return {"days": int(v), "own": int(v) == KEEP_SESSIONS_DAYS, "set": True}
+
+
+def keep_sessions_by_default(settings):
+    """Once per install: keep sessions unless the user already chose a
+    retention in Claude Code. Returns True if the app just switched it on,
+    which the UI then announces once (with a way to turn it off)."""
+    if settings.get("keep_sessions_decided"):
+        return False
+    settings["keep_sessions_decided"] = True
+    if keep_sessions_status()["set"]:
+        return False                  # the user's own value stays
+    return set_keep_sessions(True)
+
+
+def set_keep_sessions(an):
+    """Keep sessions (an=True) or go back to Claude Code's default.
+    Turning it off removes only our value; a value set by the user stays."""
+    d = _claude_settings_lesen()
+    if an:
+        d["cleanupPeriodDays"] = KEEP_SESSIONS_DAYS
+    elif d.get("cleanupPeriodDays") == KEEP_SESSIONS_DAYS:
+        d.pop("cleanupPeriodDays", None)
+    else:
+        return True
+    try:
+        os.makedirs(os.path.dirname(CLAUDE_SETTINGS_FILE), exist_ok=True)
+        save_json(CLAUDE_SETTINGS_FILE, d)
+    except OSError:
+        return False
+    return True
+
+
+# --------------------------------------------------------------------------- #
 #  Status line: Claude Code hands its own usage numbers to csb_statusline
 # --------------------------------------------------------------------------- #
 # The only source for the 5-hour and weekly usage. The helper is copied next
@@ -467,6 +518,8 @@ DEFAULT_SETTINGS = {
     "update_channel": "stable",  # stable | beta (offer test versions)
     "notify_limit_near": True,   # Warnen bevor das Limit (5h bzw. Woche) voll ist
     "limit_warn_pct": 90,        # ab wieviel Prozent gewarnt wird
+    "keep_sessions_decided": False,  # keep-sessions default applied once
+    "keep_sessions_notice": False,   # tell the user once that sessions are kept
     "usage_notice_seen": False,  # notice "usage now comes from the status line" shown
     "notify_clawd_battery": True,  # Warnen wenn der Clawdmeter leer wird
     "clawd_battery_pct": 15,       # ab wieviel Prozent Restladung
@@ -4706,6 +4759,23 @@ class Api:
         save_json(SETTINGS_FILE, self.settings)
         return {"ok": ok, "state": zustand}
 
+    def keep_sessions_state(self):
+        return keep_sessions_status()
+
+    def keep_sessions_set(self, on):
+        ok = set_keep_sessions(bool(on))
+        self.settings["keep_sessions_decided"] = True
+        self.settings["keep_sessions_notice"] = False
+        save_json(SETTINGS_FILE, self.settings)
+        r = keep_sessions_status()
+        r["ok"] = ok
+        return r
+
+    def keep_sessions_notice_done(self):
+        self.settings["keep_sessions_notice"] = False
+        save_json(SETTINGS_FILE, self.settings)
+        return True
+
     def usage_notice_done(self):
         self.settings["usage_notice_seen"] = True
         save_json(SETTINGS_FILE, self.settings)
@@ -6407,6 +6477,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   </div>
 </div>
 
+<div class="overlay" id="overlay-keep">
+  <div class="pop" style="width:480px">
+    <h3>Deine Sessions bleiben jetzt erhalten</h3>
+    <div class="sub">Claude Code löscht Sessions normalerweise nach 30 Tagen, ohne Meldung – dann wären sie auch hier verschwunden. Der Session Browser hat das deshalb abgestellt.</div>
+    <div class="sub">Du kannst es jederzeit unter Einstellungen → Verbindungen ändern.</div>
+    <div class="actions2">
+      <button class="btn" onclick="keepNoticeAnswer(false)">Nach 30 Tagen löschen</button>
+      <button class="btn accent" onclick="keepNoticeAnswer(true)">Passt so</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="overlay-usage">
   <div class="pop" style="width:500px">
     <h3>Auslastung: neue Quelle</h3>
@@ -6820,7 +6902,7 @@ async function boot(){
       obShow();
     }
     checkUpdate();   // im Hintergrund, blockiert nichts
-    if(STATE.settings.onboarded) maybeUsageNotice();
+    if(STATE.settings.onboarded) maybeKeepNotice();
   }catch(e){
     BOOTED=false; bootTries=(bootTries||0)+1;
     const c=document.getElementById('count');
@@ -7741,6 +7823,12 @@ function renderSettings(){
         <div class="toggle" id="hook-toggle" onclick="toggleHooks(this)"></div>
       </div>
       <div class="row2">
+        <div><div class="lbl">Sessions dauerhaft aufbewahren</div>
+          <div class="desc">Claude Code löscht Sessions sonst nach 30 Tagen, ohne Meldung – dann fehlen sie auch hier. Standardmäßig an.</div>
+          <div class="desc" id="keep-hint"></div></div>
+        <div class="toggle" id="keep-toggle" onclick="toggleKeepSessions(this)"></div>
+      </div>
+      <div class="row2">
         <div><div class="lbl">Auslastung von Claude Code übernehmen</div>
           <div class="desc">Für Clawdmeter und Limit-Warnungen. Claude Code reicht die Werte selbst an die App weiter.</div>
           <details class="mehr"><summary>Was das genau tut</summary>
@@ -7792,6 +7880,7 @@ function renderSettings(){
   translateDom(document.getElementById('settings'));
   buildSettingsJump();
   refreshHooks();
+  refreshKeepSessions();
   refreshUsage();
   refreshLimit();
 }
@@ -8159,6 +8248,45 @@ async function hideCurrent(){const s=getSel();
   if(!s||!s.cwd){toast(t('Erst im Tab „Sessions" eine Session auswählen.'));return;}
   ingest(await api.add_hidden_folder(s.cwd)); render(); renderSettings(); }
 // ---- Hook fuer die Rueckfrage-Erkennung ----
+// Once: sessions are kept by default now - say so and offer the way back.
+// The usage notice, if due, follows after it.
+function maybeKeepNotice(){
+  if(STATE.settings.keep_sessions_notice){
+    document.getElementById('overlay-keep').classList.add('show');
+  } else {
+    maybeUsageNotice();
+  }
+}
+async function keepNoticeAnswer(keep){
+  closeOverlay('overlay-keep');
+  try{
+    if(keep) await api.keep_sessions_notice_done();
+    else { await api.keep_sessions_set(false); toast(t('Wieder Standard von Claude Code: 30 Tage')); }
+  }catch(e){}
+  ingest(await api.get_state());
+  refreshKeepSessions();
+  maybeUsageNotice();
+}
+async function refreshKeepSessions(){
+  const el = document.getElementById('keep-toggle');
+  if(!el) return;
+  let r = null;
+  try{ r = await api.keep_sessions_state(); }catch(e){ return; }
+  el.classList.toggle('on', !!(r && r.own));
+  const hint = document.getElementById('keep-hint');
+  if(!hint || !r) return;
+  hint.textContent = r.own ? t('Eingerichtet. Claude Code löscht keine alten Sessions mehr.')
+    : r.set ? t('In Claude Code ist gerade eingestellt: {tage} Tage.', {tage: r.days})
+    : '';
+}
+async function toggleKeepSessions(el){
+  const an = !el.classList.contains('on');
+  let r = null;
+  try{ r = await api.keep_sessions_set(an); }catch(e){}
+  if(!r || !r.ok) toast(t('Einstellung von Claude Code konnte nicht geändert werden'));
+  else toast(an ? t('Sessions bleiben erhalten ✓') : t('Wieder Standard von Claude Code: 30 Tage'));
+  refreshKeepSessions();
+}
 function usageHintText(r){
   if(!r) return '';
   if(r.state === 'foreign')
@@ -9225,6 +9353,15 @@ def main():
         want_lnk = s.get("desktop_shortcut")
         if want_lnk is not None and bool(want_lnk) != desktop_shortcut_exists():
             set_desktop_shortcut(bool(want_lnk))
+
+    # Keep sessions by default (Claude Code deletes them after 30 days);
+    # the UI tells the user once and offers to turn it off.
+    try:
+        if keep_sessions_by_default(s):
+            s["keep_sessions_notice"] = True
+        save_json(SETTINGS_FILE, s)
+    except Exception:
+        pass
 
     # Our status line points at a copy of the helper; keep that copy current
     # with the installed version (an update brings a new one).

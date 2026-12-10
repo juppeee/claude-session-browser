@@ -583,6 +583,20 @@ TRANSLATIONS = {
         "Testversion v{neu} (aktuell v{alt})": "Test version v{neu} (current v{alt})",
         "Testversionen erhalten": "Get test versions",
         "Auslastung von Claude Code übernehmen": "Take usage from Claude Code",
+        "Sessions dauerhaft aufbewahren": "Keep sessions",
+        "Claude Code löscht Sessions sonst nach 30 Tagen, ohne Meldung – dann fehlen sie auch hier. Standardmäßig an.":
+            "Otherwise Claude Code deletes sessions after 30 days without telling you – and then they're gone here too. On by default.",
+        "Deine Sessions bleiben jetzt erhalten": "Your sessions are kept now",
+        "Claude Code löscht Sessions normalerweise nach 30 Tagen, ohne Meldung – dann wären sie auch hier verschwunden. Der Session Browser hat das deshalb abgestellt.":
+            "Claude Code normally deletes sessions after 30 days without telling you – they would be gone here too. So the Session Browser turned that off.",
+        "Du kannst es jederzeit unter Einstellungen → Verbindungen ändern.": "You can change this any time under Settings → Connections.",
+        "Nach 30 Tagen löschen": "Delete after 30 days",
+        "Passt so": "Keep them",
+        "Eingerichtet. Claude Code löscht keine alten Sessions mehr.": "Set up. Claude Code no longer deletes old sessions.",
+        "In Claude Code ist gerade eingestellt: {tage} Tage.": "Claude Code is currently set to {tage} days.",
+        "Einstellung von Claude Code konnte nicht geändert werden": "Could not change Claude Code's setting",
+        "Sessions bleiben erhalten ✓": "Sessions are kept ✓",
+        "Wieder Standard von Claude Code: 30 Tage": "Back to Claude Code's default: 30 days",
         "Für Clawdmeter und Limit-Warnungen. Claude Code reicht die Werte selbst an die App weiter.":
             "For the Clawdmeter and limit warnings. Claude Code passes the numbers to the app itself.",
         "Trägt in": "Adds a status line to",
