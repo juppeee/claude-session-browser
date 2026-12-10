@@ -1,9 +1,9 @@
 {
-  "version": "1.8.1",
-  "notes": "Usage for the Clawdmeter and limit warnings now comes from Claude Code's own status line; the app no longer reads Claude Code's sign-in token, which its terms don't allow. Also: test versions through the updater, a modern installer, a desktop shortcut switch, and Clawd showing short commands, reads and searches.",
+  "version": "1.8.2",
+  "notes": "Your sessions are kept now (Claude Code deletes them after 30 days otherwise), much less memory while the app sits in the tray, faster hooks, and fixes for two Session Browsers after an update and for resuming sessions in folders with & ; % in their name.",
   "url": "https://github.com/juppeee/claude-session-browser/releases/latest",
   "exe_url": "https://github.com/juppeee/claude-session-browser/releases/latest/download/ClaudeSessionBrowser.exe",
   "installer_url": "https://github.com/juppeee/claude-session-browser/releases/latest/download/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "13906342f3f5dceafde90dc6e4cc27d297bcc4636f5038e8f94831fdf04efdae",
-  "sha256": "acf1622d976eafd664e69e2ccd59d2a145abbbd132f6e8622a76614963f04234"
+  "installer_sha256": "1c2f4a8c5078f381c2ed7f7a2aec9a90d21ae86dc28bbb7f78cfd78f302293bb",
+  "sha256": "36e871a318e081624e94f08243a7261e4461d3aeb776148545ef4e388a912a2d"
 }
