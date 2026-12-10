@@ -6456,54 +6456,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <svg class="ob-logo" viewBox="0 0 1024 1024"><g class="l-spin"><use href="#rays"/></g></svg>
 
     <div class="ob-step" data-step="0">
-      <h2 id="ob-title">Willkommen 👋</h2>
-      <p id="ob-intro">Dein Browser für alle lokalen Claude-Code-Sessions – durchsuchen, einfärben und per Klick wieder einsteigen. Lass uns kurz einrichten – dauert nur eine Minute.</p>
-    </div>
-
-    <div class="ob-step" data-step="1" hidden>
-      <h2>Wähle deine Farbe</h2>
-      <p>Die Akzentfarbe der Oberfläche. Du kannst sie später jederzeit in den Einstellungen ändern.</p>
+      <h2 id="ob-title">Willkommen</h2>
+      <p id="ob-intro">Hier findest du alle deine Claude-Code-Sessions. Doppelklick auf eine, und du bist wieder drin.</p>
       <div class="ob-swatches" id="ob-swatches"></div>
     </div>
 
+    <div class="ob-step" data-step="1" hidden>
+      <h2>Clawd auf deinem Desktop</h2>
+      <p>Ein kleiner Clawd zeigt auf dem Desktop, was Claude gerade macht – schreiben, nachdenken, auf dich warten. Einschalten kannst du ihn jederzeit im Tab „Buddy".</p>
+    </div>
+
     <div class="ob-step" data-step="2" hidden>
-      <h2>Die Spalten</h2>
-      <p>Das siehst du für jede Session. Alle Spalten kannst du in den Einstellungen ein-/ausblenden und die Reihenfolge ändern.</p>
-      <div class="ob-list">
-        <div class="row"><div class="k">Titel</div><div class="v">Automatisch erzeugte Kurzbeschreibung der Session – oder dein selbst vergebener Name.</div></div>
-        <div class="row"><div class="k">Ordner</div><div class="v">Das Arbeitsverzeichnis, in dem die Session gestartet wurde.</div></div>
-        <div class="row"><div class="k">Nachrichten</div><div class="v">Anzahl ausgetauschter Nachrichten – gute Anhaltszahl für den Umfang.</div></div>
-        <div class="row"><div class="k">Zuletzt aktiv</div><div class="v">Wann du zuletzt mit der Session gearbeitet hast (heute / gestern / Datum).</div></div>
-        <div class="row"><div class="k">Session-ID</div><div class="v">Interne ID (standardmäßig ausgeblendet). Praktisch zum Suchen.</div></div>
-        <div class="row"><div class="k">Erste Frage</div><div class="v">Deine allererste Nachricht der Session (standardmäßig ausgeblendet).</div></div>
-      </div>
-    </div>
-
-    <div class="ob-step" data-step="3" hidden>
-      <h2>So geht's schnell</h2>
-      <p>Die wichtigsten Handgriffe – der Rest ergibt sich beim Ausprobieren.</p>
-      <div class="ob-list">
-        <div class="row"><div class="k">Doppelklick</div><div class="v">Öffnet die Session direkt in Claude Code – der schnellste Weg zurück in ein Gespräch.</div></div>
-        <div class="row"><div class="k"><kbd>Enter</kbd></div><div class="v">Öffnet die aktuell markierte Session (wenn das Suchfeld nicht aktiv ist).</div></div>
-        <div class="row"><div class="k"><kbd>F2</kbd></div><div class="v">Session umbenennen – der Titel bleibt dauerhaft dein eigener.</div></div>
-        <div class="row"><div class="k">Rechtsklick</div><div class="v">Öffnet das Menü mit Farbe, Umbenennen und Ordner ausblenden.</div></div>
-        <div class="row"><div class="k">Suche</div><div class="v">Filtert live nach Titel, Ordner, ID oder erster Frage – auch mit mehreren Wörtern.</div></div>
-        <div class="row"><div class="k"><kbd>F11</kbd></div><div class="v">Vollbild an/aus.</div></div>
-      </div>
-    </div>
-
-    <div class="ob-step" data-step="4" hidden>
-      <h2>Neu: Dein Clawd-Buddy ✨</h2>
-      <p>Ein winziger animierter Clawd (20×20 Pixel) schwebt auf dem Desktop und zeigt, was gerade passiert – schreibt Claude gerade Code, denkt er nach, wurde ein Limit erreicht? Standardmäßig taucht er nur auf wenn Claude Code läuft, blendet sich weich rein und wieder aus.</p>
-      <div class="ob-list">
-        <div class="row"><div class="k">Aktivieren</div><div class="v">Tab „Buddy" → Toggle „An". Beim ersten Mal steht er in der Bildschirmmitte.</div></div>
-        <div class="row"><div class="k">Platzieren</div><div class="v">Ecken/Kanten per Schnellwahl (auf jedem Monitor) oder „Buddy platzieren…" für freies Ziehen mit Raster.</div></div>
-        <div class="row"><div class="k">Aussehen</div><div class="v">Größe 40–200 px, Deckkraft, optionaler Rahmen in deiner Wunschfarbe.</div></div>
-        <div class="row"><div class="k">Rechtsklick</div><div class="v">Rechtsklick oder Doppelklick auf den Buddy schickt ihn kurz weg – ausgeschaltet wird er dadurch nicht. Beim nächsten neuen Claude-Terminal ist er wieder da.</div></div>
-      </div>
-    </div>
-
-    <div class="ob-step" data-step="5" hidden>
       <h2>Fast geschafft</h2>
       <div class="ob-line">
         <div><div class="ob-lbl">Heimatordner ausblenden</div>
@@ -8625,16 +8588,17 @@ async function manualCheck(btn){
 
 /* ---- Onboarding (first start) ---- */
 const OB_ACCENTS=['#ec7456','#6c6cff','#3ecf8e','#4aa3ff','#ffb454','#ff6b6b','#c08cff','#34d6c8','#ffe066','#ff8fcf'];
-const OB_STEPS=6;
+// Three steps: welcome with the accent colour, the buddy, the sessions
+// folder. The columns and shortcuts had a step each; the table and the
+// footer on every tab show them where they are used.
+const OB_STEPS=3;
 let obStep=0;
 function obShow(){
   const returning = !!STATE.settings.onboarded;
   if(returning){
-    document.getElementById('ob-title').textContent = t('Neu in dieser Version ✨');
-    document.getElementById('ob-intro').innerHTML =
-      t('Kurzer Rundgang – deine Einstellungen bleiben unberührt.') + '<br><br>' +
-      '<b>' + t('Neu:') + '</b> ' +
-      t('Ein animierter Clawd-Buddy für deinen Desktop, der zeigt was Claude gerade macht. Neuer Tab „Buddy" mit allen Einstellungen – Position, Größe, Rahmen, Sichtbarkeit nur wenn Claude Code läuft.');
+    document.getElementById('ob-title').textContent = t('Willkommen zurück');
+    document.getElementById('ob-intro').textContent =
+      t('Ein kurzer Rundgang – deine Einstellungen bleiben, wie sie sind.');
   }
   const cur=STATE.settings.accent;
   document.getElementById('ob-swatches').innerHTML=OB_ACCENTS.map(c=>
@@ -8642,8 +8606,8 @@ function obShow(){
   document.getElementById('ob-home').classList.toggle('on', STATE.settings.hide_home!==false);
   const f=document.getElementById('ob-folder');
   f.innerHTML = STATE.found
-    ? ('📁 ' + t('Sessions-Ordner gefunden:') + '<br>' + esc(STATE.projects_dir))
-    : '⚠️ ' + t('Kein Sessions-Ordner gefunden – du kannst ihn später in den Einstellungen festlegen.');
+    ? (esc(t('Sessions-Ordner gefunden:')) + '<br>' + esc(STATE.projects_dir))
+    : esc(t('Kein Sessions-Ordner gefunden – du kannst ihn später in den Einstellungen festlegen.'));
   obStep=0; obRender();
   document.getElementById('onboard').classList.add('show');
 }
@@ -8661,7 +8625,7 @@ function obRender(){
   let dots=''; for(let i=0;i<OB_STEPS;i++) dots+=`<i class="${i===obStep?'on':''}"></i>`;
   document.getElementById('ob-dots').innerHTML=dots;
   document.getElementById('ob-back').style.visibility = obStep===0?'hidden':'visible';
-  document.getElementById('ob-next').textContent = obStep===OB_STEPS-1 ? t("Los geht's! 🎉") : t('Weiter');
+  document.getElementById('ob-next').textContent = obStep===OB_STEPS-1 ? t("Los geht's") : t('Weiter');
 }
 function obNext(){ if(obStep<OB_STEPS-1){ obStep++; obRender(); } else obFinish(); }
 function obPrev(){ if(obStep>0){ obStep--; obRender(); } }
