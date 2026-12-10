@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3-beta.4",
-  "notes": "Opening from the tray keeps a maximised window maximised. Also in this test version: a window that sometimes came back empty from the tray, a short status line note for fresh installs, the settings jump bar marks the group you are in, code comments in English.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.4",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.4/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.4/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "f5dafb2d8e0a9f2bcb96e71af165c618f8af08192a28e58224b91e629049bf4f",
-  "sha256": "e6b9b719c10e6d9fe2876e187d58dba897d6cf6696635435e2728b985c88a55c"
+  "version": "1.8.3-beta.5",
+  "notes": "A maximised window now comes back maximised from the tray (beta.4 did not fix it). Also: a window that sometimes came back empty, a short status line note for fresh installs, the settings jump bar marks the group you are in, code comments in English.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.5",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.5/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.5/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "c48f1d82b54886b979dfcb472e91b0d79ce63a6b7ad02aa6e71828606b5b76c7",
+  "sha256": "3e94d834a696dae9b65d4b88758d096ef9d4d6eff508200b44defc1b1401e29e"
 }
