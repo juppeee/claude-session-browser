@@ -4298,6 +4298,8 @@ class Api:
                 self._geo["x"], self._geo["y"] = a[0], a[1]
 
         def on_shown(*a):
+            if not getattr(self, "_mem_saver", False):
+                self._mem_saver = _webview_memory_saver(win)
             # Erst wenn das Fenster steht, laesst sich seine Lage gegen die
             # Bildschirme pruefen. Eine gemerkte Groesse von einem groesseren
             # Monitor oder einer anderen Skalierung schiebt die Titelleiste
@@ -7233,6 +7235,7 @@ function renderShortcutBar(v){
     `<span><kbd>${esc(t(k))}</kbd>${esc(t(was))}</span>`).join('');
 }
 async function refreshBuddyStatus(){
+  if(document.hidden) return;
   try{
     const d = await api.buddy_state();
     if(!d) return;
@@ -7840,8 +7843,16 @@ async function refreshLimit(){
   try{ LIMIT = await api.limit_state(); }catch(e){ return; }
   paintLimit();
 }
-setInterval(()=>{ if(document.getElementById('limitbox')) paintLimit(); }, 1000);
-setInterval(()=>{ if(document.getElementById('limitbox')) refreshLimit(); }, 20000);
+// Timers do nothing while the window is hidden (tray): no point in redrawing
+// or asking the app for numbers nobody sees. Shown again, everything is
+// refreshed at once.
+setInterval(()=>{ if(!document.hidden && document.getElementById('limitbox')) paintLimit(); }, 1000);
+setInterval(()=>{ if(!document.hidden && document.getElementById('limitbox')) refreshLimit(); }, 20000);
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden) return;
+  if(document.getElementById('limitbox')) refreshLimit();
+  if(document.getElementById('clawd-status')) refreshClawd();
+});
 
 // ---- Sprungleiste ueber den Einstellungen ----
 // Baut sich aus den vorhandenen Sektionsbaendern auf, statt die Namen ein
@@ -8071,7 +8082,7 @@ async function toggleClawdBuddy(el){
   ingest(await api.update_setting('clawdmeter_buddy', on));
   toast(on?t('Gerät spiegelt den Clawd-Buddy ✓'):t('Gerät wählt wieder selbst'));
 }
-setInterval(()=>{ if(document.getElementById('clawd-status')) refreshClawd(); }, 5000);
+setInterval(()=>{ if(!document.hidden && document.getElementById('clawd-status')) refreshClawd(); }, 5000);
 
 async function toggleTray(el){
   const on=!el.classList.contains('on'); el.classList.toggle('on',on);
@@ -8970,6 +8981,40 @@ def _clean_update_leftovers(min_age_s=120):
         except OSError:
             pass
     return removed
+
+
+def _webview_memory_saver(win):
+    """Put WebView2 in its low-memory mode while the window is hidden.
+
+    Most of the time the app sits in the tray, but the browser engine behind
+    the window kept its full ~300 MB. WebView2 has a documented target level
+    for inactive apps (it trims caches and working set); it goes to Low when
+    the window is hidden - however that happens: closing to the tray, the
+    tray menu, a second start - and back to Normal when it is shown.
+    Returns True if it could be wired up (older WebView2 SDKs lack it)."""
+    try:
+        form = win.native
+        from Microsoft.Web.WebView2.Core import (
+            CoreWebView2MemoryUsageTargetLevel as Level)
+    except Exception:
+        return False
+    if form is None:
+        return False
+
+    def apply(_sender=None, _args=None):
+        try:
+            core = form.browser.webview.CoreWebView2
+            if core is not None:
+                core.MemoryUsageTargetLevel = (
+                    Level.Normal if form.Visible else Level.Low)
+        except Exception:
+            pass
+
+    try:
+        form.VisibleChanged += apply
+    except Exception:
+        return False
+    return True
 
 
 def _restore_existing_window():
