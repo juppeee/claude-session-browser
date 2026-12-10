@@ -8970,7 +8970,8 @@ def _webview_memory_saver(win):
     the window kept its full ~300 MB. WebView2 has a documented target level
     for inactive apps (it trims caches and working set); it goes to Low when
     the window is hidden - however that happens: closing to the tray, the
-    tray menu, a second start - and back to Normal when it is shown.
+    tray menu, a second start - and back to Normal when it is shown. The
+    page is marked hidden as well, so Chromium throttles it.
     Returns True if it could be wired up (older WebView2 SDKs lack it)."""
     try:
         form = win.native
@@ -8982,11 +8983,19 @@ def _webview_memory_saver(win):
         return False
 
     def apply(_sender=None, _args=None):
+        shown = bool(form.Visible)
+        try:
+            # Hiding the form alone leaves the page "visible" to Chromium, so
+            # its timers kept running in the tray. With the control hidden
+            # too, the page is hidden (document.hidden) and throttled.
+            form.browser.webview.Visible = shown
+        except Exception:
+            pass
         try:
             core = form.browser.webview.CoreWebView2
             if core is not None:
                 core.MemoryUsageTargetLevel = (
-                    Level.Normal if form.Visible else Level.Low)
+                    Level.Normal if shown else Level.Low)
         except Exception:
             pass
 
