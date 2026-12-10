@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3-beta.5",
-  "notes": "A maximised window now comes back maximised from the tray (beta.4 did not fix it). Also: a window that sometimes came back empty, a short status line note for fresh installs, the settings jump bar marks the group you are in, code comments in English.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.5",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.5/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.5/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "c48f1d82b54886b979dfcb472e91b0d79ce63a6b7ad02aa6e71828606b5b76c7",
-  "sha256": "3e94d834a696dae9b65d4b88758d096ef9d4d6eff508200b44defc1b1401e29e"
+  "version": "1.8.3-beta.6",
+  "notes": "First design steps: one type scale and radii across the app, the session date is no longer cut off, 'Reload' instead of 'Update' next to the search, the Buddy tab leaves out settings that do nothing while he is off, the Clawdmeter tab says how to get usage. Also: a maximised window comes back maximised from the tray, a window that came back empty, settings jump bar, fresh-install note, English code comments.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.6",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.6/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.6/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "60494fe4f4482dc65e8bcb5c240050aac68c83600dcaa483a6f3cf513648078e",
+  "sha256": "ecb2e5ac3e69d9c66d3aec0b7433282e2471a66dab6b0111c7448434622d3d77"
 }
