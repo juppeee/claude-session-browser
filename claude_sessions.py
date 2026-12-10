@@ -9304,6 +9304,27 @@ def _clean_update_leftovers(min_age_s=120):
     return removed
 
 
+# Whether the main window was maximised when it went to the tray. WinForms
+# should keep that across Hide()/Show(), but the window came back
+# normal-sized all the same, so it is put back explicitly.
+_TRAY_STATE = {"max": False}
+
+
+def _form_is_maximised(form):
+    try:
+        return str(form.WindowState) == "Maximized"
+    except Exception:
+        return False
+
+
+def remember_window_state(win):
+    """Called right before the window is hidden to the tray."""
+    try:
+        _TRAY_STATE["max"] = _form_is_maximised(win.native)
+    except Exception:
+        _TRAY_STATE["max"] = False
+
+
 def _webview_memory_saver(win):
     """Put WebView2 in its low-memory mode while the window is hidden.
 
@@ -9344,8 +9365,25 @@ def _webview_memory_saver(win):
         except Exception as e:
             log(f"repaint failed: {e}")
 
+    def remaximise():
+        if not _TRAY_STATE["max"]:
+            return
+        _TRAY_STATE["max"] = False
+        if _form_is_maximised(form):
+            return
+        log(f"was maximised, came back {getattr(form, 'WindowState', '?')}")
+        try:
+            from System.Windows.Forms import FormWindowState
+            form.WindowState = FormWindowState.Maximized
+        except Exception as e:
+            log(f"maximising again failed: {e}")
+
     def sync(reason):
         shown = bool(form.Visible)
+        if shown:
+            remaximise()
+        else:
+            log(f"hidden, maximised={_TRAY_STATE['max']}")
         try:
             wv = form.browser.webview
         except Exception:
@@ -9592,6 +9630,7 @@ def main():
         if (api.settings.get("close_to_tray", True)
                 and not _quit_wanted["v"]
                 and tray.icon is not None):
+            remember_window_state(win)
             try:
                 win.hide()
             except Exception:

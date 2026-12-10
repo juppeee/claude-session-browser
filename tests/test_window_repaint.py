@@ -67,6 +67,11 @@ class WindowRepaint(unittest.TestCase):
         self.mods = {name: types.ModuleType(name) for name in
                      ("Microsoft", "Microsoft.Web", "Microsoft.Web.WebView2")}
         self.mods["Microsoft.Web.WebView2.Core"] = core_mod
+        forms = types.ModuleType("System.Windows.Forms")
+        forms.FormWindowState = types.SimpleNamespace(Maximized="Maximized")
+        for name in ("System", "System.Windows"):
+            self.mods[name] = types.ModuleType(name)
+        self.mods["System.Windows.Forms"] = forms
         self.saved = {k: sys.modules.get(k) for k in self.mods}
         sys.modules.update(self.mods)
         self.logged = []
@@ -105,7 +110,30 @@ class WindowRepaint(unittest.TestCase):
         self.assertTrue(self.wv.Visible)
         self.assertEqual(self.wv.CoreWebView2.MemoryUsageTargetLevel, "normal")
         self.assertEqual(self.wv.sizes[-1], (800, 600))
-        self.assertEqual(self.logged, ["window: control was still hidden (activated)"])
+        self.assertIn("window: control was still hidden (activated)", self.logged)
+
+    def test_maximised_window_comes_back_maximised(self):
+        self.form.WindowState = "Maximized"
+        cs.remember_window_state(types.SimpleNamespace(native=self.form))
+        self.form.Visible = False
+        self.form.WindowState = "Normal"     # what the user saw
+        self.form.VisibleChanged.fire()
+        self.form.Visible = True
+        self.form.VisibleChanged.fire()
+        self.assertEqual(self.form.WindowState, "Maximized")
+        # only once: a later restore by the user stays restored
+        self.form.WindowState = "Normal"
+        self.form.Activated.fire()
+        self.assertEqual(self.form.WindowState, "Normal")
+
+    def test_normal_window_stays_normal(self):
+        self.form.WindowState = "Normal"
+        cs.remember_window_state(types.SimpleNamespace(native=self.form))
+        self.form.Visible = False
+        self.form.VisibleChanged.fire()
+        self.form.Visible = True
+        self.form.VisibleChanged.fire()
+        self.assertEqual(self.form.WindowState, "Normal")
 
     def test_activate_while_shown_changes_nothing(self):
         self.form.Activated.fire()
