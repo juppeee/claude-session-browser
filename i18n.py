@@ -574,6 +574,8 @@ TRANSLATIONS = {
         "Fehler beim Laden: {grund}": "Couldn't load: {grund}",
         "Lädt erneut…": "Trying again…",
         "Nicht verbunden: {grund}": "Not connected: {grund}",
+        "Die Auslastung kommt über die Statuszeile von Claude Code. Die ist noch nicht eingerichtet.":
+            "Usage comes through Claude Code's status line, which isn't set up yet.",
         "Noch keine Auslastung – kommt mit der nächsten Antwort von Claude Code.":
             "No usage yet – it arrives with Claude Code's next response.",
         "Prüfe…": "Checking…",
