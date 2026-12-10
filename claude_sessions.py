@@ -5247,8 +5247,7 @@ class Api:
                 subprocess.Popen([updater, "--install", setup],
                                  creationflags=DETACHED, close_fds=True)
                 time.sleep(0.5)
-                if win:
-                    win.destroy()
+                self._quit_for_update(win)
             else:
                 # Fallback: Batch (fuer alte Installationen ohne Updater)
                 bat = os.path.join(tempfile.gettempdir(), "csb_installer.bat")
@@ -5264,8 +5263,7 @@ class Api:
                 time.sleep(2.6)
                 NOWIN = 0x08000000 | 0x00000200
                 subprocess.Popen(["cmd", "/c", bat], creationflags=NOWIN)
-                if win:
-                    win.destroy()
+                self._quit_for_update(win)
             return {"ok": True}
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -5275,6 +5273,25 @@ class Api:
                 if os.path.exists(part):
                     os.remove(part)
             except OSError:
+                pass
+
+    def _quit_for_update(self, win):
+        """End the app for an update - for real.
+
+        Closing the window normally only hides it in the tray (when "keep
+        running in the background" is on), so the old version kept running
+        next to the new one. Take the same way out as "Quit completely"."""
+        fn = getattr(self, "_real_quit", None)
+        if fn:
+            try:
+                fn()
+                return
+            except Exception:
+                pass
+        if win:
+            try:
+                win.destroy()
+            except Exception:
                 pass
 
     def install_update(self):
@@ -5443,8 +5460,8 @@ class Api:
                       "-ArgumentList '/c','\"%s\"' -Verb RunAs -WindowStyle Hidden" % bat)
                 subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden",
                                   "-Command", ps], creationflags=NOWIN)
-            if win:
-                win.destroy()      # entsperrt die .exe -> Batch tauscht & startet neu
+            # Quitting unlocks the .exe -> the batch swaps it and restarts
+            self._quit_for_update(win)
             return {"ok": True}
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -8782,9 +8799,26 @@ def _acquire_single_instance():
     except Exception:
         pass
 
-    # Wenn EINER von beiden Wegen sagt "zweite Instanz" -> zweite Instanz.
-    # Nur wenn BEIDE sagen "erste Instanz" duerfen wir starten.
+    # If EITHER says "second instance", it is one. Only when BOTH say
+    # "first instance" may this start carry on.
     owned = mutex_says_first and file_says_first
+    if not owned:
+        # Don't keep the mutex alive from a failed attempt: as long as any
+        # handle is open the mutex exists, and a later attempt could never
+        # come out first - not even after the other instance has ended.
+        if handle:
+            try:
+                ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
+            except Exception:
+                pass
+        handle = None
+        # Same for the lock file, if this attempt got it but the mutex said no.
+        if file_says_first and _SINGLE_INSTANCE_LOCKFILE is not None:
+            try:
+                _SINGLE_INSTANCE_LOCKFILE.close()
+            except Exception:
+                pass
+            _SINGLE_INSTANCE_LOCKFILE = None
     return owned, handle
 
 
@@ -8949,6 +8983,119 @@ def _fit_main_window_now():
         return False
 
 
+_INSTANCE_INFO = os.path.join(
+    os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+    "ClaudeSessionBrowser.instance.json")
+
+
+def _write_instance_info():
+    """Tell later starts which version owns the single-instance lock."""
+    try:
+        with open(_INSTANCE_INFO, "w", encoding="utf-8") as fh:
+            json.dump({"pid": os.getpid(), "version": VERSION}, fh)
+    except OSError:
+        pass
+
+
+def _read_instance_info():
+    try:
+        with open(_INSTANCE_INFO, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _other_app_pids():
+    """PIDs of other processes running this app's executable."""
+    if not _IS_WIN or not getattr(sys, "frozen", False):
+        return []
+    try:
+        from ctypes import wintypes
+
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                        ("th32ProcessID", wintypes.DWORD),
+                        ("th32DefaultHeapID", ctypes.c_void_p),
+                        ("th32ModuleID", wintypes.DWORD),
+                        ("cntThreads", wintypes.DWORD),
+                        ("th32ParentProcessID", wintypes.DWORD),
+                        ("pcPriClassBase", ctypes.c_long),
+                        ("dwFlags", wintypes.DWORD),
+                        ("szExeFile", ctypes.c_wchar * 260)]
+        k32 = ctypes.windll.kernel32
+        k32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+        snap = k32.CreateToolhelp32Snapshot(0x2, 0)
+        if not snap or snap == ctypes.c_void_p(-1).value:
+            return []
+        me, name = os.getpid(), os.path.basename(sys.executable).lower()
+        pids = []
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+        ok = k32.Process32FirstW(ctypes.c_void_p(snap), ctypes.byref(entry))
+        while ok:
+            if (entry.szExeFile.lower() == name
+                    and entry.th32ProcessID != me):
+                pids.append(int(entry.th32ProcessID))
+            ok = k32.Process32NextW(ctypes.c_void_p(snap), ctypes.byref(entry))
+        k32.CloseHandle(ctypes.c_void_p(snap))
+        return pids
+    except Exception:
+        return []
+
+
+def _terminate(pid):
+    try:
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x0001, False, int(pid))   # PROCESS_TERMINATE
+        if h:
+            k32.TerminateProcess(h, 0)
+            k32.CloseHandle(h)
+    except Exception:
+        pass
+
+
+def _resolve_second_start():
+    """Another instance holds the lock. Returns (owned, mutex_handle) if this
+    start should carry on, or None if it should quit.
+
+    After an update the old version can still be running hidden in the tray
+    (closing it for the installer is not reliable for a window-less app).
+    The lock can't be stale - Windows releases it when a process ends - so
+    there is always a live owner. If it is a different version (or one from
+    before this check, which writes no instance info), it is outdated: end it
+    and take over. If it is this version, bring its window up and quit.
+    """
+    info = None
+    # A start of this version that won the lock a moment ago may not have
+    # written its info yet; give it a moment before judging.
+    for _ in range(6):
+        info = _read_instance_info()
+        if info and int(info.get("pid") or 0) in _other_app_pids():
+            break
+        info = None
+        time.sleep(0.25)
+    outdated = (info is None) or (str(info.get("version")) != VERSION)
+    if outdated:
+        for pid in _other_app_pids():
+            _terminate(pid)
+        for _ in range(40):
+            owned, handle = _acquire_single_instance()
+            if owned:
+                return owned, handle
+            time.sleep(0.25)
+        return None
+    # Same version: its window may still be starting up.
+    for _ in range(30):
+        if _restore_existing_window():
+            return None
+        owned, handle = _acquire_single_instance()
+        if owned:                      # it went away meanwhile
+            return owned, handle
+        time.sleep(0.5)
+    return None
+
+
 def _restore_existing_window():
     """Sucht das Hauptfenster der laufenden Instanz und bringt es nach vorne
     (auch aus dem Tray heraus falls verstecked). Return True wenn was gefunden
@@ -9024,28 +9171,16 @@ def main():
     # nach vorne statt eine neue zu starten.
     owned, mutex_handle = _acquire_single_instance()
     if not owned:
-        if _restore_existing_window():
-            return  # bestehende Instanz wiederhergestellt -> wir sind fertig
-        # Kein Fenster findbar - das kann passieren wenn a) eine alte
-        # Instanz gerade sauber beendet wurde aber der Mutex/Lock noch
-        # kurz gehalten wird, oder b) ein stale-Lock nach einem Crash
-        # rumhaengt. Statt still zu enden (der User sieht nichts passieren!)
-        # kurz warten und nochmal versuchen. Wenn dann immer noch nicht
-        # frei, trotzdem starten - besser als "App reagiert nicht auf
-        # Doppelklick" nach einem Update.
-        import time as _time
-        _time.sleep(1.5)
-        owned2, mutex_handle2 = _acquire_single_instance()
-        if owned2:
-            mutex_handle = mutex_handle2
-        else:
-            # Immer noch nicht frei UND kein Fenster gefunden ->
-            # trotzdem starten. Der Guard hat sich verzockt, aber
-            # der User erwartet dass die App aufgeht.
-            if _restore_existing_window():
-                return
-            mutex_handle = mutex_handle2  # womoeglich None
-    # Handle in Modul-Scope halten bis Prozess-Ende (Mutex faellt sonst weg)
+        # Never start a second instance alongside a running one. Either this
+        # start takes over from an outdated version, or it hands over to the
+        # running one and quits.
+        taken = _resolve_second_start()
+        if taken is None:
+            return
+        owned, mutex_handle = taken
+    _write_instance_info()
+    # Keep the handle in module scope until the process ends (otherwise the
+    # mutex goes away).
     globals()["_SINGLE_INSTANCE_HANDLE"] = mutex_handle
     api = Api()
     s = api.settings
