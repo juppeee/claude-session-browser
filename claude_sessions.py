@@ -6108,6 +6108,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .pop h3{font-size:15px; margin-bottom:14px}
   .pop .swatches{margin-bottom:16px}
   .pop .actions2{display:flex; gap:9px; justify-content:flex-end}
+  .pop .actions2 .btn{white-space:nowrap}
+  /* Body text of a dialog: muted, with room between paragraphs and before
+     the buttons. Unstyled it ran in full white straight into the buttons. */
+  .pop .sub{color:var(--muted); font-size:13.5px; line-height:1.55; margin-bottom:10px}
+  .pop .sub + .actions2, .pop .sub[hidden] + .actions2{margin-top:18px}
   .modal-input{width:100%; background:var(--bg); border:1px solid var(--border); color:var(--fg);
     border-radius:10px; padding:11px 13px; font-family:inherit; font-size:14px; outline:none; margin-bottom:16px}
   .modal-input:focus{border-color:var(--accent)}
