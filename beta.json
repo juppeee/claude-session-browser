@@ -1,9 +1,9 @@
 {
-  "version": "1.8.2-beta.1",
-  "notes": "The \"limit is back\" notification no longer appears after a server overload or sign-in error, or after a window that was only near the limit. Please keep an eye on it: see issue #37.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.2-beta.1",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.1/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.1/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "5d1931be3be0fdf580eb6cbe08fb1d4ae8b118dc060d78d4793c11399f13212a",
-  "sha256": "f4d9d09fae3a1f7eecc81d16a326e65286edd8cb633c32e729ef17de9850f610"
+  "version": "1.8.2-beta.2",
+  "notes": "The \"limit is back\" card no longer cuts off its text at higher display scaling (125 %, 150 %), and it only appears after a limit that was really full.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.2-beta.2",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.2/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.2/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "63a54685801a97ef71de2d62dfd05f31d35bf412a2e2f2a3f491ee0286510fbf",
+  "sha256": "551a6197c431555fc942f8ebe11d7e4a4b0a27023d779a41b31cfe932843e033"
 }
