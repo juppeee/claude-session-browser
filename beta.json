@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3-beta.7",
-  "notes": "More design steps: store cards with the action next to the plugin and permissions in plain words, readable dialog text, page header status lined up with the title, US spelling in English. Also everything from beta.6.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.7",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.7/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.7/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "663cde0ca71a530b311af95a3a66d8fa02840464c9c3e1cc310a6ec149b552f8",
-  "sha256": "24c718de27c562239602a3dea9eeb6c391ce1ba91de9c5bb6480d10bbad4855d"
+  "version": "1.8.3-beta.8",
+  "notes": "Onboarding in three steps instead of six, without emoji. Also everything from beta.7: design steps (store, dialogs, headers, type scale), maximised window from the tray, empty window fix, settings jump bar, fresh-install note.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.8",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.8/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.8/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "6a2928a4f3adf0ad34c48b576460065623f685d8ee632845bd0c69dca3d1c7cb",
+  "sha256": "b1f6af6bf5d13534b297cf5972851fa722b51077af7b204152a84f38a3751389"
 }
