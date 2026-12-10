@@ -1,9 +1,9 @@
 {
-  "version": "1.8.2-beta.5",
-  "notes": "New: Settings > Connections > Keep sessions, so Claude Code no longer deletes sessions after 30 days. Also contains the fix for two Session Browsers running after an update, the way back to the regular version, and the reset card fixes.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.2-beta.5",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.5/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.5/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "3b2a6f32d6a7d73b25b6dd2458ddb357925f3d033351b6cdf75529ddcbc87aaf",
-  "sha256": "7fbdc27261d8b60940682f22a69f2a09caeb8dc8573d680802b83cc6ec8a432c"
+  "version": "1.8.2-beta.6",
+  "notes": "Uses much less memory while the window is in the tray, starts a much lighter program for Claude Code's hooks and the status line, and leaves nothing behind in the temp folder. Fixes resuming sessions in folders with & ; % in their name, and Clawd missing the active session when there are many. Also: two Session Browsers after an update, keep sessions (on by default, with a one-time notice), the way back to the regular version, and the reset card fixes.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.2-beta.6",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.6/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.6/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "71fac5549920bdc5294d6c580e660af47a82fc5b16e7cbe0d93dadcc8d05f537",
+  "sha256": "af011aad6041cd33c933f3391aec5097cff11bd6b60277360e3c23a5671ecd4b"
 }
