@@ -127,20 +127,40 @@ jobs:
         run: |
           $dir = Join-Path $HOME ".claude\csb"
           New-Item -ItemType Directory -Force $dir | Out-Null
-          Copy-Item dist\csb_statusline.exe (Join-Path $dir "csb_statusline.exe")
+          Copy-Item -Recurse dist\csb_statusline (Join-Path $dir "statusline-ci")
           $now = [int][double]::Parse((Get-Date -UFormat %s))
           $json = '{"session_id":"ci","rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":' + ($now + 3600) + '},"seven_day":{"used_percentage":41.2,"resets_at":' + ($now + 86400) + '}}}'
           Set-Content -NoNewline -Encoding utf8NoBOM -Path sample.json -Value $json
           $want = "5h 24% | week 41%"
-          $viaBash = (& "C:\Program Files\Git\bin\bash.exe" -c "~/.claude/csb/csb_statusline.exe < sample.json")
+          $viaBash = (& "C:\Program Files\Git\bin\bash.exe" -c "~/.claude/csb/statusline-ci/csb_statusline.exe < sample.json")
           "bash:       [$viaBash]"
           if ($viaBash -ne $want) { throw "bash: got '$viaBash'" }
-          $viaPs = (powershell -NoProfile -Command "Get-Content -Raw sample.json | ~/.claude/csb/csb_statusline.exe")
+          $viaPs = (powershell -NoProfile -Command "Get-Content -Raw sample.json | ~/.claude/csb/statusline-ci/csb_statusline.exe")
           "powershell: [$viaPs]"
           if ($viaPs -ne $want) { throw "powershell: got '$viaPs'" }
           $stored = Get-Content (Join-Path $dir "usage.json") | ConvertFrom-Json
           "stored:     $($stored.windows.five_hour.used_percentage) / $($stored.windows.seven_day.used_percentage)"
           if ($stored.windows.seven_day.used_percentage -ne 41.2) { throw "usage.json not written" }
+          # Claude Code starts the helper after every response: it must not
+          # leave anything in %TEMP% (a one-file build unpacked ~10 MB there
+          # per run), also when it is killed mid-run.
+          $exe = Join-Path $dir "statusline-ci\csb_statusline.exe"
+          function TempState {
+            $mei = @(Get-ChildItem $env:TEMP -Force -Directory -ErrorAction SilentlyContinue | Where-Object Name -like "_MEI*").Count
+            $bytes = (Get-ChildItem $env:TEMP -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+            [pscustomobject]@{ Mei = $mei; Bytes = [int64]$bytes } }
+          $before = TempState
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          for ($n = 0; $n -lt 30; $n++) { $null = Get-Content -Raw sample.json | & $exe }
+          $sw.Stop()
+          for ($n = 0; $n -lt 5; $n++) {
+            $p = Start-Process -FilePath $exe -RedirectStandardInput sample.json -PassThru -WindowStyle Hidden
+            Start-Sleep -Milliseconds 30; try { $p.Kill() } catch {} }
+          Start-Sleep -Seconds 1
+          $after = TempState
+          "30 runs: $([math]::Round($sw.ElapsedMilliseconds / 30)) ms each; _MEI dirs $($before.Mei) -> $($after.Mei); TEMP bytes $($before.Bytes) -> $($after.Bytes)"
+          if ($after.Mei -gt $before.Mei) { throw "helper left _MEI folders in TEMP" }
+          if (($after.Bytes - $before.Bytes) -gt 1MB) { throw "helper left $($after.Bytes - $before.Bytes) bytes in TEMP" }
 
       - name: Checksums
         shell: bash

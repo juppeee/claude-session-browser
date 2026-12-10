@@ -110,7 +110,9 @@ class SetupTests(unittest.TestCase):
     def test_frozen_command_works_in_bash_and_powershell(self):
         with mock.patch.object(app.sys, "frozen", True, create=True):
             cmd = app._statusline_command()
-        self.assertEqual(cmd, "~/.claude/csb/csb_statusline.exe")
+        self.assertEqual(cmd, "~/.claude/csb/statusline-%s/csb_statusline.exe"
+                         % app.VERSION)
+        self.assertNotIn(" ", cmd)
         self.assertNotIn("\\\\", cmd)
 
 

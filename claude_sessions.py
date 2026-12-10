@@ -359,13 +359,17 @@ def hooks_einrichten(an):
 # working if the app is uninstalled. A status line someone else set up is
 # never replaced: Claude Code has room for only one.
 STATUSLINE_DIR = os.path.join(HOME, ".claude", "csb")
-STATUSLINE_EXE = os.path.join(STATUSLINE_DIR, "csb_statusline.exe")
+# One folder per app version: an update never has to replace files Claude
+# Code may be running at that moment, and old folders are removed once
+# nothing points at them any more.
+STATUSLINE_VERSION_DIR = os.path.join(STATUSLINE_DIR, "statusline-" + VERSION)
+STATUSLINE_EXE = os.path.join(STATUSLINE_VERSION_DIR, "csb_statusline.exe")
 _STATUSLINE_MARKE = "csb_statusline"
 
 
 def _statusline_command():
     if getattr(sys, "frozen", False):
-        return "~/.claude/csb/csb_statusline.exe"
+        return "~/.claude/csb/statusline-%s/csb_statusline.exe" % VERSION
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "csb_statusline.py")
     return '"%s" "%s"' % (sys.executable.replace("\\", "/"),
@@ -385,27 +389,62 @@ def statuszeile_zustand():
 
 
 def _statusline_helfer_kopieren():
-    """Put the installed helper where the status line command points.
-    True if it is there afterwards. A copy in use (Claude Code is running
-    it this very moment) is retried on the next start."""
+    """Put this version's helper folder where the status line command points.
+    True if it is complete there afterwards."""
     if not getattr(sys, "frozen", False):
         return True                     # dev: the command runs the .py
-    quelle = os.path.join(os.path.dirname(sys.executable), "csb_statusline.exe")
-    if not os.path.isfile(quelle):
-        return os.path.isfile(STATUSLINE_EXE)
+    quelle = os.path.join(os.path.dirname(sys.executable), "statusline")
+    if os.path.isfile(STATUSLINE_EXE):
+        return True
+    if not os.path.isfile(os.path.join(quelle, "csb_statusline.exe")):
+        return False
+    tmp = STATUSLINE_VERSION_DIR + ".new"
     try:
-        if (os.path.isfile(STATUSLINE_EXE)
-                and os.path.getsize(STATUSLINE_EXE) == os.path.getsize(quelle)):
-            with open(STATUSLINE_EXE, "rb") as a, open(quelle, "rb") as b:
-                if a.read() == b.read():
-                    return True
+        shutil.rmtree(tmp, ignore_errors=True)
         os.makedirs(STATUSLINE_DIR, exist_ok=True)
-        tmp = STATUSLINE_EXE + ".new"
-        shutil.copyfile(quelle, tmp)
-        os.replace(tmp, STATUSLINE_EXE)
+        shutil.copytree(quelle, tmp)
+        os.replace(tmp, STATUSLINE_VERSION_DIR)
     except OSError:
-        pass
+        shutil.rmtree(tmp, ignore_errors=True)
     return os.path.isfile(STATUSLINE_EXE)
+
+
+def _statusline_aufraeumen():
+    """Remove helper copies of other versions (and the single-file helper of
+    1.8.1). One that Claude Code is running right now is locked; it goes on
+    a later start."""
+    try:
+        names = os.listdir(STATUSLINE_DIR)
+    except OSError:
+        return
+    for name in names:
+        p = os.path.join(STATUSLINE_DIR, name)
+        if name.startswith("statusline-") and p != STATUSLINE_VERSION_DIR:
+            shutil.rmtree(p, ignore_errors=True)
+        elif name in ("csb_statusline.exe", "csb_statusline.exe.new"):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+
+def statusline_aktualisieren():
+    """At start: if our status line is set up, point it at this version's
+    helper and clean up the rest."""
+    d = _claude_settings_lesen()
+    sl = d.get("statusLine")
+    if not _ist_unsere_statuszeile(sl):
+        return
+    if not _statusline_helfer_kopieren():
+        return
+    cmd = _statusline_command()
+    if sl.get("command") != cmd:
+        d["statusLine"] = {"type": "command", "command": cmd}
+        try:
+            save_json(CLAUDE_SETTINGS_FILE, d)
+        except OSError:
+            return
+    _statusline_aufraeumen()
 
 
 def statuszeile_einrichten(an):
@@ -785,34 +824,7 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         "recent_tool_name": None,
         "recent_tool_at": 0.0,
     }
-    if not projects_dir or not os.path.isdir(projects_dir):
-        return empty
-    newest_path = None
-    newest_mtime = 0.0
-    count = 0
-    try:
-        for entry in os.scandir(projects_dir):
-            if not entry.is_dir():
-                continue
-            try:
-                for sub in os.scandir(entry.path):
-                    if sub.is_file() and sub.name.endswith(".jsonl"):
-                        try:
-                            m = sub.stat().st_mtime
-                            if m > newest_mtime:
-                                newest_mtime = m
-                                newest_path = sub.path
-                        except OSError:
-                            pass
-                        count += 1
-                        if count >= max_files:
-                            break
-            except OSError:
-                pass
-            if count >= max_files:
-                break
-    except OSError:
-        pass
+    newest_path, newest_mtime = _newest_jsonl(projects_dir)
     if not newest_path:
         return empty
 
@@ -1901,34 +1913,62 @@ def _win_list_windows():
     return sorted(seen, key=str.lower)
 
 
-def _latest_session_mtime(projects_dir, max_files=200):
-    """Neueste mtime aller .jsonl-Dateien unter projects_dir. 0 wenn nichts
-    gefunden. Bricht nach `max_files` ab um die Latenz klein zu halten."""
+# How often the whole projects folder is listed to find the newest session.
+# In between only the newest file found is checked. A new session is noticed
+# within this time; an ongoing one at once.
+NEWEST_FULL_SCAN_S = 3.0
+_NEWEST = {"dir": None, "path": None, "mtime": 0.0, "scanned": 0.0}
+_NEWEST_LOCK = threading.Lock()
+
+
+def _newest_jsonl(projects_dir, now=None):
+    """(path, mtime) of the most recently written session file, or
+    (None, 0.0).
+
+    Every file is considered: the buddy used to look at the first 200 only,
+    and with more sessions than that (sessions are kept) the one in use could
+    be among the rest, so Clawd stopped reacting. Listing is cheap - on
+    Windows the directory listing carries the file times - but it is still
+    done only every NEWEST_FULL_SCAN_S; in between, one stat of the newest
+    file is enough to follow an ongoing session.
+    """
     if not projects_dir or not os.path.isdir(projects_dir):
-        return 0.0
-    latest = 0.0
-    count = 0
-    try:
-        for entry in os.scandir(projects_dir):
-            if not entry.is_dir():
-                continue
+        return None, 0.0
+    now = time.time() if now is None else now
+    with _NEWEST_LOCK:
+        c = _NEWEST
+        if (c["dir"] == projects_dir and c["path"]
+                and now - c["scanned"] < NEWEST_FULL_SCAN_S):
             try:
-                for sub in os.scandir(entry.path):
-                    if sub.is_file() and sub.name.endswith(".jsonl"):
-                        try:
-                            m = sub.stat().st_mtime
-                            if m > latest:
-                                latest = m
-                        except OSError:
-                            pass
-                        count += 1
-                        if count >= max_files:
-                            return latest
+                c["mtime"] = os.stat(c["path"]).st_mtime
+                return c["path"], c["mtime"]
             except OSError:
-                pass
-    except OSError:
-        pass
-    return latest
+                pass                         # gone: fall through to a scan
+        path, latest = None, 0.0
+        try:
+            for entry in os.scandir(projects_dir):
+                if not entry.is_dir():
+                    continue
+                try:
+                    for sub in os.scandir(entry.path):
+                        if sub.name.endswith(".jsonl") and sub.is_file():
+                            try:
+                                m = sub.stat().st_mtime
+                            except OSError:
+                                continue
+                            if m > latest:
+                                path, latest = sub.path, m
+                except OSError:
+                    pass
+        except OSError:
+            pass
+        c.update(dir=projects_dir, path=path, mtime=latest, scanned=now)
+        return path, latest
+
+
+def _latest_session_mtime(projects_dir, max_files=None):
+    """Newest mtime of all .jsonl files under projects_dir, 0 if none."""
+    return _newest_jsonl(projects_dir)[1]
 
 
 def _draw_frame_on_canvas(canvas, style, w, h, pad, color, label, chroma):
@@ -8905,6 +8945,33 @@ def _fit_main_window_now():
         return False
 
 
+# What an update leaves in %TEMP%: the updater's scratch copy (~10 MB, it
+# can't delete itself while running), the downloaded installer if the
+# updater didn't get to it, and interrupted downloads.
+_UPDATE_LEFTOVERS = ("csb_updater_run.exe", "ClaudeSessionBrowser_setup.exe",
+                     "ClaudeSessionBrowser_setup.exe.part",
+                     "ClaudeSessionBrowser_update.exe",
+                     "ClaudeSessionBrowser_update.exe.part")
+
+
+def _clean_update_leftovers(min_age_s=120):
+    """Delete update leftovers in %TEMP%. Runs at start, when no update is
+    in progress; anything younger than `min_age_s` is left alone in case an
+    update is just running."""
+    tmp = tempfile.gettempdir()
+    now = time.time()
+    removed = []
+    for name in _UPDATE_LEFTOVERS:
+        p = os.path.join(tmp, name)
+        try:
+            if now - os.path.getmtime(p) >= min_age_s:
+                os.remove(p)
+                removed.append(name)
+        except OSError:
+            pass
+    return removed
+
+
 def _restore_existing_window():
     """Sucht das Hauptfenster der laufenden Instanz und bringt es nach vorne
     (auch aus dem Tray heraus falls verstecked). Return True wenn was gefunden
@@ -9047,10 +9114,15 @@ def main():
         if want_lnk is not None and bool(want_lnk) != desktop_shortcut_exists():
             set_desktop_shortcut(bool(want_lnk))
 
+    try:
+        _clean_update_leftovers()
+    except Exception:
+        pass
+
     # Our status line points at a copy of the helper; keep that copy current
     # with the installed version (an update brings a new one).
     if statuszeile_zustand() == "ours":
-        _statusline_helfer_kopieren()
+        statusline_aktualisieren()
 
     # Buddy automatisch anwerfen, wenn er zuletzt an war.
     if s.get("buddy", {}).get("enabled"):
