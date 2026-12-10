@@ -1,9 +1,9 @@
 {
-  "version": "1.8.2-beta.4",
-  "notes": "Fixes two Session Browsers running side by side after an update: the update now really quits the old version, and a newer version that finds an older one still running ends it. Also contains the way back to the regular version, the reset card fix and the reset notification fix.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.2-beta.4",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.4/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.4/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "d8dc30527f8ea3097c59569fd3329b476e7a29cf86b94bcc2fa1f562cac28648",
-  "sha256": "076fa6e7f7a4565b09f63e74672e93108e9e30ea19c3697972ca9da4be32df94"
+  "version": "1.8.2-beta.5",
+  "notes": "New: Settings > Connections > Keep sessions, so Claude Code no longer deletes sessions after 30 days. Also contains the fix for two Session Browsers running after an update, the way back to the regular version, and the reset card fixes.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.2-beta.5",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.5/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.2-beta.5/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "3b2a6f32d6a7d73b25b6dd2458ddb357925f3d033351b6cdf75529ddcbc87aaf",
+  "sha256": "7fbdc27261d8b60940682f22a69f2a09caeb8dc8573d680802b83cc6ec8a432c"
 }
