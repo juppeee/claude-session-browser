@@ -6142,11 +6142,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .buddy-hp{width:40px; height:40px; image-rendering:pixelated}
   .ba-headline{display:flex; align-items:flex-start; gap:22px; justify-content:space-between}
   .ba-headline > div:first-child{flex:1}
-  /* Alles unterhalb des Haupt-Schalters. Ist der Buddy aus, bleibt es
-     sichtbar (man soll ja sehen was einen erwartet), aber deutlich
-     zurueckgenommen und nicht bedienbar - sonst dreht man an Reglern
-     ohne Wirkung. */
-  .ba-sub{transition:opacity .18s ease}
+  /* Store: plugin cards with their actions on the right. */
   .store-intro{display:flex; gap:12px; align-items:baseline; flex-wrap:wrap;
     color:var(--muted); margin:0 2px 14px}
   .linkbtn{background:none; border:none; padding:0; color:var(--accent2);
@@ -6157,6 +6153,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .store-text .sub{margin-bottom:8px}
   .store-text .desc{color:var(--muted); font-size:12.5px; margin-top:2px}
   .store-act{display:flex; gap:10px; align-items:center; flex:none}
+
+  /* Alles unterhalb des Haupt-Schalters. Ist der Buddy aus, bleibt es
+     sichtbar (man soll ja sehen was einen erwartet), aber deutlich
+     zurueckgenommen und nicht bedienbar - sonst dreht man an Reglern
+     ohne Wirkung. */
+  .ba-sub{transition:opacity .18s ease}
   .ba-sub.off{opacity:.38; filter:grayscale(.75); pointer-events:none}
   .ba-off-hint{display:none; align-items:center; gap:10px; margin:0 0 14px;
     padding:11px 14px; border-radius:10px;
