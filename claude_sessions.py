@@ -3693,20 +3693,32 @@ class TrayManager:
         win = self.get_window()
         if not win:
             return
+        hwnd = _own_window_hwnd()
         try:
             win.show()
         except Exception:
             pass
-        try:
-            win.restore()
-        except Exception:
-            pass
+        # Only a minimised window is restored. restore() on a maximised one
+        # makes it normal-sized: it came back from the tray small every time.
+        minimised = True
+        if hwnd:
+            try:
+                minimised = bool(ctypes.windll.user32.IsIconic(hwnd))
+            except Exception:
+                pass
+        if minimised:
+            try:
+                win.restore()
+            except Exception:
+                pass
         # Notausgang: steht das Fenster ausserhalb der Bildschirme oder ragt
         # es oben heraus (Monitor abgesteckt, Anordnung geaendert), rueckt
         # "Oeffnen" es wieder zurecht. Sonst waere es ueber das Tray-Menue
         # nicht mehr erreichbar. Nur falls kein Fensterhandle zu finden war,
         # bleibt der alte Weg ueber die Fenstermitte.
-        if not _fit_main_window_now():
+        if hwnd:
+            _fit_main_window_now()
+        else:
             try:
                 w, h = int(win.width or 1180), int(win.height or 760)
                 if not _position_is_usable(int(win.x), int(win.y), w, h):
@@ -9123,6 +9135,10 @@ def _fit_main_window_now():
     """
     hwnd = _own_window_hwnd()
     if not hwnd:
+        return False
+    # A maximised window sits a few pixels outside the screen on purpose;
+    # "fitting" it would turn it into a normal window.
+    if not _window_is_normal(hwnd):
         return False
     try:
         user32 = ctypes.windll.user32
