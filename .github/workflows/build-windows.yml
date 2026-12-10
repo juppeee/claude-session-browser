@@ -107,7 +107,7 @@ jobs:
           import sys
           from PyInstaller.archive.readers import CArchiveReader
           need = {"bleak", "bleak.backends.winrt.client", "winrt.windows.devices.bluetooth",
-                  "truststore", "certifi", "webview", "pystray", "PIL"}
+                  "truststore", "certifi", "webview", "pystray", "PIL", "csb_statusline"}
           for exe in ("dist/ClaudeSessionBrowser.exe", "dist/ClaudeSessionBrowser/ClaudeSessionBrowser.exe"):
               arc = CArchiveReader(exe)
               mods = set()
@@ -216,7 +216,15 @@ jobs:
           $h = Start-Process -FilePath $app -ArgumentList "--csb-hook" -RedirectStandardInput hook.json -PassThru -Wait
           $sw.Stop()
           $written = Test-Path (Join-Path $HOME ".claude\csb_hooks\ci.json")
-          "one hook call: $($sw.ElapsedMilliseconds) ms, peak memory $([math]::Round($h.PeakWorkingSet64 / 1MB)) MB, hook file written: $written"
+          "one hook call via the app: $($sw.ElapsedMilliseconds) ms, peak memory $([math]::Round($h.PeakWorkingSet64 / 1MB)) MB, hook file written: $written"
+          Remove-Item (Join-Path $HOME ".claude\csb_hooks\ci.json") -ErrorAction SilentlyContinue
+          $helper = (Resolve-Path "dist\csb_statusline\csb_statusline.exe").Path
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $h = Start-Process -FilePath $helper -ArgumentList "--csb-hook" -RedirectStandardInput hook.json -PassThru -Wait -WindowStyle Hidden
+          $sw.Stop()
+          $written = Test-Path (Join-Path $HOME ".claude\csb_hooks\ci.json")
+          "one hook call via the helper: $($sw.ElapsedMilliseconds) ms, hook file written: $written"
+          if (-not $written) { throw "helper did not write the hook file" }
 
       - name: Checksums
         shell: bash

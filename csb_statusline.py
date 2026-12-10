@@ -1,4 +1,4 @@
-"""Status line helper for Claude Code.
+"""Status line and hook helper for Claude Code.
 
 Claude Code runs the configured status line command after its responses and
 hands it a JSON description of the session on stdin. For Pro, Max and Ultra
@@ -10,17 +10,88 @@ as the status line.
 It is the app's only source for usage: the app never reads Claude Code's
 credentials and never calls the API itself.
 
+With --csb-hook it handles Claude Code's hook events instead (permission
+prompt, subagent, compacting, failure) and stores the last one per session
+in ~/.claude/csb_hooks/ for the buddy. It used to be the whole app that
+Claude Code started for each event (~440 ms); this helper takes a fraction.
+
 Standard library only and nothing heavy imported, because Claude Code starts
 it often and waits for its output.
 """
 
 import json
 import os
+import re
 import sys
 import time
 
 USAGE_DIR = os.path.join(os.path.expanduser("~"), ".claude", "csb")
 USAGE_FILE = os.path.join(USAGE_DIR, "usage.json")
+
+HOOK_DIR = os.path.join(os.path.expanduser("~"), ".claude", "csb_hooks")
+HOOK_MARK = "--csb-hook"
+HOOK_KEEP_S = 7 * 24 * 3600
+
+# Which buddy state belongs to which hook event. The names are animation
+# names; one that doesn't exist yet simply isn't shown.
+HOOK_STATE = {
+    "Notification": "awaiting_approval",
+    "SubagentStart": "subagent",
+    "SubagentStop": None,
+    "PreCompact": "compact",
+    "PostCompact": None,
+    "StopFailure": "error",
+}
+
+
+def hook_entry(data, now=None):
+    """What is kept of a hook event (field names as the app reads them)."""
+    event = str(data.get("hook_event_name") or "")[:40]
+    return {
+        "ereignis": event,
+        "zustand": HOOK_STATE.get(event),
+        "meldung": str(data.get("message") or "")[:300],
+        "grund": str(data.get("error") or "")[:80],
+        "zeit": time.time() if now is None else now,
+    }
+
+
+def run_hook(stdin_bytes, hook_dir=HOOK_DIR, now=None):
+    """Store one hook event; returns the file written, or None."""
+    now = time.time() if now is None else now
+    try:
+        data = json.loads(stdin_bytes.decode("utf-8", "replace") or "{}")
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    # The id comes from outside and ends up in a path: keep only what a
+    # session id can contain.
+    sid = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("session_id") or ""))[:64]
+    sid = sid or "unbekannt"
+    path = os.path.join(hook_dir, sid + ".json")
+    try:
+        os.makedirs(hook_dir, exist_ok=True)
+        tmp = "%s.%d.tmp" % (path, os.getpid())
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(hook_entry(data, now), fh)
+        os.replace(tmp, path)
+    except OSError:
+        return None
+    # Every session leaves a file; remove week-old ones so the folder doesn't
+    # keep growing.
+    try:
+        for name in os.listdir(hook_dir):
+            p = os.path.join(hook_dir, name)
+            try:
+                if now - os.path.getmtime(p) > HOOK_KEEP_S:
+                    os.remove(p)
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return path
+
 
 # Window name in Claude Code's JSON -> its length in seconds.
 WINDOWS = {"five_hour": 5 * 3600, "seven_day": 7 * 86400}
@@ -118,6 +189,12 @@ def run(stdin_bytes, now=None, path=USAGE_FILE):
 
 
 def main():
+    if HOOK_MARK in sys.argv[1:]:
+        try:
+            run_hook(sys.stdin.buffer.read())
+        except Exception:
+            pass
+        return
     try:
         text = run(sys.stdin.buffer.read())
     except Exception:

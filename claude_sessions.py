@@ -136,39 +136,13 @@ def norm(p):
 # Ereignisse wie PreToolUse waeren jedes Mal ein Prozessstart und wuerden
 # Claude bei jedem Werkzeugaufruf ausbremsen.
 def _hook_entry():
-    """Laeuft als eigener, kurzlebiger Prozess: Claude Code ruft die App mit
-    --csb-hook auf und schickt die Meldung als JSON auf die Standardeingabe."""
+    """Runs as its own short-lived process when Claude Code starts the app
+    with --csb-hook (hooks set up before the helper took this over). Same
+    work as the helper, from the same code."""
+    import csb_statusline
     try:
-        roh = sys.stdin.read()
+        csb_statusline.run_hook(sys.stdin.buffer.read(), HOOK_DIR)
     except Exception:
-        return
-    try:
-        d = json.loads(roh) if roh.strip() else {}
-    except (ValueError, TypeError):
-        d = {}
-    sid = str(d.get("session_id") or "unbekannt")
-    # Dateinamen absichern - die Kennung kommt von aussen und landet in einem
-    # Pfad. Alles ausser dem, was eine Session-ID sein darf, fliegt raus.
-    sid = re.sub(r"[^A-Za-z0-9_-]", "", sid)[:64] or "unbekannt"
-    try:
-        os.makedirs(HOOK_DIR, exist_ok=True)
-        with open(os.path.join(HOOK_DIR, sid + ".json"), "w",
-                  encoding="utf-8") as fh:
-            json.dump(hook_eintrag(d), fh)
-    except OSError:
-        return
-    # Alte Dateien wegraeumen: jede Session hinterlaesst eine, sonst waechst
-    # der Ordner unbegrenzt.
-    try:
-        grenze = time.time() - 7 * 24 * 3600
-        for name in os.listdir(HOOK_DIR):
-            p = os.path.join(HOOK_DIR, name)
-            try:
-                if os.path.getmtime(p) < grenze:
-                    os.remove(p)
-            except OSError:
-                pass
-    except OSError:
         pass
 
 
@@ -209,29 +183,15 @@ def _hook_wartet(session_id, seit):
 HOOK_EREIGNISSE = ("Notification", "SubagentStart", "SubagentStop",
                    "PreCompact", "PostCompact", "StopFailure")
 
-# Welcher Buddy-Zustand gehoert zu welchem Ereignis. Die Namen sind die der
-# Animationen; was es noch nicht gibt, bleibt unsichtbar, bis die Sprites
-# dafuer da sind.
-HOOK_ZUSTAND = {
-    "Notification": "awaiting_approval",
-    "SubagentStart": "subagent",
-    "SubagentStop": None,
-    "PreCompact": "compact",
-    "PostCompact": None,
-    "StopFailure": "error",
-}
+# Which buddy state belongs to which event, and what is kept of an event:
+# defined once, in the helper that Claude Code starts for each event.
+from csb_statusline import HOOK_STATE as HOOK_ZUSTAND  # noqa: E402
 
 
 def hook_eintrag(daten):
-    """Aus der Meldung von Claude Code wird das, was wir uns merken."""
-    ereignis = str(daten.get("hook_event_name") or "")[:40]
-    return {
-        "ereignis": ereignis,
-        "zustand": HOOK_ZUSTAND.get(ereignis),
-        "meldung": str(daten.get("message") or "")[:300],
-        "grund": str(daten.get("error") or "")[:80],
-        "zeit": time.time(),
-    }
+    """What is kept of a Claude Code hook event."""
+    import csb_statusline
+    return csb_statusline.hook_entry(daten)
 
 
 def hook_meldung(session_id):
@@ -256,8 +216,13 @@ _HOOK_MARKE = "--csb-hook"
 
 
 def _hook_command():
-    """Der Befehl, den Claude Code aufrufen soll."""
+    """The command Claude Code runs for each hook event: the small helper
+    (~70 ms) rather than the whole app (~440 ms). Falls back to the app if
+    the helper can't be put in place."""
     if getattr(sys, "frozen", False):
+        if _statusline_helfer_kopieren():
+            return "~/.claude/csb/statusline-%s/csb_statusline.exe %s" % (
+                VERSION, _HOOK_MARKE)
         return '"%s" %s' % (sys.executable, _HOOK_MARKE)
     return '"%s" "%s" %s' % (sys.executable,
                              os.path.abspath(__file__), _HOOK_MARKE)
@@ -428,22 +393,37 @@ def _statusline_aufraeumen():
                 pass
 
 
+def _our_hook_commands():
+    cmds = set()
+    hooks = _claude_settings_lesen().get("hooks")
+    for gruppen in (hooks.values() if isinstance(hooks, dict) else []):
+        for g in gruppen if isinstance(gruppen, list) else []:
+            for h in (g.get("hooks") or []) if isinstance(g, dict) else []:
+                if _ist_unser_hook(h):
+                    cmds.add(str(h.get("command", "")))
+    return cmds
+
+
 def statusline_aktualisieren():
-    """At start: if our status line is set up, point it at this version's
-    helper and clean up the rest."""
+    """At start: point our status line and hooks at this version's helper
+    and clean up older copies. Touches Claude Code's settings only when a
+    command actually changes."""
     d = _claude_settings_lesen()
     sl = d.get("statusLine")
-    if not _ist_unsere_statuszeile(sl):
+    ours_sl = _ist_unsere_statuszeile(sl)
+    hook_cmds = _our_hook_commands()
+    if not ours_sl and not hook_cmds:
         return
     if not _statusline_helfer_kopieren():
         return
-    cmd = _statusline_command()
-    if sl.get("command") != cmd:
-        d["statusLine"] = {"type": "command", "command": cmd}
+    if ours_sl and sl.get("command") != _statusline_command():
+        d["statusLine"] = {"type": "command", "command": _statusline_command()}
         try:
             save_json(CLAUDE_SETTINGS_FILE, d)
         except OSError:
             return
+    if hook_cmds and hook_cmds != {_hook_command()}:
+        hooks_einrichten(True)
     _statusline_aufraeumen()
 
 
@@ -9166,8 +9146,7 @@ def main():
 
     # Our status line points at a copy of the helper; keep that copy current
     # with the installed version (an update brings a new one).
-    if statuszeile_zustand() == "ours":
-        statusline_aktualisieren()
+    statusline_aktualisieren()
 
     # Buddy automatisch anwerfen, wenn er zuletzt an war.
     if s.get("buddy", {}).get("enabled"):
