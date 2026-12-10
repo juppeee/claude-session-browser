@@ -7949,9 +7949,17 @@ function paintLimit(){
   if(!box) return;
   const d = LIMIT;
   if(!d || !d.known){
-    box.innerHTML = '<div class="lempty">'
-      + t('Noch keine Auslastung – kommt mit der nächsten Antwort von Claude Code.')
-      + '</div>';
+    // Empty: say what brings the numbers. Without the status line they never
+    // come, so offer to set it up right here.
+    if(STATE && STATE.statusline !== 'ours'){
+      box.innerHTML = '<div class="lempty">'
+        + esc(t('Die Auslastung kommt über die Statuszeile von Claude Code. Die ist noch nicht eingerichtet.'))
+        + ' <button class="btn" style="margin-left:10px" onclick="setupStatuslineHere(this)">' + esc(t('Einrichten')) + '</button></div>';
+    } else {
+      box.innerHTML = '<div class="lempty">'
+        + esc(t('Noch keine Auslastung – kommt mit der nächsten Antwort von Claude Code.'))
+        + '</div>';
+    }
     return;
   }
   if(d.reset_at && d.reset_at*1000 <= Date.now()){ refreshLimit(); return; }
@@ -7966,6 +7974,16 @@ function paintLimit(){
   if(fenster.includes('w') && (nurWoche || d.wpct > 0 || d.wreset_at))
     html += limitCard(nurWoche && d.hit ? 100 : d.wpct, d.wreset_at, t('Woche'), nurWoche && d.hit);
   box.innerHTML = html;
+}
+async function setupStatuslineHere(btn){
+  if(btn) btn.disabled = true;
+  let r = null;
+  try{ r = await api.statusline_toggle(true); }catch(e){}
+  if(r && r.state === 'foreign') toast(t('Es gibt schon eine eigene Statuszeile – sie bleibt, wie sie ist'));
+  else toast(r && r.ok ? t('Auslastung kommt jetzt von Claude Code ✓')
+                       : t('Statuszeile konnte nicht gesetzt werden'));
+  ingest(await api.get_state());
+  refreshLimit();
 }
 async function refreshLimit(){
   if(!document.getElementById('limitbox')) return;
@@ -8158,7 +8176,7 @@ function renderClawd(){
     <div class="card">
       <h2>${ic('gauge')}Dein Limit</h2>
       <div class="sub">Wie viel von deinen Limits verbraucht ist. Aktualisiert sich von selbst.</div>
-      <div class="limitbox" id="limitbox"><span class="dot off"></span><span class="ltext">…</span></div>
+      <div class="limitbox" id="limitbox"></div>
     </div>
 
     <div class="secthead">Gerät</div>
@@ -8173,6 +8191,8 @@ function renderClawd(){
     </div>`;
   translateDom(box);
   refreshClawd();
+  // Without this the usage card said "…" until the 20 s timer came round.
+  refreshLimit();
   if(on) loadClawdDevices(false);
 }
 async function refreshClawd(){
