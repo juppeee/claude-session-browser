@@ -165,10 +165,10 @@ TRANSLATIONS = {
             "Invalid SHA-256 in the server manifest.",
         "Integritäts-Prüfung fehlgeschlagen "
         "(SHA-256). Update abgebrochen.":
-            "Integrity check failed (SHA-256). Update cancelled.",
+            "Integrity check failed (SHA-256). Update canceled.",
         "Integritäts-Prüfung fehlgeschlagen "
         "(SHA-256 stimmt nicht). Update abgebrochen.":
-            "Integrity check failed (SHA-256 mismatch). Update cancelled.",
+            "Integrity check failed (SHA-256 mismatch). Update canceled.",
         "Kein Internet / Repo nicht erreichbar.":
             "No connection, or the repository is unreachable.",
         "Download unvollständig – bitte erneut versuchen.":
@@ -666,15 +666,15 @@ TRANSLATIONS = {
         "Python-Teil ohne die Berechtigung \"native\"":
             "Python part without the \"native\" permission",
         "Plugin nicht geladen": "Plugin is not loaded",
-        "Steht nicht im Katalog": "Not in the catalogue",
+        "Steht nicht im Katalog": "Not in the catalog",
         "Keine passende Version für diese App":
             "No version that fits this app",
         "Prüfsumme passt nicht - nichts installiert":
             "Checksum does not match - nothing installed",
         "Store": "Store",
         "Mini-Werkzeuge für den Session Browser. Nur geprüfte Plugins aus unserem Katalog.":
-            "Mini-tools for the Session Browser. Only reviewed plugins from our catalogue.",
-        "Katalog neu laden": "Reload the catalogue",
+            "Mini-tools for the Session Browser. Only reviewed plugins from our catalog.",
+        "Katalog neu laden": "Reload the catalog",
         "Installieren": "Install",
         "Aktualisieren": "Update",
         "Entfernen": "Remove",
@@ -684,8 +684,8 @@ TRANSLATIONS = {
         "Von Hand abgelegt": "Dropped in by hand",
         "Nicht geladen: {grund}": "Not loaded: {grund}",
         "Der Katalog ist nicht erreichbar: {grund}":
-            "The catalogue cannot be reached: {grund}",
-        "Noch keine Plugins im Katalog.": "No plugins in the catalogue yet.",
+            "The catalog cannot be reached: {grund}",
+        "Noch keine Plugins im Katalog.": "No plugins in the catalog yet.",
         "Plugins sind aus: die App wurde mit gedrückter Shift-Taste gestartet.":
             "Plugins are off: the app was started with Shift held down.",
         "Braucht: {rechte}": "Needs: {rechte}",
@@ -761,7 +761,7 @@ TRANSLATIONS = {
         "Weitere ausgeblendete Ordner": "More hidden folders",
         "Spalten": "Columns",
         "Dein Limit": "Your limit",
-        "Akzentfarbe": "Accent colour",
+        "Akzentfarbe": "Accent color",
         "Hintergrund": "Background",
         "Fenster schließen": "Closing the window",
         "Start und Desktop": "Startup and desktop",
@@ -817,13 +817,13 @@ TRANSLATIONS = {
 
         # Schnellwahl der Ecken und Kanten
         "Oben links": "Top left",
-        "Oben Mitte": "Top centre",
+        "Oben Mitte": "Top center",
         "Oben rechts": "Top right",
         "Mitte links": "Middle left",
-        "Mitte": "Centre",
+        "Mitte": "Center",
         "Mitte rechts": "Middle right",
         "Unten links": "Bottom left",
-        "Unten Mitte": "Bottom centre",
+        "Unten Mitte": "Bottom center",
         "Unten rechts": "Bottom right",
 
         # ---- Rueckfrage-Erkennung ueber Hooks ----------------------------
