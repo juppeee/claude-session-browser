@@ -196,15 +196,27 @@ jobs:
             $own = Get-Process -Id $p.Id
             "{0}: idle CPU {1:N1} % of one core over 30 s, memory {2} MB in {3} processes (app {4} MB, {5} threads, {6} handles)" -f `
               $label, (($cpu1 - $cpu0) / 30 * 100), $ws, @($t1).Count, [math]::Round($own.WorkingSet64 / 1MB), $own.Threads.Count, $own.HandleCount
-            $t1 | Stop-Process -Force -ErrorAction SilentlyContinue
+            # Close the window: with "keep running in the background" the app
+            # goes to the tray, which is how it spends most of its time.
+            Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);'
+            $own.Refresh()
+            if ($own.MainWindowHandle -ne 0) { [W.U]::PostMessage($own.MainWindowHandle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+            Start-Sleep -Seconds 20
+            $t2 = Tree $p.Id; $cpu2 = ($t2 | Measure-Object CPU -Sum).Sum
+            Start-Sleep -Seconds 30
+            $t3 = Tree $p.Id; $cpu3 = ($t3 | Measure-Object CPU -Sum).Sum
+            $ws3 = [math]::Round((($t3 | Measure-Object WorkingSet64 -Sum).Sum) / 1MB)
+            "{0} (in tray): idle CPU {1:N1} %, memory {2} MB in {3} processes" -f $label, (($cpu3 - $cpu2) / 30 * 100), $ws3, @($t3).Count
+            Tree $p.Id | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 3 }
           Measure-App "window, no buddy" $false
           Measure-App "window + buddy  " $true
-          $hook = '{"hook_event_name":"Notification","session_id":"ci","message":"needs permission"}'
+          Set-Content -NoNewline -Path hook.json -Value '{"hook_event_name":"Notification","session_id":"ci","message":"needs permission"}'
           $sw = [Diagnostics.Stopwatch]::StartNew()
-          $hook | & $app --csb-hook
+          $h = Start-Process -FilePath $app -ArgumentList "--csb-hook" -RedirectStandardInput hook.json -PassThru -Wait
           $sw.Stop()
-          "one hook call: $($sw.ElapsedMilliseconds) ms"
+          $written = Test-Path (Join-Path $HOME ".claude\csb_hooks\ci.json")
+          "one hook call: $($sw.ElapsedMilliseconds) ms, peak memory $([math]::Round($h.PeakWorkingSet64 / 1MB)) MB, hook file written: $written"
 
       - name: Checksums
         shell: bash
