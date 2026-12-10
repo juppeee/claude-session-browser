@@ -5617,6 +5617,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root{
+    /* Design tokens: one type scale, one set of radii, two durations.
+       Colours below are set again from the chosen base tone in JS. */
+    --text-s:11.5px; --text-m:13.5px; --text-l:15.5px; --text-xl:24px;
+    --r-s:6px; --r-m:10px; --r-l:14px; --r-pill:999px;
+    --dur-fast:.12s; --dur:.2s;
     --bg:#14100e; --surface:#1f1814; --surface2:#2b211b; --row:#191412;
     --row-alt:#1e1814; --border:#2d231d; --fg:#f3ece7; --muted:#9a8c83;
     --accent:#ec7456; --accent2:#f5926f; --select:#4a3327;
@@ -5626,7 +5631,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   body{
     font-family:"Segoe UI",system-ui,sans-serif; color:var(--fg);
     background:var(--bg); overflow:hidden; user-select:none;
-    font-size:14px; color-scheme:dark;   /* native Steuerelemente (Dropdown etc.) dunkel */
+    font-size:var(--text-m); color-scheme:dark;   /* native Steuerelemente (Dropdown etc.) dunkel */
   }
   .app{display:flex; flex-direction:column; height:100vh}
 
@@ -5653,17 +5658,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .btn.abstand{margin-top:12px}
   .btn.abstand-klein{margin-top:6px}
   details.mehr{margin-top:4px}
-  details.mehr>summary{cursor:pointer; font-size:12.5px; color:var(--muted); list-style:none}
+  details.mehr>summary{cursor:pointer; font-size:var(--text-m); color:var(--muted); list-style:none}
   details.mehr>summary::-webkit-details-marker{display:none}
-  details.mehr>summary::before{content:"▸ "; display:inline-block; transition:transform .12s}
+  details.mehr>summary::before{content:"▸ "; display:inline-block; transition:transform var(--dur-fast)}
   details.mehr[open]>summary::before{content:"▾ "}
   details.mehr>summary:hover{color:var(--fg)}
-  .titlebar .tt{font-weight:600; font-size:13px; color:var(--muted); letter-spacing:.3px}
+  .titlebar .tt{font-weight:600; font-size:var(--text-m); color:var(--muted); letter-spacing:.3px}
   .drag{flex:1; height:100%}
   .winbtns{display:flex; gap:2px}
   .winbtn{
     width:42px; height:30px; border:none; background:transparent; color:var(--muted);
-    border-radius:8px; cursor:pointer; font-size:14px; display:grid; place-items:center;
+    border-radius:var(--r-m); cursor:pointer; font-size:var(--text-m); display:grid; place-items:center;
   }
   .winbtn:hover{background:var(--surface2); color:var(--fg)}
   .winbtn.close:hover{background:#e54b58; color:#fff}
@@ -5672,7 +5677,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .tabs{display:flex; gap:4px; padding:10px 18px 0; background:var(--bg); flex:none}
   .tab{
     padding:9px 18px; font-weight:600; color:var(--muted); cursor:pointer;
-    border-radius:9px 9px 0 0; position:relative; font-size:13.5px;
+    border-radius:var(--r-m) 9px 0 0; position:relative; font-size:var(--text-m);
   }
   .tab:hover{color:var(--fg)}
   .tab.active{color:var(--fg)}
@@ -5683,14 +5688,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   .updatebar{display:none; align-items:center; gap:11px; margin:4px 18px 0; padding:10px 14px;
     background:color-mix(in srgb, var(--accent) 13%, transparent);
-    border:1px solid var(--accent); border-radius:11px; color:var(--accent2)}
+    border:1px solid var(--accent); border-radius:var(--r-m); color:var(--accent2)}
   .updatebar.show{display:flex}
   .updatebar .utext{font-weight:700; color:var(--fg)}
-  .updatebar .unotes{color:var(--muted); font-size:12.5px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-  #upd-notes{color:var(--fg); font-size:13.5px; line-height:1.65; margin-bottom:12px;
+  .updatebar .unotes{color:var(--muted); font-size:var(--text-m); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  #upd-notes{color:var(--fg); font-size:var(--text-m); line-height:1.65; margin-bottom:12px;
     max-height:260px; overflow:auto; white-space:pre-wrap; background:var(--bg);
-    border:1px solid var(--border); border-radius:10px; padding:12px 14px}
-  .upd-keep{color:var(--muted); font-size:12px; margin-bottom:16px; display:flex; gap:7px; align-items:center}
+    border:1px solid var(--border); border-radius:var(--r-m); padding:12px 14px}
+  .upd-keep{color:var(--muted); font-size:var(--text-s); margin-bottom:16px; display:flex; gap:7px; align-items:center}
 
   /* ---- Update-Animation ---- */
   #upd-progress{display:none; text-align:center; padding:4px 4px 6px}
@@ -5706,25 +5711,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     stroke-linejoin:round; stroke-dasharray:40; stroke-dashoffset:40}
   #upd-pop.ready .inst-logo{opacity:0; transform:scale(.3)}
   #upd-pop.ready .inst-check{opacity:1; transform:scale(1);
-    transition:opacity .3s, transform .55s cubic-bezier(.2,1.5,.4,1)}
+    transition:opacity var(--dur), transform .55s cubic-bezier(.2,1.5,.4,1)}
   #upd-pop.ready .inst-check circle{animation:draw-c .5s ease forwards}
   #upd-pop.ready .inst-check path{animation:draw-p .4s .35s ease forwards}
   @keyframes draw-c{to{stroke-dashoffset:0}}
   @keyframes draw-p{to{stroke-dashoffset:0}}
 
-  .bar{height:12px; background:var(--bg); border:1px solid var(--border); border-radius:20px;
+  .bar{height:12px; background:var(--bg); border:1px solid var(--border); border-radius:var(--r-pill);
     overflow:hidden; margin:16px 0 9px; position:relative}
-  .bar-fill{height:100%; width:0%; border-radius:20px;
+  .bar-fill{height:100%; width:0%; border-radius:var(--r-pill);
     background:linear-gradient(90deg,var(--accent),var(--accent2));
-    box-shadow:0 0 14px var(--accent); transition:width .25s ease}
-  .bar-shine{position:absolute; inset:0; border-radius:20px;
+    box-shadow:0 0 14px var(--accent); transition:width var(--dur) ease}
+  .bar-shine{position:absolute; inset:0; border-radius:var(--r-pill);
     background:linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);
     background-size:40% 100%; background-repeat:no-repeat; animation:shine 1.1s linear infinite}
   #upd-pop.ready .bar-shine{display:none}
   @keyframes shine{from{background-position:-45% 0}to{background-position:145% 0}}
-  .inst-state{font-weight:700; font-size:15.5px; margin-top:6px}
+  .inst-state{font-weight:700; font-size:var(--text-l); margin-top:6px}
   #upd-pop.ready .inst-state{color:var(--accent2)}
-  .inst-pct{color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-top:3px}
+  .inst-pct{color:var(--muted); font-size:var(--text-m); font-variant-numeric:tabular-nums; margin-top:3px}
   #upd-pop.ready .inst-pct{opacity:0}
 
   .confetti{position:absolute; inset:0; pointer-events:none; overflow:visible}
@@ -5738,32 +5743,32 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   /* ---- Kopf ---- */
   .head{display:flex; align-items:baseline; justify-content:space-between; margin:6px 2px 12px}
-  .head h1{font-size:26px; font-weight:700; letter-spacing:-.5px}
+  .head h1{font-size:var(--text-xl); font-weight:700; letter-spacing:-.5px}
   .head h1 .g{
     background:linear-gradient(90deg,var(--accent),var(--accent2));
     -webkit-background-clip:text; background-clip:text; color:transparent;
   }
-  .count{color:var(--muted); font-size:13px}
+  .count{color:var(--muted); font-size:var(--text-m)}
 
   /* ---- Suchzeile ---- */
   .searchbar{display:flex; gap:10px; margin-bottom:12px}
   .search{
     flex:1; display:flex; align-items:center; gap:9px; background:var(--surface);
-    border:1px solid var(--border); border-radius:12px; padding:0 14px; height:42px;
-    transition:border-color .15s, box-shadow .15s;
+    border:1px solid var(--border); border-radius:var(--r-m); padding:0 14px; height:42px;
+    transition:border-color var(--dur-fast), box-shadow var(--dur-fast);
   }
   .search:focus-within{border-color:var(--accent);
     box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)}
   .search svg{flex:none; color:var(--muted)}
   .search input{
     flex:1; background:transparent; border:none; outline:none; color:var(--fg);
-    font-size:14px; font-family:inherit;
+    font-size:var(--text-m); font-family:inherit;
   }
   .btn{
     display:inline-flex; align-items:center; gap:8px; height:42px; padding:0 16px;
-    border:none; border-radius:11px; background:var(--surface); color:var(--fg);
-    font-family:inherit; font-size:13.5px; font-weight:600; cursor:pointer;
-    border:1px solid var(--border); transition:background .13s, transform .05s;
+    border:none; border-radius:var(--r-m); background:var(--surface); color:var(--fg);
+    font-family:inherit; font-size:var(--text-m); font-weight:600; cursor:pointer;
+    border:1px solid var(--border); transition:background var(--dur-fast), transform var(--dur-fast);
   }
   .btn:hover{background:var(--surface2)}
   .btn:active{transform:translateY(1px)}
@@ -5771,20 +5776,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .btn.accent{background:var(--accent); border-color:transparent; color:#fff}
   .btn.accent:hover{background:var(--accent2)}
   .btn svg{flex:none}
-  .btn.mini{height:30px; padding:0 10px; font-size:12px; border-radius:8px}
-  .cell.mono{font-family:Consolas,monospace; font-size:12px}
+  .btn.mini{height:30px; padding:0 10px; font-size:var(--text-s); border-radius:var(--r-m)}
+  .cell.mono{font-family:Consolas,monospace; font-size:var(--text-s)}
 
   /* ---- Tabelle ---- */
   .table{
     flex:1; min-height:140px; display:flex; flex-direction:column; background:var(--row);
-    border:1px solid var(--border); border-radius:14px; overflow:hidden;
+    border:1px solid var(--border); border-radius:var(--r-l); overflow:hidden;
   }
   .thead{
     display:grid; grid-template-columns:var(--cols); gap:0; padding:0 6px;
     background:var(--bg); border-bottom:1px solid var(--border); flex:none;
   }
   .th{
-    padding:13px 12px; font-size:11.5px; font-weight:700; color:var(--muted);
+    padding:13px 12px; font-size:var(--text-s); font-weight:700; color:var(--muted);
     text-transform:uppercase; letter-spacing:.6px; cursor:pointer; white-space:nowrap;
     display:flex; align-items:center; gap:5px; min-width:0; overflow:hidden;
   }
@@ -5793,23 +5798,23 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* Griff zum Ziehen der Spaltenbreite, am rechten Rand jeder Kopfzelle */
   .colgrip{position:absolute; top:0; right:0; width:9px; height:100%; cursor:col-resize; z-index:2}
   .colgrip::after{content:""; position:absolute; top:28%; bottom:28%; right:3px; width:2px;
-    border-radius:1px; background:var(--muted); opacity:0; transition:opacity .1s}
+    border-radius:1px; background:var(--muted); opacity:0; transition:opacity var(--dur-fast)}
   .th:hover .colgrip::after, .colgrip.active::after{opacity:.7}
-  .colw-tip{position:fixed; z-index:9999; padding:3px 8px; border-radius:6px; background:var(--bg);
-    border:1px solid var(--border); font-size:11.5px; color:var(--fg); pointer-events:none;
+  .colw-tip{position:fixed; z-index:9999; padding:3px 8px; border-radius:var(--r-s); background:var(--bg);
+    border:1px solid var(--border); font-size:var(--text-s); color:var(--fg); pointer-events:none;
     font-variant-numeric:tabular-nums}
   body.col-resizing, body.col-resizing *{cursor:col-resize !important; user-select:none}
   .th.num{justify-content:flex-start}
-  .th .arr{font-size:10px; opacity:.9}
+  .th .arr{font-size:var(--text-s); opacity:.9}
   .tbody{flex:1; overflow-y:auto; padding:5px}
   .row{
     display:grid; grid-template-columns:var(--cols); align-items:center;
-    padding:0 6px; border-radius:10px; cursor:default; position:relative;
-    transition:background .1s;
+    padding:0 6px; border-radius:var(--r-m); cursor:default; position:relative;
+    transition:background var(--dur-fast);
   }
   .row .cell{padding:11px 12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .row .title{font-weight:600}
-  .row .dim{color:var(--muted); font-size:13px}
+  .row .dim{color:var(--muted); font-size:var(--text-m)}
   .row .ic{display:inline-flex; align-items:center; gap:7px}
   .row .ic svg{flex:none; opacity:.65}
   .row:nth-child(even){background:var(--row-alt)}
@@ -5823,7 +5828,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .row.colored .ic svg{opacity:.8}
 
   .empty{flex:1; display:grid; place-items:center; color:var(--muted); text-align:center; padding:30px}
-  .empty .big{font-size:15px; color:var(--fg); margin-bottom:8px; font-weight:600}
+  .empty .big{font-size:var(--text-l); color:var(--fg); margin-bottom:8px; font-weight:600}
 
   /* ---- Hauptbereich: Tabelle links, Panel rechts (nur bei Auswahl) ---- */
   .main{flex:1; display:flex; gap:14px; min-height:0}
@@ -5840,40 +5845,40 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
      nahm aber den meisten Platz. */
   .detail{
     flex:1; min-height:90px; background:var(--surface); border:1px solid var(--border);
-    border-radius:12px; padding:14px 15px 12px; font-size:12.5px;
+    border-radius:var(--r-m); padding:14px 15px 12px; font-size:var(--text-m);
     color:var(--muted); overflow:auto; line-height:1.5; user-select:text;
     display:flex; flex-direction:column; gap:11px;
   }
   .detail .dt-empty{margin:auto; text-align:center; padding:0 10px}
-  .dt-head{color:var(--fg); font-size:14px; font-weight:700; line-height:1.35;
+  .dt-head{color:var(--fg); font-size:var(--text-m); font-weight:700; line-height:1.35;
     word-break:break-word}
   .dt-rows{display:grid; grid-template-columns:auto minmax(0,1fr); gap:5px 12px}
-  .dt-rows .k{color:var(--muted); font-size:11.5px; letter-spacing:.02em;
+  .dt-rows .k{color:var(--muted); font-size:var(--text-s); letter-spacing:.02em;
     padding-top:1px}
   .dt-rows .v{color:var(--fg); overflow:hidden; text-overflow:ellipsis;
     white-space:nowrap}
-  .dt-rows .v.path{font-family:Consolas,monospace; font-size:12px}
+  .dt-rows .v.path{font-family:Consolas,monospace; font-size:var(--text-s)}
   /* Die Zeilenbegrenzung sitzt im inneren Element, nicht auf dem Flex-Kind:
      -webkit-box als direktes Flex-Kind streckt sich, dann laeuft die
      Randlinie durch das halbe Panel. */
   .dt-quote{border-left:2px solid var(--border); padding-left:10px; flex:none}
-  .dt-quote .k{display:block; color:var(--muted); font-size:11.5px; margin-bottom:3px}
+  .dt-quote .k{display:block; color:var(--muted); font-size:var(--text-s); margin-bottom:3px}
   .dt-quote .t{
     color:var(--fg); line-height:1.55; display:-webkit-box; -webkit-line-clamp:6;
     -webkit-box-orient:vertical; overflow:hidden;
   }
   /* ID als normale Zeile, gekuerzt. Ein eigener Kopieren-Knopf waere doppelt:
      direkt darunter steht schon der Knopf "ID" in der Aktionsreihe. */
-  .dt-rows .v.id{font-family:Consolas,monospace; font-size:11.5px; color:var(--muted)}
+  .dt-rows .v.id{font-family:Consolas,monospace; font-size:var(--text-s); color:var(--muted)}
   .actions{display:flex; flex-direction:column; gap:9px; flex:none}
   .actions .btn{width:100%; justify-content:center}
-  .actions .hint{color:var(--muted); font-size:12px; text-align:center; margin-top:2px}
+  .actions .hint{color:var(--muted); font-size:var(--text-s); text-align:center; margin-top:2px}
   /* Zweitrangige Aktionen nebeneinander statt gestapelt. */
   .iconrow{display:flex; gap:6px}
   .iconbtn{flex:1; display:flex; flex-direction:column; align-items:center; gap:4px;
     background:var(--surface2); border:1px solid var(--border); color:var(--fg);
-    border-radius:10px; padding:9px 4px 7px; cursor:pointer; font-family:inherit;
-    font-size:11px; letter-spacing:.02em; transition:border-color .12s, background .12s}
+    border-radius:var(--r-m); padding:9px 4px 7px; cursor:pointer; font-family:inherit;
+    font-size:var(--text-s); letter-spacing:.02em; transition:border-color var(--dur-fast), background var(--dur-fast)}
   .iconbtn svg{width:17px; height:17px}
   .iconbtn:hover:not(:disabled){border-color:var(--accent); background:var(--bg)}
   .iconbtn:disabled{opacity:.4; cursor:default}
@@ -5883,31 +5888,31 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
      Wechseln nicht springt. */
   .shortcutbar{display:flex; gap:16px; flex-wrap:wrap; align-items:center;
     padding:8px 18px 10px; border-top:1px solid var(--border);
-    color:var(--muted); font-size:11.5px}
+    color:var(--muted); font-size:var(--text-s)}
   .shortcutbar b{color:var(--fg); font-weight:600}
   .shortcutbar kbd{background:var(--surface2); border:1px solid var(--border);
-    border-bottom-width:2px; border-radius:5px; padding:1px 5px; margin-right:5px;
-    font-family:Consolas,monospace; font-size:10.5px; color:var(--fg)}
+    border-bottom-width:2px; border-radius:var(--r-s); padding:1px 5px; margin-right:5px;
+    font-family:Consolas,monospace; font-size:var(--text-s); color:var(--fg)}
 
   /* ---- Einstellungen ---- */
   .settings{overflow-y:auto; flex:1; padding-right:6px}
   .card{
-    background:var(--surface); border:1px solid var(--border); border-radius:14px;
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--r-l);
     padding:18px 20px; margin-bottom:14px;
   }
-  .card h2{font-size:15px; margin-bottom:4px; display:flex; align-items:center; gap:10px}
+  .card h2{font-size:var(--text-l); margin-bottom:4px; display:flex; align-items:center; gap:10px}
   /* Icon-Chip in der Kartenueberschrift. Gibt jeder Karte eine eigene
      Silhouette - vorher waren zwoelf identische Boxen untereinander und man
      musste jede Ueberschrift lesen um sich zu orientieren. */
   .card h2 .ci{
-    flex:0 0 auto; width:28px; height:28px; border-radius:9px;
+    flex:0 0 auto; width:28px; height:28px; border-radius:var(--r-m);
     display:grid; place-items:center;
     background:var(--bg); border:1px solid var(--border); color:var(--accent);
   }
   .card h2 .ci svg{width:16px; height:16px; display:block}
   /* Sektionsband: bricht die Kartenkette in benannte Gruppen. */
   .secthead{
-    font-size:11.5px; font-weight:700; letter-spacing:.09em; text-transform:uppercase;
+    font-size:var(--text-s); font-weight:700; letter-spacing:.09em; text-transform:uppercase;
     color:var(--muted); margin:22px 2px 10px; display:flex; align-items:center; gap:10px;
   }
   .secthead:first-child{margin-top:2px}
@@ -5918,32 +5923,32 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .jumpbar{display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px; padding-bottom:11px;
     border-bottom:1px solid var(--border)}
   .jumpbar button{background:transparent; border:1px solid transparent; color:var(--muted);
-    font-family:inherit; font-size:12px; font-weight:600; letter-spacing:.03em;
-    padding:5px 11px; border-radius:8px; cursor:pointer; transition:color .12s, background .12s}
+    font-family:inherit; font-size:var(--text-s); font-weight:600; letter-spacing:.03em;
+    padding:5px 11px; border-radius:var(--r-m); cursor:pointer; transition:color var(--dur-fast), background var(--dur-fast)}
   .jumpbar button:hover{color:var(--fg); background:var(--surface2)}
   .jumpbar button.active{color:var(--fg); background:var(--surface2);
     border-color:color-mix(in srgb, var(--accent) 45%, transparent)}
   .secthead::after{content:""; flex:1; height:1px; background:var(--border)}
-  .card .sub{color:var(--muted); font-size:13px; margin-bottom:14px}
+  .card .sub{color:var(--muted); font-size:var(--text-m); margin-bottom:14px}
   /* alle Eingabefelder in Karten dunkel (kein weisses Standard-Feld) */
   .card input[type=text], .card input[type=number]{
     background:var(--bg); border:1px solid var(--border); color:var(--fg);
-    border-radius:9px; padding:9px 12px; font-family:inherit; font-size:13.5px; outline:none}
+    border-radius:var(--r-m); padding:9px 12px; font-family:inherit; font-size:var(--text-m); outline:none}
   .card input[type=text]:focus, .card input[type=number]:focus{border-color:var(--accent)}
   .field{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
   .field input[type=text]{
     flex:1; min-width:240px; background:var(--bg); border:1px solid var(--border);
-    color:var(--fg); border-radius:10px; padding:11px 13px; font-family:inherit; font-size:13.5px;
+    color:var(--fg); border-radius:var(--r-m); padding:11px 13px; font-family:inherit; font-size:var(--text-m);
     outline:none;
   }
   .field input[type=text]:focus{border-color:var(--accent)}
-  .badge{padding:4px 11px; border-radius:20px; font-size:12px; font-weight:600}
+  .badge{padding:4px 11px; border-radius:var(--r-pill); font-size:var(--text-s); font-weight:600}
   .badge.ok{background:rgba(62,207,142,.16); color:#5fe0a6}
   .badge.no{background:rgba(229,75,88,.16); color:#ff8088}
   .row2{display:flex; align-items:center; justify-content:space-between; gap:14px; padding:9px 0}
   .row2 + .row2{border-top:1px solid var(--border)}
   .row2 .lbl{font-weight:600}
-  .row2 .desc{color:var(--muted); font-size:12.5px; margin-top:2px}
+  .row2 .desc{color:var(--muted); font-size:var(--text-m); margin-top:2px}
   /* Folgenhinweise. Beschreibungen duerfen im gedaempften Grau stehen, aber
      ein Satz ueber eine Folge, die man nicht mehr zurueckdrehen kann, geht
      darin unter - der bekommt Farbe und ein Zeichen davor. */
@@ -5954,37 +5959,37 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
      Restzeit. Eine Zeile ueber die volle Breite war fast nur Leerraum. */
   .limitbox{display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));
     gap:10px; margin:0}
-  .lcard{background:var(--bg); border:1px solid var(--border); border-radius:9px;
+  .lcard{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-m);
     padding:8px 11px 9px}
   .lcard .top{display:flex; align-items:baseline; gap:8px}
-  .lcard .num{font-size:17px; font-weight:700; color:var(--fg); line-height:1;
+  .lcard .num{font-size:var(--text-l); font-weight:700; color:var(--fg); line-height:1;
     font-variant-numeric:tabular-nums}
-  .lcard .tag{margin-left:auto; font-size:10.5px; color:var(--muted);
-    background:var(--surface2); border-radius:999px; padding:2px 8px}
+  .lcard .tag{margin-left:auto; font-size:var(--text-s); color:var(--muted);
+    background:var(--surface2); border-radius:var(--r-pill); padding:2px 8px}
   .lcard .bar{height:5px; border-radius:3px; background:var(--surface2);
     margin:7px 0 5px; overflow:hidden}
   .lcard .bar i{display:block; height:100%; border-radius:3px; background:#3ecf8e;
     transition:width .4s ease}
   .lcard.mid .bar i{background:#ffb454}
   .lcard.hot .bar i{background:#ff6b6b}
-  .lcard .sub{font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums}
+  .lcard .sub{font-size:var(--text-s); color:var(--muted); font-variant-numeric:tabular-nums}
   .lcard.hot{border-color:rgba(255,107,107,.38)}
   .lcard.full .sub{color:#ff9a9a}
-  .limitbox .lempty{grid-column:1/-1; padding:10px 13px; border-radius:10px;
-    background:var(--bg); border:1px solid var(--border); font-size:12.5px}
+  .limitbox .lempty{grid-column:1/-1; padding:10px 13px; border-radius:var(--r-m);
+    background:var(--bg); border:1px solid var(--border); font-size:var(--text-m)}
   .warnnote{display:flex; align-items:flex-start; gap:7px; margin-top:6px;
-    color:#ffc98a; font-size:12.5px; line-height:1.45}
+    color:#ffc98a; font-size:var(--text-m); line-height:1.45}
   .warnnote .ci{flex:none; margin-top:1px; color:#ffb454}
   .warnnote .ci svg{width:14px; height:14px}
   .btn.danger{border-color:rgba(255,107,107,.42); color:#ff9a9a}
   .btn.danger:hover{background:rgba(255,107,107,.14); border-color:#ff6b6b; color:#ffbdbd}
 
   /* Toggle */
-  .toggle{width:46px; height:26px; border-radius:20px; background:var(--surface2);
-    position:relative; cursor:pointer; flex:none; transition:background .15s; border:1px solid var(--border)}
+  .toggle{width:46px; height:26px; border-radius:var(--r-pill); background:var(--surface2);
+    position:relative; cursor:pointer; flex:none; transition:background var(--dur-fast); border:1px solid var(--border)}
   .toggle.on{background:var(--accent); border-color:transparent}
   .toggle::after{content:""; position:absolute; top:2px; left:2px; width:20px; height:20px;
-    border-radius:50%; background:#fff; transition:left .15s}
+    border-radius:50%; background:#fff; transition:left var(--dur-fast)}
   .toggle.on::after{left:22px}
 
   /* Statuspunkt vor einer Zustandszeile. Groesse und Abstand sind auf die
@@ -6001,8 +6006,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* Ladestand als kleine Batterie statt angehaengtem Text. Die Farbe traegt
      die Aussage, die Zahl bestaetigt sie nur. */
   .batt{display:inline-flex; align-items:center; gap:6px; margin-left:9px;
-    padding:2px 8px 2px 6px; border-radius:999px; background:var(--bg);
-    border:1px solid var(--border); font-size:11px; line-height:1;
+    padding:2px 8px 2px 6px; border-radius:var(--r-pill); background:var(--bg);
+    border:1px solid var(--border); font-size:var(--text-s); line-height:1;
     font-variant-numeric:tabular-nums; vertical-align:middle}
   .batt .cell{position:relative; width:20px; height:10px; border:1.5px solid currentColor;
     border-radius:3px; flex:none}
@@ -6025,8 +6030,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
      30 px nicht auf - erst Ring + Schatten machen sichtbar, dass man klicken
      kann. Der Ring liegt aussen (box-shadow), damit die Farbflaeche selbst
      unveraendert bleibt und man sie weiter beurteilen kann. */
-  .sw{width:30px; height:30px; border-radius:9px; cursor:pointer; border:2px solid transparent;
-    transition:transform .13s ease, box-shadow .13s ease}
+  .sw{width:30px; height:30px; border-radius:var(--r-m); cursor:pointer; border:2px solid transparent;
+    transition:transform var(--dur-fast) ease, box-shadow var(--dur-fast) ease}
   .sw:hover{transform:scale(1.18);
     box-shadow:0 0 0 2px rgba(255,255,255,.45), 0 5px 16px rgba(0,0,0,.5)}
   .sw:active{transform:scale(1.04); transition-duration:.05s}
@@ -6035,20 +6040,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   select.sel-input{
     background:var(--bg); border:1px solid var(--border); color:var(--fg);
-    border-radius:10px; padding:10px 12px; font-family:inherit; font-size:13.5px; outline:none; cursor:pointer;
+    border-radius:var(--r-m); padding:10px 12px; font-family:inherit; font-size:var(--text-m); outline:none; cursor:pointer;
   }
   .hiddenlist{list-style:none; margin-top:8px}
   .hiddenlist li{display:flex; align-items:center; gap:10px; padding:9px 12px;
-    background:var(--bg); border:1px solid var(--border); border-radius:10px; margin-bottom:7px;
-    font-family:Consolas,monospace; font-size:12.5px}
-  .hiddenlist li .x{margin-left:auto; cursor:pointer; color:var(--muted); padding:2px 8px; border-radius:7px}
+    background:var(--bg); border:1px solid var(--border); border-radius:var(--r-m); margin-bottom:7px;
+    font-family:Consolas,monospace; font-size:var(--text-m)}
+  .hiddenlist li .x{margin-left:auto; cursor:pointer; color:var(--muted); padding:2px 8px; border-radius:var(--r-s)}
   .hiddenlist li .x:hover{background:#e54b58; color:#fff}
   .hiddenlist .none{color:var(--muted); font-family:inherit; justify-content:center}
 
   /* Scrollbar */
   ::-webkit-scrollbar{width:11px; height:11px}
   ::-webkit-scrollbar-track{background:transparent}
-  ::-webkit-scrollbar-thumb{background:var(--surface2); border-radius:8px; border:3px solid var(--bg)}
+  ::-webkit-scrollbar-thumb{background:var(--surface2); border-radius:var(--r-m); border:3px solid var(--bg)}
   ::-webkit-scrollbar-thumb:hover{background:#2c3450}
 
   /* Onboarding */
@@ -6057,26 +6062,26 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .onboard.show{display:grid; animation:obfade .3s ease}
   @keyframes obfade{from{opacity:0}to{opacity:1}}
   .ob-card{width:460px; max-width:88vw; background:var(--surface); border:1px solid var(--border);
-    border-radius:20px; padding:30px 32px 24px; text-align:center;
+    border-radius:var(--r-l); padding:30px 32px 24px; text-align:center;
     box-shadow:0 30px 80px rgba(0,0,0,.6)}
   .ob-logo{width:72px; height:72px; margin-bottom:14px}
-  .ob-step h2{font-size:23px; font-weight:700; margin-bottom:10px}
-  .ob-step p{color:var(--muted); font-size:14px; line-height:1.6; margin-bottom:6px}
+  .ob-step h2{font-size:var(--text-xl); font-weight:700; margin-bottom:10px}
+  .ob-step p{color:var(--muted); font-size:var(--text-m); line-height:1.6; margin-bottom:6px}
   .ob-swatches{display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin-top:20px}
-  .ob-sw{width:42px; height:42px; border-radius:12px; cursor:pointer; border:3px solid transparent;
-    transition:transform .1s}
+  .ob-sw{width:42px; height:42px; border-radius:var(--r-m); cursor:pointer; border:3px solid transparent;
+    transition:transform var(--dur-fast)}
   .ob-sw:hover{transform:scale(1.12)}
   .ob-sw.active{border-color:#fff; transform:scale(1.12)}
   .ob-line{display:flex; align-items:center; justify-content:space-between; gap:14px;
     text-align:left; background:var(--bg); border:1px solid var(--border);
-    border-radius:12px; padding:14px 16px; margin-top:18px}
+    border-radius:var(--r-m); padding:14px 16px; margin-top:18px}
   .ob-lbl{font-weight:600}
-  .ob-desc{color:var(--muted); font-size:12.5px; margin-top:2px}
-  .ob-folder{margin-top:14px; color:var(--muted); font-size:12.5px; text-align:left;
-    background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:12px 16px;
+  .ob-desc{color:var(--muted); font-size:var(--text-m); margin-top:2px}
+  .ob-folder{margin-top:14px; color:var(--muted); font-size:var(--text-m); text-align:left;
+    background:var(--bg); border:1px solid var(--border); border-radius:var(--r-m); padding:12px 16px;
     word-break:break-all}
   .ob-list{text-align:left; background:var(--bg); border:1px solid var(--border);
-    border-radius:12px; padding:12px 14px; margin-top:14px; font-size:13px; max-height:260px;
+    border-radius:var(--r-m); padding:12px 14px; margin-top:14px; font-size:var(--text-m); max-height:260px;
     overflow-y:auto}
   .ob-list .row{display:grid; grid-template-columns:110px 1fr; gap:10px; padding:7px 4px;
     border-bottom:1px dashed var(--border)}
@@ -6084,52 +6089,52 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ob-list .k{color:var(--fg); font-weight:600}
   .ob-list .v{color:var(--muted); line-height:1.45}
   .ob-list kbd{display:inline-block; background:var(--surface2); border:1px solid var(--border);
-    border-radius:5px; padding:1px 6px; font-size:11px; font-family:inherit; color:var(--fg)}
+    border-radius:var(--r-s); padding:1px 6px; font-size:var(--text-s); font-family:inherit; color:var(--fg)}
   .ob-dots{display:flex; gap:8px; justify-content:center; margin:24px 0 18px}
-  .ob-dots i{width:8px; height:8px; border-radius:50%; background:var(--surface2); transition:all .2s}
-  .ob-dots i.on{background:var(--accent); width:22px; border-radius:5px}
+  .ob-dots i{width:8px; height:8px; border-radius:50%; background:var(--surface2); transition:all var(--dur)}
+  .ob-dots i.on{background:var(--accent); width:22px; border-radius:var(--r-s)}
   .ob-nav{display:flex; gap:10px; justify-content:space-between}
   .ob-nav .btn{flex:1; justify-content:center}
 
   /* Toast (statt nativer alert-Box) */
   .toast{position:fixed; left:50%; bottom:26px; transform:translate(-50%,20px);
     background:var(--surface2); color:var(--fg); border:1px solid var(--border);
-    border-radius:11px; padding:11px 18px; font-size:13.5px; font-weight:600;
+    border-radius:var(--r-m); padding:11px 18px; font-size:var(--text-m); font-weight:600;
     box-shadow:0 8px 30px rgba(0,0,0,.5); opacity:0; pointer-events:none;
-    transition:opacity .2s, transform .2s; z-index:80; max-width:80%}
+    transition:opacity var(--dur), transform var(--dur); z-index:80; max-width:80%}
   .toast.show{opacity:1; transform:translate(-50%,0)}
 
   /* Popover (Farbe) */
   .overlay{position:fixed; inset:0; background:rgba(0,0,0,.5); display:none;
     align-items:center; justify-content:center; z-index:50}
   .overlay.show{display:flex}
-  .pop{background:var(--surface); border:1px solid var(--border); border-radius:16px;
+  .pop{background:var(--surface); border:1px solid var(--border); border-radius:var(--r-l);
     padding:20px 22px; width:340px; box-shadow:0 20px 60px rgba(0,0,0,.5)}
-  .pop h3{font-size:15px; margin-bottom:14px}
+  .pop h3{font-size:var(--text-l); margin-bottom:14px}
   .pop .swatches{margin-bottom:16px}
   .pop .actions2{display:flex; gap:9px; justify-content:flex-end}
   .modal-input{width:100%; background:var(--bg); border:1px solid var(--border); color:var(--fg);
-    border-radius:10px; padding:11px 13px; font-family:inherit; font-size:14px; outline:none; margin-bottom:16px}
+    border-radius:var(--r-m); padding:11px 13px; font-family:inherit; font-size:var(--text-m); outline:none; margin-bottom:16px}
   .modal-input:focus{border-color:var(--accent)}
 
   /* eigener Farbwaehler */
   .cpick{margin:14px 0 16px}
-  .cp-sv{position:relative; width:100%; height:132px; border-radius:11px; overflow:hidden;
+  .cp-sv{position:relative; width:100%; height:132px; border-radius:var(--r-m); overflow:hidden;
     cursor:crosshair; touch-action:none}
   .cp-sv-white,.cp-sv-black{position:absolute; inset:0; pointer-events:none}
   .cp-sv-white{background:linear-gradient(90deg,#fff,rgba(255,255,255,0))}
   .cp-sv-black{background:linear-gradient(0deg,#000,rgba(0,0,0,0))}
   .cp-sv-dot{position:absolute; width:15px; height:15px; border-radius:50%; border:2px solid #fff;
     box-shadow:0 0 0 1.5px rgba(0,0,0,.45); transform:translate(-50%,-50%); pointer-events:none}
-  .cp-hue{-webkit-appearance:none; appearance:none; width:100%; height:14px; border-radius:8px;
+  .cp-hue{-webkit-appearance:none; appearance:none; width:100%; height:14px; border-radius:var(--r-m);
     margin:14px 0 0; outline:none; cursor:pointer;
     background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
   .cp-hue::-webkit-slider-thumb{-webkit-appearance:none; width:18px; height:18px; border-radius:50%;
     background:#fff; border:2px solid rgba(0,0,0,.35); cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.5)}
   .cp-foot{display:flex; align-items:center; gap:10px; margin-top:13px}
-  .cp-prev{width:36px; height:36px; border-radius:9px; border:1px solid var(--border); flex:none}
+  .cp-prev{width:36px; height:36px; border-radius:var(--r-m); border:1px solid var(--border); flex:none}
   .cp-hex{flex:1; background:var(--bg); border:1px solid var(--border); color:var(--fg);
-    border-radius:9px; padding:9px 12px; font-family:Consolas,monospace; font-size:14px; outline:none}
+    border-radius:var(--r-m); padding:9px 12px; font-family:Consolas,monospace; font-size:var(--text-m); outline:none}
   .cp-hex:focus{border-color:var(--accent)}
 
   /* ---- Buddy-Tab ---- */
@@ -6146,62 +6151,62 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
      sichtbar (man soll ja sehen was einen erwartet), aber deutlich
      zurueckgenommen und nicht bedienbar - sonst dreht man an Reglern
      ohne Wirkung. */
-  .ba-sub{transition:opacity .18s ease}
+  .ba-sub{transition:opacity var(--dur) ease}
   .ba-sub.off{opacity:.38; filter:grayscale(.75); pointer-events:none}
   .ba-off-hint{display:none; align-items:center; gap:10px; margin:0 0 14px;
-    padding:11px 14px; border-radius:10px;
+    padding:11px 14px; border-radius:var(--r-m);
     background:color-mix(in srgb, var(--accent) 10%, transparent);
     border:1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-    color:var(--text); font-size:13px}
+    color:var(--text); font-size:var(--text-m)}
   .ba-off-hint.show{display:flex}
   .ba-toggle{display:flex; flex-direction:column; align-items:center; gap:6px}
-  .ba-toggle-lbl{font-size:12px; color:var(--muted); letter-spacing:.02em}
+  .ba-toggle-lbl{font-size:var(--text-s); color:var(--muted); letter-spacing:.02em}
   .ba-vis{display:flex; flex-direction:column; gap:10px; margin-bottom:12px}
-  .ba-radio{display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none; font-size:14px}
+  .ba-radio{display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none; font-size:var(--text-m)}
   .ba-radio input{accent-color:var(--accent); width:16px; height:16px}
-  .ba-radio .ba-dim{color:var(--muted); font-style:normal; font-size:12px}
-  .ba-radio .ba-dim code{background:var(--bg); padding:1px 6px; border-radius:4px; border:1px solid var(--border); font-family:Consolas,monospace}
-  .ba-window{display:flex; gap:9px; margin-top:6px; transition:opacity .15s}
+  .ba-radio .ba-dim{color:var(--muted); font-style:normal; font-size:var(--text-s)}
+  .ba-radio .ba-dim code{background:var(--bg); padding:1px 6px; border-radius:var(--r-s); border:1px solid var(--border); font-family:Consolas,monospace}
+  .ba-window{display:flex; gap:9px; margin-top:6px; transition:opacity var(--dur-fast)}
   .ba-window.disabled{opacity:.4; pointer-events:none}
   .ba-window input{flex:1; background:var(--bg); border:1px solid var(--border); color:var(--fg);
-    border-radius:9px; padding:9px 12px; font-family:inherit; font-size:13.5px; outline:none}
+    border-radius:var(--r-m); padding:9px 12px; font-family:inherit; font-size:var(--text-m); outline:none}
   .ba-window input:focus{border-color:var(--accent)}
-  .ba-hint{color:var(--muted); font-size:12px; margin-top:8px}
+  .ba-hint{color:var(--muted); font-size:var(--text-s); margin-top:8px}
   .ba-slider{display:flex; flex-direction:column; gap:6px; margin:12px 0}
-  .ba-slider label{font-size:13px; color:var(--muted); display:flex; justify-content:space-between}
+  .ba-slider label{font-size:var(--text-m); color:var(--muted); display:flex; justify-content:space-between}
   .ba-slider .ba-val{color:var(--fg); font-family:Consolas,monospace}
   .ba-slider input[type=range]{width:100%; accent-color:var(--accent)}
   .ba-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(94px, 1fr)); gap:10px;
     margin-top:8px}
-  .ba-cell{background:var(--bg); border:1px solid var(--border); border-radius:10px;
-    padding:8px; text-align:center; cursor:pointer; transition:transform .08s, border-color .12s}
+  .ba-cell{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-m);
+    padding:8px; text-align:center; cursor:pointer; transition:transform var(--dur-fast), border-color var(--dur-fast)}
   .ba-cell:hover{transform:translateY(-1px); border-color:var(--accent)}
   .ba-cell.active{border-color:var(--accent); box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent)}
   .ba-cell img{width:80px; height:80px; image-rendering:pixelated; image-rendering:crisp-edges;
-    display:block; margin:0 auto; border-radius:6px; background:#14100e}
-  .ba-name{font-size:11px; color:var(--muted); margin-top:6px; text-transform:lowercase; letter-spacing:.02em}
+    display:block; margin:0 auto; border-radius:var(--r-s); background:#14100e}
+  .ba-name{font-size:var(--text-s); color:var(--muted); margin-top:6px; text-transform:lowercase; letter-spacing:.02em}
   .ba-actions{display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:14px}
-  .ba-party{display:flex; align-items:center; gap:10px; font-size:13.5px; color:var(--muted)}
-  .ba-wlist{overflow:auto; max-height:50vh; border:1px solid var(--border); border-radius:10px;
+  .ba-party{display:flex; align-items:center; gap:10px; font-size:var(--text-m); color:var(--muted)}
+  .ba-wlist{overflow:auto; max-height:50vh; border:1px solid var(--border); border-radius:var(--r-m);
     background:var(--bg); margin-bottom:12px}
   .ba-wlist-row{padding:9px 12px; cursor:pointer; border-bottom:1px solid var(--border);
-    font-size:13.5px; color:var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+    font-size:var(--text-m); color:var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .ba-wlist-row:last-child{border-bottom:none}
   .ba-wlist-row:hover{background:var(--surface2)}
   .ba-anchor-row{margin:14px 0 8px; display:flex; align-items:center; gap:16px; flex-wrap:wrap}
-  .ba-anchor-lbl{font-size:13px; color:var(--muted); min-width:100px}
+  .ba-anchor-lbl{font-size:var(--text-m); color:var(--muted); min-width:100px}
   .ba-monitor-tabs{display:flex; gap:6px; flex-wrap:wrap}
-  .ba-monitor-tab{background:var(--bg); border:1px solid var(--border); border-radius:7px;
-    padding:6px 10px; font-size:12px; color:var(--muted); cursor:pointer; font-family:inherit;
-    transition:all .1s}
+  .ba-monitor-tab{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-s);
+    padding:6px 10px; font-size:var(--text-s); color:var(--muted); cursor:pointer; font-family:inherit;
+    transition:all var(--dur-fast)}
   .ba-monitor-tab:hover{border-color:var(--accent); color:var(--fg)}
   .ba-monitor-tab.active{background:var(--accent); color:#fff; border-color:transparent}
   .ba-anchor-grid{display:grid; grid-template-columns:repeat(3, 26px);
     grid-template-rows:repeat(3, 22px); gap:3px}
-  .ba-anchor{background:var(--bg); border:1px solid var(--border); border-radius:6px;
-    cursor:pointer; padding:0; position:relative; transition:all .1s}
+  .ba-anchor{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-s);
+    cursor:pointer; padding:0; position:relative; transition:all var(--dur-fast)}
   .ba-anchor::after{content:""; position:absolute; width:8px; height:8px; border-radius:2px;
-    background:var(--muted); top:50%; left:50%; transform:translate(-50%,-50%); transition:background .1s}
+    background:var(--muted); top:50%; left:50%; transform:translate(-50%,-50%); transition:background var(--dur-fast)}
   .ba-anchor:hover{border-color:var(--accent)}
   .ba-anchor:hover::after{background:var(--accent)}
   .ba-anchor:nth-child(1)::after{left:16%; top:16%; transform:none}
@@ -6213,29 +6218,29 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ba-anchor:nth-child(7)::after{left:16%; top:auto; bottom:16%; transform:none}
   .ba-anchor:nth-child(8)::after{left:50%; top:auto; bottom:16%; transform:translate(-50%,0)}
   .ba-anchor:nth-child(9)::after{left:auto; right:16%; top:auto; bottom:16%; transform:none}
-  .ba-pos-hint{color:var(--muted); font-size:12.5px}
-  .ba-pos-hint code{background:var(--bg); padding:2px 8px; border-radius:5px; border:1px solid var(--border); color:var(--fg)}
+  .ba-pos-hint{color:var(--muted); font-size:var(--text-m)}
+  .ba-pos-hint code{background:var(--bg); padding:2px 8px; border-radius:var(--r-s); border:1px solid var(--border); color:var(--fg)}
   .ba-frame-row{display:flex; align-items:center; gap:20px; margin:14px 0 6px; flex-wrap:wrap}
   .ba-frame-styles{display:flex; align-items:center; gap:8px}
-  .ba-frame-lbl{font-size:13.5px; color:var(--fg); margin-right:4px}
-  .ba-style{background:var(--bg); border:1px solid var(--border); color:var(--fg); border-radius:7px;
-    padding:6px 12px; font-family:inherit; font-size:13px; cursor:pointer; transition:all .1s}
+  .ba-frame-lbl{font-size:var(--text-m); color:var(--fg); margin-right:4px}
+  .ba-style{background:var(--bg); border:1px solid var(--border); color:var(--fg); border-radius:var(--r-s);
+    padding:6px 12px; font-family:inherit; font-size:var(--text-m); cursor:pointer; transition:all var(--dur-fast)}
   .ba-style:hover{border-color:var(--accent)}
   .ba-style.active{background:var(--accent); color:#fff; border-color:transparent}
-  .ba-frame-colors{display:flex; gap:6px; transition:opacity .15s}
+  .ba-frame-colors{display:flex; gap:6px; transition:opacity var(--dur-fast)}
   .ba-frame-colors.dim{opacity:.35; pointer-events:none}
-  .ba-fc{width:22px; height:22px; border-radius:6px; cursor:pointer; border:2px solid transparent;
-    transition:transform .13s ease, box-shadow .13s ease}
+  .ba-fc{width:22px; height:22px; border-radius:var(--r-s); cursor:pointer; border:2px solid transparent;
+    transition:transform var(--dur-fast) ease, box-shadow var(--dur-fast) ease}
   .ba-fc:hover{transform:scale(1.2);
     box-shadow:0 0 0 2px rgba(255,255,255,.45), 0 4px 12px rgba(0,0,0,.5)}
   .ba-fc:active{transform:scale(1.05); transition-duration:.05s}
   .ba-fc:hover{transform:scale(1.15)}
   .ba-fc.active{border-color:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.4)}
-  .ba-frame-label{margin:6px 0 6px; transition:opacity .15s}
+  .ba-frame-label{margin:6px 0 6px; transition:opacity var(--dur-fast)}
   .ba-frame-label.hidden{display:none}
-  .ba-frame-label label{font-size:13px; color:var(--muted); display:flex; align-items:center; gap:10px}
+  .ba-frame-label label{font-size:var(--text-m); color:var(--muted); display:flex; align-items:center; gap:10px}
   .ba-frame-label input{background:var(--bg); border:1px solid var(--border); color:var(--fg);
-    border-radius:8px; padding:6px 10px; font-family:Consolas,monospace; font-size:13px;
+    border-radius:var(--r-m); padding:6px 10px; font-family:Consolas,monospace; font-size:var(--text-m);
     letter-spacing:.05em; outline:none; width:160px; text-transform:uppercase}
   .ba-frame-label input:focus{border-color:var(--accent)}
 </style>
