@@ -3381,20 +3381,39 @@ class LimitResetToast:
             pass
         root.configure(bg=self._BG_KEY)
 
-        # Card selbst ohne Schatten-Rand: Fenster = Card-Bounds
-        W, H = 300, 78
+        # Size follows the display scaling and the text. The fonts are given
+        # in points and grow with Windows' scaling (125 %, 150 %), the card
+        # used to be a fixed 300 x 78 pixels - so at higher scaling the text
+        # was cut off or ran over the edge.
+        try:
+            f = max(1.0, float(root.winfo_fpixels("1i")) / 96.0)
+        except Exception:
+            f = 1.0
+        title_font = ("Segoe UI Semibold", 10)
+        sub_font = ("Segoe UI", 9)
+        try:
+            import tkinter.font as tkfont
+            text_w = max(tkfont.Font(root=root, font=title_font).measure(title),
+                         tkfont.Font(root=root, font=sub_font).measure(subtitle))
+        except Exception:
+            text_w = int(256 * f)
+        px = lambda v: int(round(v * f))
+        tx = px(44)
+        W = max(px(300), tx + text_w + px(30))
+        H = px(78)
         try:
             sw = root.winfo_screenwidth()
         except Exception:
             sw = 1920
-        target_x = sw - W - 28
-        target_y = 40
+        W = min(W, sw - px(56))
+        target_x = sw - W - px(28)
+        target_y = px(40)
         try:
             sh = root.winfo_screenheight()
         except Exception:
             sh = 1080
         target_y = _dodge_y(target_x, target_y, W, H, avoid, sh)
-        start_x = sw + 20
+        start_x = sw + px(20)
         root.geometry(f"{W}x{H}+{start_x}+{target_y}")
 
         cv = tk.Canvas(root, width=W, height=H,
@@ -3411,28 +3430,27 @@ class LimitResetToast:
             card_fill = self._CARD_HOVER if hover else self._CARD
             # Karte mit Rundungen
             state["card_id"] = self._rounded_rect(
-                cv, 0, 0, W, H, 12, fill=card_fill)
-            # Kleiner cleaner Orange-Dot links (kein Text/Icon drin)
-            cx, cy = 24, H // 2
-            r_outer, r_inner = 9, 5
+                cv, 0, 0, W, H, px(12), fill=card_fill)
+            # Small orange dot on the left (no text or icon in it)
+            cx, cy = px(24), H // 2
+            r_outer, r_inner = px(9), px(5)
             cv.create_oval(cx - r_outer, cy - r_outer,
                            cx + r_outer, cy + r_outer,
                            fill=self._ACCENT_SOFT, outline="")
             cv.create_oval(cx - r_inner, cy - r_inner,
                            cx + r_inner, cy + r_inner,
                            fill=self._ACCENT, outline="")
-            # Text-Block
-            tx = 44
+            # Text block
             cv.create_text(
-                tx, 26, text=title, anchor="w",
-                font=("Segoe UI Semibold", 10), fill=self._TITLE)
+                tx, px(26), text=title, anchor="w",
+                font=title_font, fill=self._TITLE)
             cv.create_text(
-                tx, 48, text=subtitle, anchor="w",
-                font=("Segoe UI", 9), fill=self._SUBTLE)
-            # Close-Button oben rechts
+                tx, px(48), text=subtitle, anchor="w",
+                font=sub_font, fill=self._SUBTLE)
+            # Close button top right
             close_col = self._CLOSE_HOVER if hover else self._CLOSE
             cv.create_text(
-                W - 14, 12, text="✕", font=("Segoe UI", 9),
+                W - px(14), px(12), text="✕", font=sub_font,
                 fill=close_col)
 
         _redraw(False)
