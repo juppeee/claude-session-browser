@@ -102,7 +102,7 @@ Source: "dist\ClaudeSessionBrowser\_internal\*"; DestDir: "{app}\_internal"; Fla
 Source: "dist\csb_updater.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace
 ; Status line helper. The app copies it to ~/.claude/csb/ when the user turns
 ; on "Take usage from Claude Code"; this is the source of that copy.
-Source: "dist\csb_statusline.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\csb_statusline\*"; DestDir: "{app}\statusline"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -122,6 +122,11 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \
 ; Indem der Installer selbst die App startet ist der Batch egal.
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; \
     Flags: nowait postinstall
+
+[InstallDelete]
+; 1.8.1 shipped the status line helper as a single file next to the app;
+; since then it is a folder (statusline\).
+Type: files; Name: "{app}\csb_statusline.exe"
 
 [UninstallRun]
 ; Alte Runner-Instanz beenden bevor Dateien geloescht werden (verhindert Lock)

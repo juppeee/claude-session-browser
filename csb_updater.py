@@ -31,6 +31,11 @@ def log(msg):
     line = f"[{timestamp}] {msg}\n"
     print(line, end="")
     try:
+        # Keep the log small: it is appended to on every update, forever.
+        # Past 256 KB only the newer half is kept.
+        if log_file.exists() and log_file.stat().st_size > 256 * 1024:
+            tail = log_file.read_bytes()[-128 * 1024:]
+            log_file.write_bytes(tail[tail.find(b"\n") + 1:])
         with open(log_file, "a", encoding="utf-8") as f:
             f.write(line)
     except:
