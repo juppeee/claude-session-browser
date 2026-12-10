@@ -6147,6 +6147,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
      zurueckgenommen und nicht bedienbar - sonst dreht man an Reglern
      ohne Wirkung. */
   .ba-sub{transition:opacity .18s ease}
+  .store-intro{display:flex; gap:12px; align-items:baseline; flex-wrap:wrap;
+    color:var(--muted); margin:0 2px 14px}
+  .linkbtn{background:none; border:none; padding:0; color:var(--accent2);
+    font:inherit; cursor:pointer}
+  .linkbtn:hover{text-decoration:underline}
+  .store-row{display:flex; gap:18px; align-items:flex-start}
+  .store-text{flex:1; min-width:0}
+  .store-text .sub{margin-bottom:8px}
+  .store-text .desc{color:var(--muted); font-size:12.5px; margin-top:2px}
+  .store-act{display:flex; gap:10px; align-items:center; flex:none}
   .ba-sub.off{opacity:.38; filter:grayscale(.75); pointer-events:none}
   .ba-off-hint{display:none; align-items:center; gap:10px; margin:0 0 14px;
     padding:11px 14px; border-radius:10px;
@@ -7178,37 +7188,53 @@ registerView({
 // Zeigt den Katalog und was davon installiert ist. Installiert wird nur aus
 // dem Katalog: die Pruefsumme steht dort, und ohne sie geht nichts.
 let STORE = {plugins: [], error: '', safe_mode: false};
+// What a permission means for the user, in their words instead of the
+// manifest's ("native" told nobody anything).
+const PLUGIN_RECHTE = {
+  usage: ()=>t('deine Auslastung lesen'),
+  sessions: ()=>t('deine Sessionliste lesen'),
+  network: ()=>t('ins Internet gehen'),
+  native: ()=>t('eigenen Code auf deinem PC ausführen'),
+};
 function storeKarte(p){
-  const rechte = (p.permissions||[]).length
-    ? `<div class="desc">${esc(t('Braucht: {rechte}', {rechte: p.permissions.join(', ')}))}</div>` : '';
-  const stand = p.installed
-    ? `<span class="badge">${esc(t('Version {v} installiert', {v: p.installed}))}</span>`
-    : (p.latest ? `<span class="badge">${esc(t('Version {v} verfügbar', {v: p.latest}))}</span>` : '');
+  const rechte = (p.permissions||[]).map(r => PLUGIN_RECHTE[r] ? PLUGIN_RECHTE[r]() : r);
+  const meta = [];
+  if(p.author) meta.push(t('von {autor}', {autor: '@' + p.author}));
+  if(p.installed) meta.push(t('Version {v} installiert', {v: p.installed}));
+  else if(p.latest) meta.push(t('Version {v}', {v: p.latest}));
   const hinweis = p.error
     ? `<div class="warnnote">${ic('warn')}<span>${esc(t('Nicht geladen: {grund}', {grund: p.error}))}</span></div>`
     : (!p.latest && p.installed ? `<div class="desc">${esc(t('Von Hand abgelegt'))}</div>` : '');
   const knopf = [];
-  if(p.update) knopf.push(`<button class="btn accent" onclick="storeInstall('${esc(p.id)}')">${esc(t('Aktualisieren'))}</button>`);
+  if(p.update) knopf.push(`<button class="btn accent" onclick="storeInstall('${esc(p.id)}')">${esc(t('Auf {v} aktualisieren', {v: p.latest}))}</button>`);
   else if(!p.installed && p.installable) knopf.push(`<button class="btn accent" onclick="storeInstall('${esc(p.id)}')">${esc(t('Installieren'))}</button>`);
   if(p.installed) knopf.push(`<button class="btn" onclick="storeRemove('${esc(p.id)}')">${esc(t('Entfernen'))}</button>`);
   const schalter = p.installed
-    ? `<div class="toggle ${p.enabled?'on':''}" onclick="storeToggle('${esc(p.id)}', this)"></div>` : '';
-  return `<div class="card">
-      <h2>${esc(p.name)}</h2>
-      <div class="sub">${esc(p.description||'')}</div>
-      <div class="row2">
-        <div><div class="lbl">${esc(p.author ? '@'+p.author : '')}</div>${rechte}${hinweis}
-          <div class="field">${knopf.join('')}</div></div>
-        <div>${stand}${schalter}</div>
+    ? `<div class="toggle ${p.enabled?'on':''}" title="${esc(t('Ein/Aus'))}" onclick="storeToggle('${esc(p.id)}', this)"></div>` : '';
+  // Name, what it does and who made it on the left; what you can do with it
+  // on the right, next to each other - the action used to sit under the
+  // author and the version at the far other end.
+  return `<div class="card store-card">
+      <div class="store-row">
+        <div class="store-text">
+          <h2>${esc(p.name)}</h2>
+          <div class="sub">${esc(p.description||'')}</div>
+          <div class="desc">${esc(meta.join(' · '))}</div>
+          ${rechte.length ? `<div class="desc">${esc(t('Darf: {rechte}', {rechte: rechte.join(', ')}))}</div>` : ''}
+          ${hinweis}
+        </div>
+        <div class="store-act">${knopf.join('')}${schalter}</div>
       </div>
     </div>`;
 }
 function renderStore(){
   const box = document.getElementById('store-panel');
   if(!box) return;
-  const kopf = `<div class="card">
-      <div class="sub">${esc(t('Mini-Werkzeuge für den Session Browser. Nur geprüfte Plugins aus unserem Katalog.'))}</div>
-      <div class="field"><button class="btn" onclick="storeLaden(true)">${esc(t('Katalog neu laden'))}</button></div>
+  // The catalog is fetched on opening; reloading it by hand is rarely
+  // needed, so it is a quiet link next to the intro instead of a button.
+  const kopf = `<div class="store-intro">
+      <span>${esc(t('Mini-Werkzeuge für den Session Browser. Nur geprüfte Plugins aus unserem Katalog.'))}</span>
+      <button class="linkbtn" onclick="storeLaden(true)">${esc(t('Katalog neu laden'))}</button>
     </div>`;
   const meldung = STORE.safe_mode
     ? `<div class="card"><div class="warnnote">${ic('warn')}<span>${esc(t('Plugins sind aus: die App wurde mit gedrückter Shift-Taste gestartet.'))}</span></div></div>`
