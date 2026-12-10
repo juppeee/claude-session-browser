@@ -286,8 +286,14 @@ jobs:
           curl -fsSL "$dl/ClaudeSessionBrowser-Setup.exe" -o /tmp/setup.exe
           echo "$setup_sha  /tmp/setup.exe" | sha256sum -c -
           # Notes: the tag message, or a plain line if the tag has none.
-          sha=$(gh api "repos/${REPO}/git/ref/tags/${tag}" --jq .object.sha)
-          notes=$(gh api "repos/${REPO}/git/tags/${sha}" --jq .message 2>/dev/null || true)
+          # A lightweight tag points at a commit, and asking for it as a tag
+          # object returns the 404 body on stdout - so only an annotated tag
+          # is asked, and a failed request leaves the notes empty.
+          ref=$(gh api "repos/${REPO}/git/ref/tags/${tag}")
+          notes=""
+          if [ "$(jq -r .object.type <<<"$ref")" = tag ]; then
+            notes=$(gh api "repos/${REPO}/git/tags/$(jq -r .object.sha <<<"$ref")" --jq .message 2>/dev/null) || notes=""
+          fi
           [ -n "$notes" ] || notes="Test build ${version}."
           git clone --quiet "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" beta
           cd beta
