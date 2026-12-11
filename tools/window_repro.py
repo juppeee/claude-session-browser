@@ -102,14 +102,18 @@ def main():
     tray = [w for w in windows_of(app.pid) if "SystemTrayIcon" in w[2]]
     print("tray windows:", tray)
     if tray:
-        user32.PostMessageW(tray[0][0], 0x400 + 11, 0, 0x0202); time.sleep(4)  # left click
+        for t in tray:   # left click on every tray window of the app
+            user32.PostMessageW(t[0], 0x400 + 11, 0, 0x0202)
+        time.sleep(4)
         note("4-opened-from-tray", main_h)
         time.sleep(3)
         note("5-after-3s", main_h)
         user32.PostMessageW(main_h, 0x0010, 0, 0); time.sleep(2)
         note("6-closed-again", main_h)
-    second = subprocess.Popen([sys.executable, os.path.join(REPO, "claude_sessions.py")], env=env)
-    second.wait(timeout=60); time.sleep(4)
+    second = subprocess.run([sys.executable, os.path.join(REPO, "claude_sessions.py")], env=env,
+                            capture_output=True, text=True, timeout=90)
+    print("second start exit", second.returncode, second.stdout[-800:], second.stderr[-1500:])
+    time.sleep(4)
     note("7-second-start", main_h)
     with open(os.path.join(OUT, "states.json"), "w") as f:
         json.dump(log, f, indent=1)
