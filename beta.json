@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3-beta.9",
-  "notes": "The window comes back from the tray where and as big as it was (Windows' own window placement is put back), and its size is saved on every close. Also everything from beta.8.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.9",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.9/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.9/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "394b173aca8342c8cfab7c4e6a5e171a63f9a890378eece4fc8fc149f4f8c5ec",
-  "sha256": "ff771f05d8b8541a72a73cf8bb038600c319ea82078ef453d3556c7477af515c"
+  "version": "1.8.3-beta.10",
+  "notes": "A window flagged maximised but shown small is maximised again when it comes back from the tray; the log records what the window does. Fewer Clawdmeter reconnect lines in the log. Also everything from beta.9.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.10",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.10/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.10/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "e8949592f684cb4a3e577c3a134165a1fffeb8b3fb86d6e9375f8056a57a8ac4",
+  "sha256": "61a366fe47729dba4a88289396de7ce5a17a0cdb2985dd046b7528c5c6642644"
 }
