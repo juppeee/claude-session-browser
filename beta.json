@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3-beta.10",
-  "notes": "A window flagged maximised but shown small is maximised again when it comes back from the tray; the log records what the window does. Fewer Clawdmeter reconnect lines in the log. Also everything from beta.9.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.10",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.10/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.10/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "e8949592f684cb4a3e577c3a134165a1fffeb8b3fb86d6e9375f8056a57a8ac4",
-  "sha256": "61a366fe47729dba4a88289396de7ce5a17a0cdb2985dd046b7528c5c6642644"
+  "version": "1.8.3-beta.11",
+  "notes": "A window that went to the tray maximised and came back minimised is maximised again instead of restored to its small size. More log lines for the way back. Also everything from beta.10.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.11",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.11/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.11/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "8bd8b466de86b78646ba759e8de3b10a5d22a3c676c32229383d99c64007feeb",
+  "sha256": "31daa487733eb30bf7641e9b1bffcd2a79bab0cea2888583463849dfe50c710e"
 }
