@@ -101,8 +101,15 @@ def main():
     note("1-started", main_h)
     user32.ShowWindow(main_h, 3); time.sleep(2)            # SW_MAXIMIZE
     note("2-maximised", main_h)
-    user32.PostMessageW(main_h, 0x0010, 0, 0); time.sleep(2)   # WM_CLOSE
-    note("3-closed-to-tray", main_h)
+    # Click the real X button with the mouse, the way the user closes it.
+    rc = (ctypes.c_long * 4)(); user32.GetWindowRect(main_h, ctypes.byref(rc))
+    user32.SetForegroundWindow(main_h); time.sleep(0.5)
+    user32.SetCursorPos(rc[2] - 30, rc[1] + 20); time.sleep(0.3)
+    user32.mouse_event(0x0002, 0, 0, 0, 0); time.sleep(0.05)   # left down
+    user32.mouse_event(0x0004, 0, 0, 0, 0)                     # left up
+    for i in range(6):
+        time.sleep(0.5)
+        note(f"3-after-x-click-{i}", main_h)
     tray = [w for w in windows_of(app.pid) if "SystemTrayIcon" in w[2]]
     print("tray windows:", tray)
     if tray:
