@@ -321,6 +321,13 @@ def discover_address(preferred: str | None = None) -> str | None:
 _REQUEST_ID = re.compile(r"req_[A-Za-z0-9]+")
 
 
+def _worth_logging(attempt: int) -> bool:
+    """With the device away the link retries every half minute, all day.
+    Logging each attempt filled the 1.5 MB of log within a day and pushed
+    everything else out. The first attempts are logged, then every 20th."""
+    return attempt <= 3 or attempt % 20 == 0
+
+
 def _log_compare_text(msg: str) -> str:
     """What _log_change compares: the message without request ids."""
     return _REQUEST_ID.sub("req_*", msg)
@@ -535,9 +542,10 @@ class ClawdmeterLink:
                     pick += 1
                 self._set(connected=False, last_error=_fehlertext(e))
                 wait = RETRY_BACKOFF[min(fails - 1, len(RETRY_BACKOFF) - 1)]
-                self._log(f"Clawdmeter-Verbindung verloren "
-                          f"(Fehlschlag {fails}, naechster Versuch in {wait}s): "
-                          f"{type(e).__name__}: {e!r}")
+                if _worth_logging(fails):
+                    self._log(f"Clawdmeter-Verbindung verloren "
+                              f"(Fehlschlag {fails}, naechster Versuch in {wait}s): "
+                              f"{type(e).__name__}: {e!r}")
                 await self._sleep(wait)
 
     async def _session(self, address: str) -> None:
@@ -563,8 +571,11 @@ class ClawdmeterLink:
         # frische Lesen allein behebt eine haengende Windows-Liste nicht -
         # mit alter Firmware bleibt sie unvollstaendig.)
         frisch = self._fresh_services
-        self._log(f"Verbinde mit {address} (timeout {timeout}s"
-                  f"{', Dienste frisch lesen' if frisch else ''})")
+        with self._lock:
+            versuch = int(self._status.get("attempt") or 1)
+        if _worth_logging(versuch):
+            self._log(f"Verbinde mit {address} (timeout {timeout}s"
+                      f"{', Dienste frisch lesen' if frisch else ''})")
         async with BleakClient(
                 _ble_target(address), timeout=timeout,
                 winrt={"use_cached_services": False} if frisch else {},
