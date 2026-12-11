@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3-beta.8",
-  "notes": "Onboarding in three steps instead of six, without emoji. Also everything from beta.7: design steps (store, dialogs, headers, type scale), maximised window from the tray, empty window fix, settings jump bar, fresh-install note.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.8",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.8/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.8/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "6a2928a4f3adf0ad34c48b576460065623f685d8ee632845bd0c69dca3d1c7cb",
-  "sha256": "b1f6af6bf5d13534b297cf5972851fa722b51077af7b204152a84f38a3751389"
+  "version": "1.8.3-beta.9",
+  "notes": "The window comes back from the tray where and as big as it was (Windows' own window placement is put back), and its size is saved on every close. Also everything from beta.8.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.9",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.9/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.9/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "394b173aca8342c8cfab7c4e6a5e171a63f9a890378eece4fc8fc149f4f8c5ec",
+  "sha256": "ff771f05d8b8541a72a73cf8bb038600c319ea82078ef453d3556c7477af515c"
 }
