@@ -78,6 +78,8 @@ class WindowRepaint(unittest.TestCase):
         patcher = mock.patch("clawdmeter.file_log", self.logged.append)
         patcher.start()
         self.addCleanup(patcher.stop)
+        cs._TRAY_STATE.clear()
+        self.addCleanup(cs._TRAY_STATE.clear)
         self.form = Form()
         self.assertTrue(cs._webview_memory_saver(
             types.SimpleNamespace(native=self.form)))
@@ -90,25 +92,22 @@ class WindowRepaint(unittest.TestCase):
             else:
                 sys.modules[k] = v
 
-    def test_hide_and_show(self):
+    def test_hide_keeps_the_control_and_lowers_memory(self):
+        # The control stays visible with the window hidden: hiding it was
+        # what every "comes back small" trip had in common.
         self.form.Visible = False
         self.form.VisibleChanged.fire()
-        self.assertFalse(self.wv.Visible)
+        self.assertTrue(self.wv.Visible)
         self.assertEqual(self.wv.CoreWebView2.MemoryUsageTargetLevel, "low")
         self.form.Visible = True
         self.form.VisibleChanged.fire()
-        self.assertTrue(self.wv.Visible)
         self.assertEqual(self.wv.CoreWebView2.MemoryUsageTargetLevel, "normal")
-        # repainted: bounds changed and put back
-        self.assertEqual(self.wv.sizes[-2:], [(800, 599), (800, 600)])
+        self.assertEqual(self.wv.sizes, [])          # nothing to repaint
 
-    def test_shown_without_visible_changed(self):
-        self.form.Visible = False
-        self.form.VisibleChanged.fire()
-        self.form.Visible = True          # ShowWindow from the other process
+    def test_control_hidden_the_old_way_is_shown_again(self):
+        self.wv.Visible = False               # as 1.8.2 left it
         self.form.Activated.fire()
         self.assertTrue(self.wv.Visible)
-        self.assertEqual(self.wv.CoreWebView2.MemoryUsageTargetLevel, "normal")
         self.assertEqual(self.wv.sizes[-1], (800, 600))
         self.assertIn("window: control was still hidden (activated)", self.logged)
 
