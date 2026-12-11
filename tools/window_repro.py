@@ -112,6 +112,14 @@ def main():
         note(f"3-after-x-click-{i}", main_h)
     # The maintainer's way back: a second start (taskbar / desktop icon)
     # while the window sits maximised in the tray.
+    info_path = os.path.join(env["LOCALAPPDATA"], "ClaudeSessionBrowser.instance.json")
+    try:
+        print("instance info:", open(info_path).read())
+    except OSError as e:
+        print("instance info missing:", e)
+    print("first pid:", app.pid)
+    print(subprocess.run(["tasklist", "/FI", "IMAGENAME eq ClaudeSessionBrowser.exe"],
+                         capture_output=True, text=True).stdout)
     second = subprocess.Popen(CMD, env=env)
     for i in range(6):
         time.sleep(1)
