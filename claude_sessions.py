@@ -3726,11 +3726,22 @@ class TrayManager:
                 minimised = bool(ctypes.windll.user32.IsIconic(hwnd))
             except Exception:
                 pass
+        _window_log(f"open from tray menu/icon: minimised={minimised}, "
+                    f"placement {_get_placement(hwnd)}")
         if minimised:
-            try:
-                win.restore()
-            except Exception:
-                pass
+            pl = _TRAY_STATE.get("placement")
+            if pl and pl[0] == 3 and hwnd:
+                # restore() brings a minimised window back to its normal
+                # size; it went to the tray maximised, so maximise it.
+                try:
+                    ctypes.windll.user32.ShowWindow(hwnd, 3)   # SW_MAXIMIZE
+                except Exception:
+                    pass
+            else:
+                try:
+                    win.restore()
+                except Exception:
+                    pass
         # Escape hatch: if the window is outside all screens or sticks out at
         # the top (monitor unplugged, layout changed), "Open" puts it back.
         # Otherwise it would be out of reach from the tray menu. Only if no
@@ -9503,9 +9514,14 @@ def restore_window_state():
         return
     hwnd = _own_window_hwnd()
     now = _get_placement(hwnd)
-    SW_SHOWMINIMIZED = 2
-    if not now or now[0] == SW_SHOWMINIMIZED:
+    if not now:
+        _window_log("back from tray: no placement")
         return
+    # The log from beta.10 showed it: a window that went to the tray
+    # maximised wrote no line at all on its way back - it came back
+    # minimised (showCmd 2), this check gave up, and restoring it from
+    # there gave its normal, small size. Minimised is now put back like any
+    # other difference.
     was_max = want[0] == 3          # SW_SHOWMAXIMIZED
     is_max = now[0] == 3
     # A few lines per trip, to see what the window really does after showing.

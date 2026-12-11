@@ -142,9 +142,10 @@ class WindowRepaint(unittest.TestCase):
         put = self.run_trip((1, (10, 10, 800, 600)), (1, (10, 10, 800, 600)))
         self.assertEqual(put, [])
 
-    def test_minimised_window_is_left_alone(self):
+    def test_window_that_comes_back_minimised_is_maximised(self):
+        # beta.10 log: went to the tray maximised, came back minimised.
         put = self.run_trip((3, (10, 10, 800, 600)), (2, (10, 10, 800, 600)))
-        self.assertEqual(put, [])
+        self.assertEqual(put, [(3, (10, 10, 800, 600))])
 
     def test_flagged_maximised_but_small_is_maximised_again(self):
         # What the log showed: placement still "maximised", window small.

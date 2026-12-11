@@ -47,6 +47,16 @@ class TrayOpen(unittest.TestCase):
         calls, fit = self.open_with(42, user32(zoomed=True))
         self.assertEqual(calls, ["show"])
 
+    def test_minimised_after_maximised_tray_trip_is_maximised(self):
+        shown = []
+        u32 = types.SimpleNamespace(IsIconic=lambda h: True, IsZoomed=lambda h: False,
+                                    ShowWindow=lambda h, c: shown.append(c))
+        with mock.patch.dict(cs._TRAY_STATE, {"placement": (3, (0, 0, 800, 600))}), \
+                mock.patch.object(cs, "restore_window_state"):
+            calls, fit = self.open_with(42, u32)
+        self.assertEqual(calls, ["show"])      # no restore(): that gives the small size
+        self.assertEqual(shown, [3])
+
     def test_minimised_is_restored(self):
         calls, fit = self.open_with(42, user32(iconic=True))
         self.assertEqual(calls, ["show", "restore"])
