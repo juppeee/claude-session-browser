@@ -9407,11 +9407,58 @@ def remember_window_state(win=None):
     """Called right before the window is hidden to the tray."""
     hwnd = _own_window_hwnd()
     pl = _get_placement(hwnd)
+    prev = _TRAY_STATE.get("placement")
+    if (prev and prev[0] == 3 and pl and pl[0] != 3 and not _TRAY_STATE.get("until")
+            and time.monotonic() - _TRAY_STATE.get("hidden_at", 0) < 60):
+        # Hidden maximised a moment ago and never opened since, yet now
+        # normal-sized: it came back by itself (see _watch_hidden). Keep
+        # "maximised" for the next Open.
+        _window_log(f"to tray again without being opened, keeping {prev}")
+        pl = prev
+    _TRAY_STATE["hidden_at"] = time.monotonic()
     _TRAY_STATE["placement"] = pl
     _TRAY_STATE.pop("until", None)
     _TRAY_STATE["logged"] = 0
     _TRAY_STATE["remaxed"] = False
     _window_log(f"to tray, placement {pl}, on screen {_window_rect(hwnd)}")
+
+
+def _watch_hidden(win):
+    """Make sure a window sent to the tray stays hidden.
+
+    The log from beta.11 showed a pattern on one machine: every X on a
+    maximised window was followed seconds later by a second X on the same
+    window at its normal size - with no way back from the tray in between.
+    So the window did not stay hidden: it came straight back, restored to
+    its small size. If that happens within 2 seconds, it is hidden again
+    (once), and the remembered placement still says "maximised", so the
+    next Open shows it maximised."""
+    hwnd = _own_window_hwnd()
+    if not hwnd or not _IS_WIN:
+        return
+
+    def watch():
+        user32 = ctypes.windll.user32
+        for _ in range(20):
+            time.sleep(0.1)
+            if not _TRAY_STATE.get("placement"):
+                return                      # opened again on purpose
+            if user32.IsWindowVisible(hwnd):
+                _window_log(f"came back right after hiding: placement "
+                            f"{_get_placement(hwnd)}, on screen {_window_rect(hwnd)}")
+                if _TRAY_STATE.get("until"):
+                    return                  # it was opened (restore ran)
+                _TRAY_STATE["rehiding"] = True
+                try:
+                    win.hide()
+                    _window_log("hidden again")
+                except Exception as e:
+                    _window_log(f"hiding again failed: {e}")
+                finally:
+                    _TRAY_STATE["rehiding"] = False
+                return
+
+    threading.Thread(target=watch, name="TrayWatch", daemon=True).start()
 
 
 def restore_window_state():
@@ -9756,11 +9803,13 @@ def main():
         if (api.settings.get("close_to_tray", True)
                 and not _quit_wanted["v"]
                 and tray.icon is not None):
-            remember_window_state(win)
+            if not _TRAY_STATE.get("rehiding"):
+                remember_window_state(win)
             try:
                 win.hide()
             except Exception:
                 pass
+            _watch_hidden(win)
             return False
         return True
 
