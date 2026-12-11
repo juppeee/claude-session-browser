@@ -25,3 +25,19 @@ jobs:
         with:
           name: repro-out
           path: repro-out
+      - name: Install the test version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.8.3-beta.10 -R ${{ github.repository }} -p ClaudeSessionBrowser-Setup.exe -D dl
+          Start-Process dl\ClaudeSessionBrowser-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\csbapp' -Wait
+          Start-Sleep 5
+          Stop-Process -Name ClaudeSessionBrowser -Force -ErrorAction SilentlyContinue
+          Get-ChildItem C:\csbapp | Select-Object -First 5
+      - name: Run repro on the installed exe
+        run: python tools/window_repro.py repro-exe C:\csbapp\ClaudeSessionBrowser.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: repro-exe
+          path: repro-exe

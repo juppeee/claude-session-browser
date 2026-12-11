@@ -19,6 +19,10 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = sys.argv[1] if len(sys.argv) > 1 else "repro-out"
 os.makedirs(OUT, exist_ok=True)
 TITLE = "claude session browser"
+# Optional: path of an installed ClaudeSessionBrowser.exe to test instead of
+# running from source.
+EXE = sys.argv[2] if len(sys.argv) > 2 else None
+CMD = [EXE] if EXE else [sys.executable, os.path.join(REPO, "claude_sessions.py")]
 
 
 class WP(ctypes.Structure):
@@ -77,7 +81,7 @@ def main():
                 "win_w": 900, "win_h": 600, "win_x": 150, "win_y": 100}
     with open(os.path.join(home, ".claude", "session_browser_settings.json"), "w") as f:
         json.dump(settings, f)
-    app = subprocess.Popen([sys.executable, os.path.join(REPO, "claude_sessions.py")], env=env)
+    app = subprocess.Popen(CMD, env=env)
     log = []
 
     def note(step, h):
@@ -110,7 +114,7 @@ def main():
         note("5-after-3s", main_h)
         user32.PostMessageW(main_h, 0x0010, 0, 0); time.sleep(2)
         note("6-closed-again", main_h)
-    second = subprocess.run([sys.executable, os.path.join(REPO, "claude_sessions.py")], env=env,
+    second = subprocess.run(CMD, env=env,
                             capture_output=True, text=True, timeout=90)
     print("second start exit", second.returncode, second.stdout[-800:], second.stderr[-1500:])
     time.sleep(4)
