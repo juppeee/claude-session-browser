@@ -112,11 +112,21 @@ def main():
         note(f"3-after-x-click-{i}", main_h)
     # The maintainer's way back: a second start (taskbar / desktop icon)
     # while the window sits maximised in the tray.
-    second = subprocess.run(CMD, env=env, capture_output=True, text=True, timeout=90)
-    print("second start exit", second.returncode)
-    for i in range(4):
+    second = subprocess.Popen(CMD, env=env)
+    for i in range(6):
         time.sleep(1)
         note(f"4-second-start-{i}", main_h)
+        print("  first alive:", app.poll() is None, " second alive:", second.poll() is None,
+              " second's windows:", [(w[1], w[2][:20]) for w in windows_of(second.pid)][:3])
+    if app.poll() is not None:
+        print("FIRST INSTANCE WAS ENDED BY THE SECOND START")
+        ws = [w for w in windows_of(second.pid) if w[1].strip().lower() == TITLE]
+        if ws:
+            main_h = ws[0][0]
+            note("4b-second-instance-window", main_h)
+            app = second
+    elif second.poll() is None:
+        second.kill()
     # Close again and come back through the tray icon.
     user32.PostMessageW(main_h, 0x0010, 0, 0); time.sleep(2)
     note("5-closed-again", main_h)
