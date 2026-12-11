@@ -3714,6 +3714,16 @@ class TrayManager:
         if not win:
             return
         hwnd = _own_window_hwnd()
+        pl = _TRAY_STATE.get("placement")
+        if hwnd and pl and pl[0] == 3:
+            # Went to the tray maximised: show it maximised right away.
+            # Shown through WinForms it came up at its normal size first on
+            # the maintainer's machine and was only maximised afterwards.
+            try:
+                if not ctypes.windll.user32.IsWindowVisible(hwnd):
+                    ctypes.windll.user32.ShowWindow(hwnd, 3)   # SW_SHOWMAXIMIZED
+            except Exception:
+                pass
         try:
             win.show()
         except Exception:
