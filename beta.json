@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3-beta.14",
-  "notes": "The browser control stays visible when the window goes to the tray (it was hidden with it since 1.8.2); a maximised window should no longer come straight back small. Also everything from beta.13.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.14",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.14/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.14/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "83ca18d09883eb8b4a4d3273f11f97c1f1def7d0c1f15504784f15fc00425355",
-  "sha256": "327e477d9822b4aa3ce4e25f6bf51e693d1900d5157cf36912c8ef1313105cf2"
+  "version": "1.8.3-beta.15",
+  "notes": "Opening from the taskbar or the desktop icon brings the window back the way the tray icon does, maximised if it was. No more short flash. Also everything from beta.14.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.15",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.15/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.15/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "ee1d0ecb2ded106b06f83b04838ead08e5da1994f3223bf8c54038ac5115e8e7",
+  "sha256": "f0e9b619929111b3a11e851e0611a445e1519956116d1c620e1c8834ac870271"
 }
