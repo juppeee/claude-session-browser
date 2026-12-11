@@ -3718,6 +3718,7 @@ class TrayManager:
             win.show()
         except Exception:
             pass
+        _show_after_win32_hide(hwnd)
         # Only a minimised window is restored. restore() on a maximised one
         # makes it normal-sized: it came back from the tray small every time.
         minimised = True
@@ -9506,6 +9507,57 @@ def remember_window_state(win=None):
     _window_log(f"to tray, placement {pl}, on screen {_window_rect(hwnd)}")
 
 
+def hide_to_tray(win):
+    """Hide the main window to the tray.
+
+    A maximised window is hidden with Windows' own ShowWindow, not with
+    WinForms' Hide(): on the maintainer's machine Hide() on a maximised
+    window made it come straight back at its normal size (beta.11/12 logs),
+    every time, while a normal-sized window stayed hidden. Hidden this way
+    it keeps its maximised state; show_main() shows it the same way."""
+    hwnd = _own_window_hwnd()
+    try:
+        zoomed = bool(hwnd and _IS_WIN and ctypes.windll.user32.IsZoomed(hwnd))
+    except Exception:
+        zoomed = False
+    if zoomed:
+        try:
+            ctypes.windll.user32.ShowWindow(hwnd, 0)       # SW_HIDE
+            _TRAY_STATE["win32_hidden"] = True
+            _window_log("hidden with ShowWindow (maximised)")
+            sync = _TRAY_STATE.get("sync")
+            if sync:
+                sync("hidden", shown=False)
+            return
+        except Exception as e:
+            _window_log(f"ShowWindow hide failed, using Hide(): {e}")
+    _TRAY_STATE["win32_hidden"] = False
+    try:
+        win.hide()
+    except Exception:
+        pass
+
+
+def _show_after_win32_hide(hwnd):
+    """Counterpart to hide_to_tray() for a window hidden past WinForms:
+    WinForms may still think it is visible, so its Show() does nothing."""
+    if not _TRAY_STATE.get("win32_hidden") or not hwnd:
+        return
+    _TRAY_STATE["win32_hidden"] = False
+    try:
+        user32 = ctypes.windll.user32
+        if not user32.IsWindowVisible(hwnd):
+            pl = _TRAY_STATE.get("placement")
+            user32.ShowWindow(hwnd, 3 if pl and pl[0] == 3 else 5)
+            user32.SetForegroundWindow(hwnd)
+            _window_log("shown with ShowWindow")
+        sync = _TRAY_STATE.get("sync")
+        if sync:
+            sync("shown", shown=True)
+    except Exception as e:
+        _window_log(f"ShowWindow show failed: {e}")
+
+
 def _watch_hidden(win):
     """Make sure a window sent to the tray stays hidden.
 
@@ -9533,7 +9585,7 @@ def _watch_hidden(win):
                     return                  # it was opened (restore ran)
                 _TRAY_STATE["rehiding"] = True
                 try:
-                    win.hide()
+                    hide_to_tray(win)
                     _window_log("hidden again")
                 except Exception as e:
                     _window_log(f"hiding again failed: {e}")
@@ -9636,8 +9688,9 @@ def _webview_memory_saver(win):
         except Exception as e:
             log(f"repaint failed: {e}")
 
-    def sync(reason):
-        shown = bool(form.Visible)
+    def sync(reason, shown=None):
+        if shown is None:
+            shown = bool(form.Visible)
         if shown:
             restore_window_state()
         try:
@@ -9677,6 +9730,8 @@ def _webview_memory_saver(win):
         # other process; that need not go through VisibleChanged. Activation
         # always comes, so the control is checked again there.
         form.Activated += lambda *_: sync("activated")
+        # For hiding and showing past WinForms (see hide_to_tray).
+        _TRAY_STATE["sync"] = sync
     except Exception:
         return False
     return True
@@ -9889,10 +9944,7 @@ def main():
                 and tray.icon is not None):
             if not _TRAY_STATE.get("rehiding"):
                 remember_window_state(win)
-            try:
-                win.hide()
-            except Exception:
-                pass
+            hide_to_tray(win)
             _watch_hidden(win)
             return False
         return True
