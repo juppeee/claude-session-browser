@@ -9441,6 +9441,32 @@ def _set_placement(hwnd, placement):
         return False
 
 
+def _window_rect(hwnd):
+    """(left, top, right, bottom) on screen, or None."""
+    try:
+        rc = (ctypes.c_long * 4)()
+        if ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rc)):
+            return tuple(int(v) for v in rc)
+    except Exception:
+        pass
+    return None
+
+
+def _maximised_but_small(hwnd):
+    """Flagged maximised, yet clearly smaller than the screen it is on.
+
+    That is what the log showed: placement and WinForms both said
+    "maximised", but the window on screen had its normal size."""
+    rect = _window_rect(hwnd)
+    if not rect:
+        return False
+    l, t, r, b = rect
+    work = _win_monitor_work_from_point((l + r) // 2, (t + b) // 2)
+    if not work:
+        return False
+    return (r - l) < (work[2] - work[0]) * 0.9 or (b - t) < (work[3] - work[1]) * 0.9
+
+
 def _window_log(msg):
     try:
         from clawdmeter import file_log
@@ -9451,10 +9477,13 @@ def _window_log(msg):
 
 def remember_window_state(win=None):
     """Called right before the window is hidden to the tray."""
-    pl = _get_placement(_own_window_hwnd())
+    hwnd = _own_window_hwnd()
+    pl = _get_placement(hwnd)
     _TRAY_STATE["placement"] = pl
     _TRAY_STATE.pop("until", None)
-    _window_log(f"to tray, placement {pl}")
+    _TRAY_STATE["logged"] = 0
+    _TRAY_STATE["remaxed"] = False
+    _window_log(f"to tray, placement {pl}, on screen {_window_rect(hwnd)}")
 
 
 def restore_window_state():
@@ -9479,9 +9508,27 @@ def restore_window_state():
         return
     was_max = want[0] == 3          # SW_SHOWMAXIMIZED
     is_max = now[0] == 3
+    # A few lines per trip, to see what the window really does after showing.
+    if _TRAY_STATE.get("logged", 0) < 4:
+        _TRAY_STATE["logged"] = _TRAY_STATE.get("logged", 0) + 1
+        _window_log(f"back from tray: placement {now}, on screen {_window_rect(hwnd)}")
+    if was_max and is_max and not _TRAY_STATE.get("remaxed") \
+            and _maximised_but_small(hwnd):
+        _TRAY_STATE["remaxed"] = True     # once per trip, never a loop
+        # Telling Windows "maximised" again changes nothing while it thinks
+        # the window already is; going through normal makes it lay the
+        # window out afresh.
+        _window_log("flagged maximised but small: maximising again")
+        try:
+            user32 = ctypes.windll.user32
+            user32.ShowWindow(hwnd, 9)    # SW_RESTORE
+            user32.ShowWindow(hwnd, 3)    # SW_MAXIMIZE
+        except Exception as e:
+            _window_log(f"maximising again failed: {e}")
+        return
     if was_max == is_max and want[1] == now[1]:
         return
-    _window_log(f"back from tray as {now}, putting back {want}")
+    _window_log(f"putting back {want}")
     if not _set_placement(hwnd, (3 if was_max else 1, want[1])):
         _window_log("putting it back failed")
 
