@@ -3693,20 +3693,57 @@ class TrayManager:
         win = self.get_window()
         if not win:
             return
+        hwnd = _own_window_hwnd()
+        pl = _TRAY_STATE.get("placement")
+        if hwnd and pl and pl[0] == 3:
+            # Went to the tray maximised: show it maximised right away.
+            # Shown through WinForms it came up at its normal size first on
+            # the maintainer's machine and was only maximised afterwards.
+            try:
+                if not ctypes.windll.user32.IsWindowVisible(hwnd):
+                    ctypes.windll.user32.ShowWindow(hwnd, 3)   # SW_SHOWMAXIMIZED
+            except Exception:
+                pass
         try:
             win.show()
         except Exception:
             pass
-        try:
-            win.restore()
-        except Exception:
-            pass
+        # Only a minimised window is restored. restore() on a maximised one
+        # makes it normal-sized: it came back from the tray small every time.
+        minimised = True
+        if hwnd:
+            try:
+                minimised = bool(ctypes.windll.user32.IsIconic(hwnd))
+            except Exception:
+                pass
+        _window_log(f"open from tray menu/icon: minimised={minimised}, "
+                    f"placement {_get_placement(hwnd)}")
+        if minimised:
+            pl = _TRAY_STATE.get("placement")
+            if pl and pl[0] == 3 and hwnd:
+                # restore() brings a minimised window back to its normal
+                # size; it went to the tray maximised, so maximise it.
+                try:
+                    ctypes.windll.user32.ShowWindow(hwnd, 3)   # SW_MAXIMIZE
+                except Exception:
+                    pass
+            else:
+                try:
+                    win.restore()
+                except Exception:
+                    pass
         # Notausgang: steht das Fenster ausserhalb der Bildschirme oder ragt
         # es oben heraus (Monitor abgesteckt, Anordnung geaendert), rueckt
         # "Oeffnen" es wieder zurecht. Sonst waere es ueber das Tray-Menue
         # nicht mehr erreichbar. Nur falls kein Fensterhandle zu finden war,
         # bleibt der alte Weg ueber die Fenstermitte.
-        if not _fit_main_window_now():
+        if hwnd:
+            restore_window_state()
+            # A window put back outside every screen stays where "Open"
+            # moves it; the remembered placement must not undo that.
+            if _fit_main_window_now():
+                _TRAY_STATE["placement"] = None
+        else:
             try:
                 w, h = int(win.width or 1180), int(win.height or 760)
                 if not _position_is_usable(int(win.x), int(win.y), w, h):
@@ -4387,9 +4424,11 @@ class Api:
             _fit_main_window_now()
 
         def on_closing(*a):
-            if getattr(self, "_geo_saved", False):
-                return   # nur einmal speichern (closing UND closed feuern)
-            self._geo_saved = True
+            # Saved on every close, not only the first: X usually only hides
+            # the window to the tray, and with a once-only save the size from
+            # that first X was what the next start used, whatever came after.
+            # (closing and closed both fire on a real quit; saving twice is
+            # harmless.)
             self.settings["win_w"] = int(self._geo["w"])
             self.settings["win_h"] = int(self._geo["h"])
             if self._geo["x"] is not None:
@@ -9052,6 +9091,12 @@ def _fit_window_to_screen(x, y, w, h):
     if not work:
         return x, y, w, h
     left, top, right, bottom = work
+    # Windows 10/11 windows have an invisible resize border of about 7 px on
+    # the left, right and bottom: a window snapped to fill the screen reaches
+    # that far past the work area. Without this slack every such window was
+    # "fitted" and shrank a little each time it was shown.
+    slack = 8
+    left, right, bottom = left - slack, right + slack, bottom + slack
     aw, ah = right - left, bottom - top
     if aw <= 0 or ah <= 0:
         return x, y, w, h
@@ -9123,6 +9168,10 @@ def _fit_main_window_now():
     """
     hwnd = _own_window_hwnd()
     if not hwnd:
+        return False
+    # A maximised window sits a few pixels outside the screen on purpose;
+    # "fitting" it would turn it into a normal window.
+    if not _window_is_normal(hwnd):
         return False
     try:
         user32 = ctypes.windll.user32
@@ -9288,6 +9337,163 @@ def _clean_update_leftovers(min_age_s=120):
     return removed
 
 
+# Where and how big the main window was when it went to the tray, as
+# Windows' own placement (normal rectangle plus maximised or not). WinForms
+# should keep that across Hide()/Show(), but the window came back small all
+# the same; so it is read right before hiding and put back after showing.
+_TRAY_STATE = {"placement": None}
+
+
+class _WINDOWPLACEMENT(ctypes.Structure):
+    _fields_ = [("length", ctypes.c_uint), ("flags", ctypes.c_uint),
+                ("showCmd", ctypes.c_uint),
+                ("ptMinPosition", ctypes.c_long * 2),
+                ("ptMaxPosition", ctypes.c_long * 2),
+                ("rcNormalPosition", ctypes.c_long * 4)]
+
+
+def _get_placement(hwnd):
+    """(showCmd, (left, top, right, bottom)) of a window, or None."""
+    if not _IS_WIN or not hwnd:
+        return None
+    try:
+        wp = _WINDOWPLACEMENT()
+        wp.length = ctypes.sizeof(_WINDOWPLACEMENT)
+        if not ctypes.windll.user32.GetWindowPlacement(hwnd, ctypes.byref(wp)):
+            return None
+        return int(wp.showCmd), tuple(int(v) for v in wp.rcNormalPosition)
+    except Exception:
+        return None
+
+
+def _set_placement(hwnd, placement):
+    try:
+        show, rect = placement
+        wp = _WINDOWPLACEMENT()
+        wp.length = ctypes.sizeof(_WINDOWPLACEMENT)
+        wp.showCmd = show
+        for i, v in enumerate(rect):
+            wp.rcNormalPosition[i] = v
+        return bool(ctypes.windll.user32.SetWindowPlacement(hwnd, ctypes.byref(wp)))
+    except Exception:
+        return False
+
+
+def _window_rect(hwnd):
+    """(left, top, right, bottom) on screen, or None."""
+    try:
+        rc = (ctypes.c_long * 4)()
+        if ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rc)):
+            return tuple(int(v) for v in rc)
+    except Exception:
+        pass
+    return None
+
+
+def _maximised_but_small(hwnd):
+    """Flagged maximised, yet clearly smaller than the screen it is on.
+
+    That is what the log showed: placement and WinForms both said
+    "maximised", but the window on screen had its normal size."""
+    rect = _window_rect(hwnd)
+    if not rect:
+        return False
+    l, t, r, b = rect
+    work = _win_monitor_work_from_point((l + r) // 2, (t + b) // 2)
+    if not work:
+        return False
+    return (r - l) < (work[2] - work[0]) * 0.9 or (b - t) < (work[3] - work[1]) * 0.9
+
+
+def _window_log(msg):
+    try:
+        from clawdmeter import file_log
+        file_log("window: " + msg)
+    except Exception:
+        pass
+
+
+def remember_window_state(win=None):
+    """Called right before the window is hidden to the tray."""
+    hwnd = _own_window_hwnd()
+    pl = _get_placement(hwnd)
+    _TRAY_STATE["placement"] = pl
+    _TRAY_STATE.pop("until", None)
+    _TRAY_STATE["logged"] = 0
+    _TRAY_STATE["remaxed"] = False
+    _window_log(f"to tray, placement {pl}, on screen {_window_rect(hwnd)}")
+
+
+def hide_to_tray(win):
+    """Hide the main window to the tray."""
+    try:
+        win.hide()
+    except Exception:
+        pass
+
+
+def restore_window_state():
+    """After the window is shown again: put back size, position and
+    maximised state if something changed them. Only once per trip."""
+    want = _TRAY_STATE.get("placement")
+    if not want:
+        return
+    # Checked for a short while after showing, not just once: whatever
+    # shrinks the window may come after the first check. After that the
+    # user's own resizing is left alone.
+    now_t = time.monotonic()
+    until = _TRAY_STATE.setdefault("until", now_t + 3.0)
+    if now_t > until:
+        _TRAY_STATE["placement"] = None
+        _TRAY_STATE.pop("until", None)
+        return
+    hwnd = _own_window_hwnd()
+    now = _get_placement(hwnd)
+    if not now:
+        _window_log("back from tray: no placement")
+        return
+    # The log from beta.10 showed it: a window that went to the tray
+    # maximised wrote no line at all on its way back - it came back
+    # minimised (showCmd 2), this check gave up, and restoring it from
+    # there gave its normal, small size. Minimised is now put back like any
+    # other difference.
+    was_max = want[0] == 3          # SW_SHOWMAXIMIZED
+    is_max = now[0] == 3
+    # A few lines per trip, to see what the window really does after showing.
+    if _TRAY_STATE.get("logged", 0) < 4:
+        _TRAY_STATE["logged"] = _TRAY_STATE.get("logged", 0) + 1
+        _window_log(f"back from tray: placement {now}, on screen {_window_rect(hwnd)}")
+    if was_max and is_max and not _TRAY_STATE.get("remaxed") \
+            and _maximised_but_small(hwnd):
+        _TRAY_STATE["remaxed"] = True     # once per trip, never a loop
+        # Telling Windows "maximised" again changes nothing while it thinks
+        # the window already is; going through normal makes it lay the
+        # window out afresh.
+        _window_log("flagged maximised but small: maximising again")
+        try:
+            user32 = ctypes.windll.user32
+            user32.ShowWindow(hwnd, 9)    # SW_RESTORE
+            user32.ShowWindow(hwnd, 3)    # SW_MAXIMIZE
+        except Exception as e:
+            _window_log(f"maximising again failed: {e}")
+        return
+    if was_max == is_max and want[1] == now[1]:
+        return
+    _window_log(f"putting back {want}")
+    if not _set_placement(hwnd, (3 if was_max else 1, want[1])):
+        _window_log("putting it back failed")
+
+
+# Tells the page it is hidden (in the tray) or shown again: document.hidden
+# answers accordingly and a visibilitychange event fires, as if Chromium had
+# hidden the page itself.
+_PAGE_HIDDEN_JS = """(function(h){
+  if(h) Object.defineProperty(document, 'hidden', {get: () => true, configurable: true});
+  else delete document.hidden;
+  document.dispatchEvent(new Event('visibilitychange'));
+})(%s);"""
+
+
 def _webview_memory_saver(win):
     """Put WebView2 in its low-memory mode while the window is hidden.
 
@@ -9307,28 +9513,123 @@ def _webview_memory_saver(win):
     if form is None:
         return False
 
-    def apply(_sender=None, _args=None):
-        shown = bool(form.Visible)
+    def log(msg):
         try:
-            # Hiding the form alone leaves the page "visible" to Chromium, so
-            # its timers kept running in the tray. With the control hidden
-            # too, the page is hidden (document.hidden) and throttled.
-            form.browser.webview.Visible = shown
-        except Exception:
-            pass
-        try:
-            core = form.browser.webview.CoreWebView2
-            if core is not None:
-                core.MemoryUsageTargetLevel = (
-                    Level.Normal if shown else Level.Low)
+            from clawdmeter import file_log
+            file_log("window: " + msg)
         except Exception:
             pass
 
+    def repaint():
+        # WebView2 does not always draw again after its control was hidden:
+        # the window came back empty until it was hidden and shown once more.
+        # A change of the control's bounds makes it hand over a fresh frame.
+        try:
+            wv = form.browser.webview
+            wv.Invalidate()
+            size = wv.Size
+            wv.Size = type(size)(size.Width, max(1, size.Height - 1))
+            wv.Size = size
+            form.PerformLayout()
+        except Exception as e:
+            log(f"repaint failed: {e}")
+
+    def sync(reason):
+        shown = bool(form.Visible)
+        if shown:
+            restore_window_state()
+        try:
+            wv = form.browser.webview
+        except Exception:
+            return
+        was = bool(wv.Visible)
+        try:
+            core = wv.CoreWebView2
+            if core is not None:
+                core.MemoryUsageTargetLevel = (
+                    Level.Normal if shown else Level.Low)
+                # With the control left visible, Chromium no longer reports
+                # the page as hidden in the tray; the page's timers check
+                # document.hidden, so it is told directly.
+                core.ExecuteScriptAsync(_PAGE_HIDDEN_JS % ("false" if shown else "true"))
+        except Exception:
+            pass
+        if was == shown or not shown:
+            return
+        try:
+            # The control is no longer hidden with the window (1.8.2 did, so
+            # the page counted as hidden and Chromium throttled it). On the
+            # maintainer's machine a maximised window came straight back,
+            # small, every time it went to the tray, and hiding the focused
+            # WebView2 control is the one thing every such trip had in
+            # common. Showing is kept for windows still hidden by 1.8.2's
+            # way; the memory level above still drops to Low in the tray.
+            wv.Visible = shown
+        except Exception as e:
+            log(f"{reason}: setting the control visible failed: {e}")
+            return
+        if shown:
+            if reason != "shown":
+                log(f"control was still hidden ({reason})")
+            try:
+                from System import Action
+                form.BeginInvoke(Action(repaint))
+            except Exception:
+                repaint()
+
     try:
-        form.VisibleChanged += apply
+        form.VisibleChanged += lambda *_: sync("shown" if form.Visible else "hidden")
+        # A second start brings the window back with ShowWindow from the
+        # other process; that need not go through VisibleChanged. Activation
+        # always comes, so the control is checked again there.
+        form.Activated += lambda *_: sync("activated")
     except Exception:
         return False
     return True
+
+
+def _open_via_tray_icon(hwnd):
+    """Ask the running app to open its hidden window the way its tray icon
+    does, by sending that icon a left click.
+
+    Showing the hidden window from here with ShowWindow is what brought a
+    maximised window back at its normal size (the logs from the test
+    versions: every way back that came through a second start - taskbar,
+    desktop icon - was small, the tray icon's own Open was not). The app's
+    own Open shows it through WinForms, which keeps it maximised."""
+    try:
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        icons = []
+        proc = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+        def cb(h, _l):
+            p = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(h, ctypes.byref(p))
+            if p.value == pid.value:
+                cls = ctypes.create_unicode_buffer(256)
+                user32.GetClassNameW(h, cls, 256)
+                if cls.value.startswith("ClaudeSessionBrowser") and \
+                        cls.value.endswith("SystemTrayIcon"):
+                    icons.append(h)
+            return True
+        user32.EnumWindows(proc(cb), 0)
+        if not icons:
+            return False
+        # Let the app bring its window to the front - Windows only allows
+        # that to a process the foreground process names.
+        user32.AllowSetForegroundWindow(pid.value)
+        WM_TRAY = 0x0400 + 11          # pystray's notify message
+        WM_LBUTTONUP = 0x0202
+        # pystray makes two windows with the same class; the click is handled
+        # by whichever owns the icon, the other ignores it.
+        for h in icons:
+            user32.PostMessageW(h, WM_TRAY, 0, WM_LBUTTONUP)
+        return True
+    except Exception:
+        return False
 
 
 def _restore_existing_window():
@@ -9361,6 +9662,8 @@ def _restore_existing_window():
         hwnd = found["hwnd"]
         if not hwnd:
             return False
+        if not user32.IsWindowVisible(hwnd) and _open_via_tray_icon(hwnd):
+            return True
         # SW_RESTORE=9, SW_SHOW=5. IsIconic pruefen fuer Minimized.
         SW_RESTORE = 9
         SW_SHOW = 5
@@ -9535,10 +9838,8 @@ def main():
         if (api.settings.get("close_to_tray", True)
                 and not _quit_wanted["v"]
                 and tray.icon is not None):
-            try:
-                win.hide()
-            except Exception:
-                pass
+            remember_window_state(win)
+            hide_to_tray(win)
             return False
         return True
 
