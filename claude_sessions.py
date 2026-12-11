@@ -3717,7 +3717,11 @@ class TrayManager:
         # nicht mehr erreichbar. Nur falls kein Fensterhandle zu finden war,
         # bleibt der alte Weg ueber die Fenstermitte.
         if hwnd:
-            _fit_main_window_now()
+            restore_window_state()
+            # A window put back outside every screen stays where "Open"
+            # moves it; the remembered placement must not undo that.
+            if _fit_main_window_now():
+                _TRAY_STATE["placement"] = None
         else:
             try:
                 w, h = int(win.width or 1180), int(win.height or 760)
@@ -4399,9 +4403,11 @@ class Api:
             _fit_main_window_now()
 
         def on_closing(*a):
-            if getattr(self, "_geo_saved", False):
-                return   # nur einmal speichern (closing UND closed feuern)
-            self._geo_saved = True
+            # Saved on every close, not only the first: X usually only hides
+            # the window to the tray, and with a once-only save the size from
+            # that first X was what the next start used, whatever came after.
+            # (closing and closed both fire on a real quit; saving twice is
+            # harmless.)
             self.settings["win_w"] = int(self._geo["w"])
             self.settings["win_h"] = int(self._geo["h"])
             if self._geo["x"] is not None:
@@ -9064,6 +9070,12 @@ def _fit_window_to_screen(x, y, w, h):
     if not work:
         return x, y, w, h
     left, top, right, bottom = work
+    # Windows 10/11 windows have an invisible resize border of about 7 px on
+    # the left, right and bottom: a window snapped to fill the screen reaches
+    # that far past the work area. Without this slack every such window was
+    # "fitted" and shrank a little each time it was shown.
+    slack = 8
+    left, right, bottom = left - slack, right + slack, bottom + slack
     aw, ah = right - left, bottom - top
     if aw <= 0 or ah <= 0:
         return x, y, w, h
@@ -9304,25 +9316,91 @@ def _clean_update_leftovers(min_age_s=120):
     return removed
 
 
-# Whether the main window was maximised when it went to the tray. WinForms
-# should keep that across Hide()/Show(), but the window came back
-# normal-sized all the same, so it is put back explicitly.
-_TRAY_STATE = {"max": False}
+# Where and how big the main window was when it went to the tray, as
+# Windows' own placement (normal rectangle plus maximised or not). WinForms
+# should keep that across Hide()/Show(), but the window came back small all
+# the same; so it is read right before hiding and put back after showing.
+_TRAY_STATE = {"placement": None}
 
 
-def _form_is_maximised(form):
+class _WINDOWPLACEMENT(ctypes.Structure):
+    _fields_ = [("length", ctypes.c_uint), ("flags", ctypes.c_uint),
+                ("showCmd", ctypes.c_uint),
+                ("ptMinPosition", ctypes.c_long * 2),
+                ("ptMaxPosition", ctypes.c_long * 2),
+                ("rcNormalPosition", ctypes.c_long * 4)]
+
+
+def _get_placement(hwnd):
+    """(showCmd, (left, top, right, bottom)) of a window, or None."""
+    if not _IS_WIN or not hwnd:
+        return None
     try:
-        return str(form.WindowState) == "Maximized"
+        wp = _WINDOWPLACEMENT()
+        wp.length = ctypes.sizeof(_WINDOWPLACEMENT)
+        if not ctypes.windll.user32.GetWindowPlacement(hwnd, ctypes.byref(wp)):
+            return None
+        return int(wp.showCmd), tuple(int(v) for v in wp.rcNormalPosition)
+    except Exception:
+        return None
+
+
+def _set_placement(hwnd, placement):
+    try:
+        show, rect = placement
+        wp = _WINDOWPLACEMENT()
+        wp.length = ctypes.sizeof(_WINDOWPLACEMENT)
+        wp.showCmd = show
+        for i, v in enumerate(rect):
+            wp.rcNormalPosition[i] = v
+        return bool(ctypes.windll.user32.SetWindowPlacement(hwnd, ctypes.byref(wp)))
     except Exception:
         return False
 
 
-def remember_window_state(win):
-    """Called right before the window is hidden to the tray."""
+def _window_log(msg):
     try:
-        _TRAY_STATE["max"] = _form_is_maximised(win.native)
+        from clawdmeter import file_log
+        file_log("window: " + msg)
     except Exception:
-        _TRAY_STATE["max"] = False
+        pass
+
+
+def remember_window_state(win=None):
+    """Called right before the window is hidden to the tray."""
+    pl = _get_placement(_own_window_hwnd())
+    _TRAY_STATE["placement"] = pl
+    _TRAY_STATE.pop("until", None)
+    _window_log(f"to tray, placement {pl}")
+
+
+def restore_window_state():
+    """After the window is shown again: put back size, position and
+    maximised state if something changed them. Only once per trip."""
+    want = _TRAY_STATE.get("placement")
+    if not want:
+        return
+    # Checked for a short while after showing, not just once: whatever
+    # shrinks the window may come after the first check. After that the
+    # user's own resizing is left alone.
+    now_t = time.monotonic()
+    until = _TRAY_STATE.setdefault("until", now_t + 3.0)
+    if now_t > until:
+        _TRAY_STATE["placement"] = None
+        _TRAY_STATE.pop("until", None)
+        return
+    hwnd = _own_window_hwnd()
+    now = _get_placement(hwnd)
+    SW_SHOWMINIMIZED = 2
+    if not now or now[0] == SW_SHOWMINIMIZED:
+        return
+    was_max = want[0] == 3          # SW_SHOWMAXIMIZED
+    is_max = now[0] == 3
+    if was_max == is_max and want[1] == now[1]:
+        return
+    _window_log(f"back from tray as {now}, putting back {want}")
+    if not _set_placement(hwnd, (3 if was_max else 1, want[1])):
+        _window_log("putting it back failed")
 
 
 def _webview_memory_saver(win):
@@ -9365,25 +9443,10 @@ def _webview_memory_saver(win):
         except Exception as e:
             log(f"repaint failed: {e}")
 
-    def remaximise():
-        if not _TRAY_STATE["max"]:
-            return
-        _TRAY_STATE["max"] = False
-        if _form_is_maximised(form):
-            return
-        log(f"was maximised, came back {getattr(form, 'WindowState', '?')}")
-        try:
-            from System.Windows.Forms import FormWindowState
-            form.WindowState = FormWindowState.Maximized
-        except Exception as e:
-            log(f"maximising again failed: {e}")
-
     def sync(reason):
         shown = bool(form.Visible)
         if shown:
-            remaximise()
-        else:
-            log(f"hidden, maximised={_TRAY_STATE['max']}")
+            restore_window_state()
         try:
             wv = form.browser.webview
         except Exception:

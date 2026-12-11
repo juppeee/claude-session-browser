@@ -112,28 +112,39 @@ class WindowRepaint(unittest.TestCase):
         self.assertEqual(self.wv.sizes[-1], (800, 600))
         self.assertIn("window: control was still hidden (activated)", self.logged)
 
-    def test_maximised_window_comes_back_maximised(self):
-        self.form.WindowState = "Maximized"
-        cs.remember_window_state(types.SimpleNamespace(native=self.form))
-        self.form.Visible = False
-        self.form.WindowState = "Normal"     # what the user saw
-        self.form.VisibleChanged.fire()
-        self.form.Visible = True
-        self.form.VisibleChanged.fire()
-        self.assertEqual(self.form.WindowState, "Maximized")
-        # only once: a later restore by the user stays restored
-        self.form.WindowState = "Normal"
-        self.form.Activated.fire()
-        self.assertEqual(self.form.WindowState, "Normal")
+    def run_trip(self, before, after_show):
+        """Hide to the tray with placement `before`, come back as
+        `after_show`; returns what was put back (or None)."""
+        state = {"pl": before}
+        put = []
+        with mock.patch.object(cs, "_own_window_hwnd", return_value=42), \
+                mock.patch.object(cs, "_get_placement", lambda h: state["pl"]), \
+                mock.patch.object(cs, "_set_placement",
+                                  lambda h, pl: put.append(pl) or state.update(pl=pl) or True):
+            cs.remember_window_state()
+            self.form.Visible = False
+            self.form.VisibleChanged.fire()
+            state["pl"] = after_show
+            self.form.Visible = True
+            self.form.VisibleChanged.fire()
+            self.form.Activated.fire()
+        return put
 
-    def test_normal_window_stays_normal(self):
-        self.form.WindowState = "Normal"
-        cs.remember_window_state(types.SimpleNamespace(native=self.form))
-        self.form.Visible = False
-        self.form.VisibleChanged.fire()
-        self.form.Visible = True
-        self.form.VisibleChanged.fire()
-        self.assertEqual(self.form.WindowState, "Normal")
+    def test_maximised_window_comes_back_maximised(self):
+        put = self.run_trip((3, (100, 100, 900, 700)), (1, (100, 100, 900, 700)))
+        self.assertEqual(put, [(3, (100, 100, 900, 700))])
+
+    def test_size_and_position_come_back(self):
+        put = self.run_trip((1, (0, 0, 1900, 1000)), (1, (200, 150, 1173, 672)))
+        self.assertEqual(put, [(1, (0, 0, 1900, 1000))])
+
+    def test_unchanged_window_is_left_alone(self):
+        put = self.run_trip((1, (10, 10, 800, 600)), (1, (10, 10, 800, 600)))
+        self.assertEqual(put, [])
+
+    def test_minimised_window_is_left_alone(self):
+        put = self.run_trip((3, (10, 10, 800, 600)), (2, (10, 10, 800, 600)))
+        self.assertEqual(put, [])
 
     def test_activate_while_shown_changes_nothing(self):
         self.form.Activated.fire()

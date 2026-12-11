@@ -65,5 +65,20 @@ class TrayOpen(unittest.TestCase):
             self.assertFalse(cs._fit_main_window_now())
 
 
+class FitSlack(unittest.TestCase):
+    def fit(self, *rect):
+        with mock.patch.object(cs, "_IS_WIN", True), \
+                mock.patch.object(cs, "_win_monitor_work_from_point",
+                                  return_value=(0, 0, 1920, 1040)):
+            return cs._fit_window_to_screen(*rect)
+
+    def test_snapped_window_with_invisible_borders_stays(self):
+        # Windows 11: a window filling the work area reaches 7 px past it.
+        self.assertEqual(self.fit(-7, 0, 1934, 1047), (-7, 0, 1934, 1047))
+
+    def test_window_above_the_screen_is_moved_down(self):
+        self.assertEqual(self.fit(100, -300, 800, 600), (100, 0, 800, 600))
+
+
 if __name__ == "__main__":
     unittest.main()
