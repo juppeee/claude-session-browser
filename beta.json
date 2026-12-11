@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3-beta.12",
-  "notes": "A maximised window that comes straight back after X is hidden again, and the next Open shows it maximised. Also everything from beta.11.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.12",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.12/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.12/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "9c52deea17431b23c1585ccec40ef2dc7220ca8167a081fe92045bfeea67645d",
-  "sha256": "2f135499cf7d33c8a8e6c39b94138f493544ed7a80738b513d15aa283d59b3db"
+  "version": "1.8.3-beta.13",
+  "notes": "A maximised window is hidden to the tray with Windows' own ShowWindow instead of WinForms' Hide(), so it no longer comes back small. Also everything from beta.12.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.13",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.13/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.13/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "0849719f8e9a6635129b5346e3bd0847a656749ce6ae1f0ee4218f69260316fd",
+  "sha256": "c57b62e02da46549af4fef4aac505eb66a5da378e40493d92753c5d2fdb7c9c7"
 }
