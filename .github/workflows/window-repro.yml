@@ -30,7 +30,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download v1.8.3-beta.10 -R ${{ github.repository }} -p ClaudeSessionBrowser-Setup.exe -D dl
-          Start-Process dl\ClaudeSessionBrowser-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\csbapp' -Wait
+          # -Wait would also wait for the app the installer starts at the end
+          $p = Start-Process dl\ClaudeSessionBrowser-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\csbapp' -PassThru
+          $p.WaitForExit()
           Start-Sleep 5
           Stop-Process -Name ClaudeSessionBrowser -Force -ErrorAction SilentlyContinue
           Get-ChildItem C:\csbapp | Select-Object -First 5
