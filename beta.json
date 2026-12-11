@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3-beta.15",
-  "notes": "Opening from the taskbar or the desktop icon brings the window back the way the tray icon does, maximised if it was. No more short flash. Also everything from beta.14.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.15",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.15/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.15/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "ee1d0ecb2ded106b06f83b04838ead08e5da1994f3223bf8c54038ac5115e8e7",
-  "sha256": "f0e9b619929111b3a11e851e0611a445e1519956116d1c620e1c8834ac870271"
+  "version": "1.8.3-beta.16",
+  "notes": "Opening from the taskbar, desktop icon or tray brings a window that went to the tray maximised back maximised at once, without the short flash. Also everything from beta.14.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.16",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.16/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.16/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "f6b5769d6390ce8cf80eac201107d52df8866717f62f763daee8177a7fc2c3cb",
+  "sha256": "5071846c3b83afce946bcc06e2443c6665b930e67baebc0cbb1d7517f8fc0a9c"
 }
