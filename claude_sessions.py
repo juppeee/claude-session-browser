@@ -9407,15 +9407,6 @@ def remember_window_state(win=None):
     """Called right before the window is hidden to the tray."""
     hwnd = _own_window_hwnd()
     pl = _get_placement(hwnd)
-    prev = _TRAY_STATE.get("placement")
-    if (prev and prev[0] == 3 and pl and pl[0] != 3 and not _TRAY_STATE.get("until")
-            and time.monotonic() - _TRAY_STATE.get("hidden_at", 0) < 60):
-        # Hidden maximised a moment ago and never opened since, yet now
-        # normal-sized: it came back by itself (see _watch_hidden). Keep
-        # "maximised" for the next Open.
-        _window_log(f"to tray again without being opened, keeping {prev}")
-        pl = prev
-    _TRAY_STATE["hidden_at"] = time.monotonic()
     _TRAY_STATE["placement"] = pl
     _TRAY_STATE.pop("until", None)
     _TRAY_STATE["logged"] = 0
@@ -9429,44 +9420,6 @@ def hide_to_tray(win):
         win.hide()
     except Exception:
         pass
-
-
-def _watch_hidden(win):
-    """Make sure a window sent to the tray stays hidden.
-
-    The log from beta.11 showed a pattern on one machine: every X on a
-    maximised window was followed seconds later by a second X on the same
-    window at its normal size - with no way back from the tray in between.
-    So the window did not stay hidden: it came straight back, restored to
-    its small size. If that happens within 2 seconds, it is hidden again
-    (once), and the remembered placement still says "maximised", so the
-    next Open shows it maximised."""
-    hwnd = _own_window_hwnd()
-    if not hwnd or not _IS_WIN:
-        return
-
-    def watch():
-        user32 = ctypes.windll.user32
-        for _ in range(20):
-            time.sleep(0.1)
-            if not _TRAY_STATE.get("placement"):
-                return                      # opened again on purpose
-            if user32.IsWindowVisible(hwnd):
-                _window_log(f"came back right after hiding: placement "
-                            f"{_get_placement(hwnd)}, on screen {_window_rect(hwnd)}")
-                if _TRAY_STATE.get("until"):
-                    return                  # it was opened (restore ran)
-                _TRAY_STATE["rehiding"] = True
-                try:
-                    hide_to_tray(win)
-                    _window_log("hidden again")
-                except Exception as e:
-                    _window_log(f"hiding again failed: {e}")
-                finally:
-                    _TRAY_STATE["rehiding"] = False
-                return
-
-    threading.Thread(target=watch, name="TrayWatch", daemon=True).start()
 
 
 def restore_window_state():
@@ -9625,6 +9578,50 @@ def _webview_memory_saver(win):
     return True
 
 
+def _open_via_tray_icon(hwnd):
+    """Ask the running app to open its hidden window the way its tray icon
+    does, by sending that icon a left click.
+
+    Showing the hidden window from here with ShowWindow is what brought a
+    maximised window back at its normal size (the logs from the test
+    versions: every way back that came through a second start - taskbar,
+    desktop icon - was small, the tray icon's own Open was not). The app's
+    own Open shows it through WinForms, which keeps it maximised."""
+    try:
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        icons = []
+        proc = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+        def cb(h, _l):
+            p = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(h, ctypes.byref(p))
+            if p.value == pid.value:
+                cls = ctypes.create_unicode_buffer(256)
+                user32.GetClassNameW(h, cls, 256)
+                if cls.value.startswith("ClaudeSessionBrowser") and \
+                        cls.value.endswith("SystemTrayIcon"):
+                    icons.append(h)
+            return True
+        user32.EnumWindows(proc(cb), 0)
+        if not icons:
+            return False
+        # Let the app bring its window to the front - Windows only allows
+        # that to a process the foreground process names.
+        user32.AllowSetForegroundWindow(pid.value)
+        WM_TRAY = 0x0400 + 11          # pystray's notify message
+        WM_LBUTTONUP = 0x0202
+        # pystray makes two windows with the same class; the click is handled
+        # by whichever owns the icon, the other ignores it.
+        for h in icons:
+            user32.PostMessageW(h, WM_TRAY, 0, WM_LBUTTONUP)
+        return True
+    except Exception:
+        return False
+
+
 def _restore_existing_window():
     """Sucht das Hauptfenster der laufenden Instanz und bringt es nach vorne
     (auch aus dem Tray heraus falls verstecked). Return True wenn was gefunden
@@ -9655,6 +9652,8 @@ def _restore_existing_window():
         hwnd = found["hwnd"]
         if not hwnd:
             return False
+        if not user32.IsWindowVisible(hwnd) and _open_via_tray_icon(hwnd):
+            return True
         # SW_RESTORE=9, SW_SHOW=5. IsIconic pruefen fuer Minimized.
         SW_RESTORE = 9
         SW_SHOW = 5
@@ -9829,10 +9828,8 @@ def main():
         if (api.settings.get("close_to_tray", True)
                 and not _quit_wanted["v"]
                 and tray.icon is not None):
-            if not _TRAY_STATE.get("rehiding"):
-                remember_window_state(win)
+            remember_window_state(win)
             hide_to_tray(win)
-            _watch_hidden(win)
             return False
         return True
 

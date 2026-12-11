@@ -159,20 +159,6 @@ class WindowRepaint(unittest.TestCase):
         self.assertEqual(put, [])
         self.assertEqual(shown, [9, 3])     # once, not on every activation
 
-    def test_second_x_after_a_bounce_keeps_maximised(self):
-        # beta.11 log: X on the maximised window, the window comes straight
-        # back small without being opened, X again. The next Open must
-        # still give the maximised window.
-        state = {"pl": (3, (155, 0, 1129, 523))}
-        with mock.patch.object(cs, "_own_window_hwnd", return_value=42), \
-                mock.patch.object(cs, "_get_placement", lambda h: state["pl"]), \
-                mock.patch.object(cs, "_window_rect", return_value=None):
-            cs._TRAY_STATE.clear()
-            cs.remember_window_state()
-            state["pl"] = (1, (155, 0, 1129, 523))
-            cs.remember_window_state()
-        self.assertEqual(cs._TRAY_STATE["placement"][0], 3)
-
     def test_x_after_a_real_open_takes_the_new_state(self):
         state = {"pl": (3, (155, 0, 1129, 523))}
         with mock.patch.object(cs, "_own_window_hwnd", return_value=42), \
