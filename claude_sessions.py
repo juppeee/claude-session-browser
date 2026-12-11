@@ -3698,7 +3698,6 @@ class TrayManager:
             win.show()
         except Exception:
             pass
-        _show_after_win32_hide(hwnd)
         # Only a minimised window is restored. restore() on a maximised one
         # makes it normal-sized: it came back from the tray small every time.
         minimised = True
@@ -9425,54 +9424,11 @@ def remember_window_state(win=None):
 
 
 def hide_to_tray(win):
-    """Hide the main window to the tray.
-
-    A maximised window is hidden with Windows' own ShowWindow, not with
-    WinForms' Hide(): on the maintainer's machine Hide() on a maximised
-    window made it come straight back at its normal size (beta.11/12 logs),
-    every time, while a normal-sized window stayed hidden. Hidden this way
-    it keeps its maximised state; show_main() shows it the same way."""
-    hwnd = _own_window_hwnd()
-    try:
-        zoomed = bool(hwnd and _IS_WIN and ctypes.windll.user32.IsZoomed(hwnd))
-    except Exception:
-        zoomed = False
-    if zoomed:
-        try:
-            ctypes.windll.user32.ShowWindow(hwnd, 0)       # SW_HIDE
-            _TRAY_STATE["win32_hidden"] = True
-            _window_log("hidden with ShowWindow (maximised)")
-            sync = _TRAY_STATE.get("sync")
-            if sync:
-                sync("hidden", shown=False)
-            return
-        except Exception as e:
-            _window_log(f"ShowWindow hide failed, using Hide(): {e}")
-    _TRAY_STATE["win32_hidden"] = False
+    """Hide the main window to the tray."""
     try:
         win.hide()
     except Exception:
         pass
-
-
-def _show_after_win32_hide(hwnd):
-    """Counterpart to hide_to_tray() for a window hidden past WinForms:
-    WinForms may still think it is visible, so its Show() does nothing."""
-    if not _TRAY_STATE.get("win32_hidden") or not hwnd:
-        return
-    _TRAY_STATE["win32_hidden"] = False
-    try:
-        user32 = ctypes.windll.user32
-        if not user32.IsWindowVisible(hwnd):
-            pl = _TRAY_STATE.get("placement")
-            user32.ShowWindow(hwnd, 3 if pl and pl[0] == 3 else 5)
-            user32.SetForegroundWindow(hwnd)
-            _window_log("shown with ShowWindow")
-        sync = _TRAY_STATE.get("sync")
-        if sync:
-            sync("shown", shown=True)
-    except Exception as e:
-        _window_log(f"ShowWindow show failed: {e}")
 
 
 def _watch_hidden(win):
@@ -9565,6 +9521,16 @@ def restore_window_state():
         _window_log("putting it back failed")
 
 
+# Tells the page it is hidden (in the tray) or shown again: document.hidden
+# answers accordingly and a visibilitychange event fires, as if Chromium had
+# hidden the page itself.
+_PAGE_HIDDEN_JS = """(function(h){
+  if(h) Object.defineProperty(document, 'hidden', {get: () => true, configurable: true});
+  else delete document.hidden;
+  document.dispatchEvent(new Event('visibilitychange'));
+})(%s);"""
+
+
 def _webview_memory_saver(win):
     """Put WebView2 in its low-memory mode while the window is hidden.
 
@@ -9605,9 +9571,8 @@ def _webview_memory_saver(win):
         except Exception as e:
             log(f"repaint failed: {e}")
 
-    def sync(reason, shown=None):
-        if shown is None:
-            shown = bool(form.Visible)
+    def sync(reason):
+        shown = bool(form.Visible)
         if shown:
             restore_window_state()
         try:
@@ -9620,14 +9585,22 @@ def _webview_memory_saver(win):
             if core is not None:
                 core.MemoryUsageTargetLevel = (
                     Level.Normal if shown else Level.Low)
+                # With the control left visible, Chromium no longer reports
+                # the page as hidden in the tray; the page's timers check
+                # document.hidden, so it is told directly.
+                core.ExecuteScriptAsync(_PAGE_HIDDEN_JS % ("false" if shown else "true"))
         except Exception:
             pass
-        if was == shown:
+        if was == shown or not shown:
             return
         try:
-            # Hiding the form alone leaves the page "visible" to Chromium, so
-            # its timers kept running in the tray. With the control hidden
-            # too, the page is hidden (document.hidden) and throttled.
+            # The control is no longer hidden with the window (1.8.2 did, so
+            # the page counted as hidden and Chromium throttled it). On the
+            # maintainer's machine a maximised window came straight back,
+            # small, every time it went to the tray, and hiding the focused
+            # WebView2 control is the one thing every such trip had in
+            # common. Showing is kept for windows still hidden by 1.8.2's
+            # way; the memory level above still drops to Low in the tray.
             wv.Visible = shown
         except Exception as e:
             log(f"{reason}: setting the control visible failed: {e}")
@@ -9647,8 +9620,6 @@ def _webview_memory_saver(win):
         # other process; that need not go through VisibleChanged. Activation
         # always comes, so the control is checked again there.
         form.Activated += lambda *_: sync("activated")
-        # For hiding and showing past WinForms (see hide_to_tray).
-        _TRAY_STATE["sync"] = sync
     except Exception:
         return False
     return True
