@@ -72,6 +72,7 @@ def main():
     env = dict(os.environ, USERPROFILE=home, HOME=home,
                LOCALAPPDATA=os.path.join(home, "AppData", "Local"))
     os.makedirs(os.path.join(home, ".claude"), exist_ok=True)
+    os.makedirs(env["LOCALAPPDATA"], exist_ok=True)
     subprocess.run([sys.executable, os.path.join(REPO, "tools", "make_demo_sessions.py"),
                     os.path.join(home, ".claude", "projects")], check=True, env=env)
     sys.path.insert(0, REPO)
