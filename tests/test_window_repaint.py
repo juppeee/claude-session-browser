@@ -146,6 +146,19 @@ class WindowRepaint(unittest.TestCase):
         put = self.run_trip((3, (10, 10, 800, 600)), (2, (10, 10, 800, 600)))
         self.assertEqual(put, [])
 
+    def test_flagged_maximised_but_small_is_maximised_again(self):
+        # What the log showed: placement still "maximised", window small.
+        shown = []
+        u32 = types.SimpleNamespace(ShowWindow=lambda h, c: shown.append(c))
+        with mock.patch.object(cs, "_window_rect", return_value=(155, 0, 1129, 523)), \
+                mock.patch.object(cs, "_win_monitor_work_from_point",
+                                  return_value=(0, 0, 1920, 1040)), \
+                mock.patch.object(cs.ctypes, "windll",
+                                  types.SimpleNamespace(user32=u32), create=True):
+            put = self.run_trip((3, (155, 0, 1129, 523)), (3, (155, 0, 1129, 523)))
+        self.assertEqual(put, [])
+        self.assertEqual(shown, [9, 3])     # once, not on every activation
+
     def test_activate_while_shown_changes_nothing(self):
         self.form.Activated.fire()
         self.assertTrue(self.wv.Visible)
