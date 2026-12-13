@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3-beta.16",
-  "notes": "Opening from the taskbar, desktop icon or tray brings a window that went to the tray maximised back maximised at once, without the short flash. Also everything from beta.14.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.16",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.16/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.16/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "f6b5769d6390ce8cf80eac201107d52df8866717f62f763daee8177a7fc2c3cb",
-  "sha256": "5071846c3b83afce946bcc06e2443c6665b930e67baebc0cbb1d7517f8fc0a9c"
+  "version": "1.8.3-beta.17",
+  "notes": "Back to 1.8.2's window handling: beta.15 and beta.16 made the app hang. Everything else from the earlier test versions stays.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.17",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.17/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.17/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "34d1aa2cb2406546d98681d7ba2114216ad597dbffbb8b228c79fec081bd10c1",
+  "sha256": "91ff0052d61d0e7f379c25268623bf4ec5bc2c7add142e894186eaac6a9a6a06"
 }
