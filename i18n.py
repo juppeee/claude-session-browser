@@ -228,14 +228,10 @@ TRANSLATIONS = {
             "Buddy: surprise!",
         "C:\\Users\\...":
             "C:\\Users\\...",
-        "Claude":
-            "Claude",
         "Claude Session Browser":
             "Claude Session Browser",
         "Claude-Befehl":
             "Claude command",
-        "Claude-Buddy":
-            "Claude Buddy",
         "Clawd-Buddy spiegeln":
             "Mirror Clawd Buddy",
         "Clawdmeter":
@@ -254,8 +250,6 @@ TRANSLATIONS = {
             "The device shows the same animation as your Clawd Buddy on the desktop — instead of picking one based on usage itself. Needs Buddy to be turned on.",
         "Deckkraft":
             "Opacity",
-        "Dein":
-            "Your",
         "Deine Einstellungen, Farben und Titel bleiben dabei vollständig erhalten.":
             "Your settings, colors, and titles stay fully intact.",
         "Der Buddy erscheint nur, wenn das gewählte Fenster gerade im Vordergrund ist.":

@@ -5787,10 +5787,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* ---- Header ---- */
   .head{display:flex; align-items:center; justify-content:space-between; margin:6px 2px 12px}
   .head h1{font-size:var(--text-xl); font-weight:700; letter-spacing:-.5px}
-  .head h1 .g{
-    background:linear-gradient(90deg,var(--accent),var(--accent2));
-    -webkit-background-clip:text; background-clip:text; color:transparent;
-  }
+  /* Every page title is the plain name of its tab ("Claude Sessions" and
+     "Your Claude Buddy" were two-toned, the others were not). */
   .count{color:var(--muted); font-size:var(--text-m)}
 
   /* ---- Suchzeile ---- */
@@ -6249,7 +6247,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ba-cell.active{border-color:var(--accent); box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent)}
   .ba-cell img{width:80px; height:80px; image-rendering:pixelated; image-rendering:crisp-edges;
     display:block; margin:0 auto; border-radius:var(--r-s); background:#14100e}
-  .ba-name{font-size:var(--text-s); color:var(--muted); margin-top:6px; text-transform:lowercase; letter-spacing:.02em}
+  .ba-name{font-size:var(--text-s); color:color-mix(in srgb, var(--fg) 78%, transparent); margin-top:6px; text-transform:lowercase; letter-spacing:.02em}
   .ba-actions{display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:14px}
   .ba-party{display:flex; align-items:center; gap:10px; font-size:var(--text-m); color:var(--muted)}
   .ba-wlist{overflow:auto; max-height:50vh; border:1px solid var(--border); border-radius:var(--r-m);
@@ -6353,7 +6351,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="view active" id="view-sessions">
     <div class="head">
       <h1 class="titlewrap"><svg class="hlogo" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-        <g class="l-spin"><use href="#rays"/></g></svg><span><span class="g">Claude</span> Sessions</span></h1>
+        <g class="l-spin"><use href="#rays"/></g></svg><span>Sessions</span></h1>
       <div class="count" id="count"></div>
     </div>
     <div class="searchbar">
@@ -6413,7 +6411,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <span class="hlogo" style="width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center">
           <img id="buddy-heading-preview" class="buddy-hp" alt="">
         </span>
-        <span><span class="g">Dein</span> Claude-Buddy</span>
+        <span>Buddy</span>
       </h1>
       <div class="count" id="buddy-status"></div>
     </div>
