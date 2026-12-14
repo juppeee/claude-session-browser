@@ -194,8 +194,6 @@ TRANSLATIONS = {
             "Cancel",
         "Akku-Warnung ab {v}%":
             "Battery warning below {v}%",
-        "Aktualisieren":
-            "Refresh",
         "Aktuell bei":
             "Currently at",
         "Anbindung aktiv":
@@ -230,8 +228,6 @@ TRANSLATIONS = {
             "Buddy: surprise!",
         "C:\\Users\\...":
             "C:\\Users\\...",
-        "Cam-Name":
-            "Camera name",
         "Claude":
             "Claude",
         "Claude Session Browser":
@@ -404,8 +400,6 @@ TRANSLATIONS = {
             "Right-click",
         "Schickt deine Claude-Auslastung per Bluetooth an ein Clawdmeter-Gerät. Das Gerät muss einmalig in den Windows-Bluetooth-Einstellungen gekoppelt werden.":
             "Sends your Claude usage over Bluetooth to a Clawdmeter device. The device needs to be paired once in Windows Bluetooth settings.",
-        "Schnellwahl":
-            "Quick pick",
         "Schwelle für die Akku-Warnung":
             "Threshold for the battery warning",
         "Schwelle für die Vorwarnung":
@@ -630,7 +624,6 @@ TRANSLATIONS = {
             "Mini-tools for the Session Browser. Only reviewed plugins from our catalog.",
         "Katalog neu laden": "Reload the catalog",
         "Installieren": "Install",
-        "Aktualisieren": "Update",
         "Neu laden": "Reload",
         "Entfernen": "Remove",
         "{n} installiert": "{n} installed",
@@ -768,7 +761,6 @@ TRANSLATIONS = {
             "Hide sessions directly in {ordner} (subfolders stay visible).",
         "Sprite-Daten fehlen – bitte neu installieren.":
             "Sprite data is missing – please reinstall.",
-        "Cam": "Cam",
         "Ziehen": "Drag",
         "z.B. „claude": "e.g. \"claude",
         "Akku des Clawdmeter: {pct} %": "Clawdmeter battery: {pct}%",
@@ -778,6 +770,10 @@ TRANSLATIONS = {
 
         # Quick choice of corners and edges
         "Oben links": "Top left",
+        "Webcam": "Webcam",
+        "Name im Webcam-Rahmen": "Name in the webcam frame",
+        "Schnell platzieren": "Quick position",
+        "Rahmenfarbe": "Frame color",
         "Oben Mitte": "Top center",
         "Oben rechts": "Top right",
         "Mitte links": "Middle left",

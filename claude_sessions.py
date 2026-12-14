@@ -6629,8 +6629,8 @@ function translateDom(root){
   treffer.forEach(([n, kern])=>{
     n.nodeValue = n.nodeValue.replace(kern, I18N.table[kern]);
   });
-  root.querySelectorAll('[title],[placeholder]').forEach(el=>{
-    ['title','placeholder'].forEach(a=>{
+  root.querySelectorAll('[title],[placeholder],[aria-label]').forEach(el=>{
+    ['title','placeholder','aria-label'].forEach(a=>{
       const v = el.getAttribute(a);
       if(v && I18N.table[v]) el.setAttribute(a, I18N.table[v]);
     });
@@ -7575,7 +7575,7 @@ async function renderBuddy(){
           <span class="ba-frame-lbl">Rahmen</span>
           ${[
             ['off','Aus'],
-            ['classic','Cam'],
+            ['classic','Webcam'],
           ].map(([v,l])=>{
             const cur = (b.frame_style==='webcam'?'classic':(b.frame_style||'off'));
             const active = (cur===v)?'active':'';
@@ -7584,26 +7584,26 @@ async function renderBuddy(){
         </div>
         <div class="ba-frame-colors ${(!b.frame_style || b.frame_style==='off')?'dim':''}">
           ${['#ec7456','#6c6cff','#3ecf8e','#4aa3ff','#ffb454','#ff6b6b','#c08cff','#34d6c8','#ffffff']
-             .map(c=>`<div class="ba-fc ${b.frame_color===c?'active':''}" style="background:${c}" onclick="buddySet('frame_color','${c}')"></div>`).join('')}
+             .map(c=>`<div class="ba-fc ${b.frame_color===c?'active':''}" role="button" title="Rahmenfarbe" aria-label="Rahmenfarbe" style="background:${c}" onclick="buddySet('frame_color','${c}')"></div>`).join('')}
         </div>
       </div>
       <div class="ba-frame-label ${(b.frame_style==='classic'||b.frame_style==='webcam')?'':'hidden'}">
-        <label>Cam-Name <input type="text" maxlength="7" value="${esc(b.frame_label||'CLAWD')}" onchange="buddySet('frame_label', this.value)"></label>
+        <label>Name im Webcam-Rahmen <input type="text" maxlength="7" value="${esc(b.frame_label||'CLAWD')}" onchange="buddySet('frame_label', this.value)"></label>
       </div>
 
       <div class="ba-anchor-row">
-        <div class="ba-anchor-lbl">Schnellwahl</div>
+        <div class="ba-anchor-lbl">Schnell platzieren</div>
         <div class="ba-monitor-tabs" id="ba-mon-tabs"></div>
         <div class="ba-anchor-grid">
-          <button class="ba-anchor" title="Oben links"   onclick="buddyAnchor('tl')"></button>
-          <button class="ba-anchor" title="Oben Mitte"   onclick="buddyAnchor('tc')"></button>
-          <button class="ba-anchor" title="Oben rechts"  onclick="buddyAnchor('tr')"></button>
-          <button class="ba-anchor" title="Mitte links"  onclick="buddyAnchor('ml')"></button>
-          <button class="ba-anchor" title="Mitte"        onclick="buddyAnchor('c')"></button>
-          <button class="ba-anchor" title="Mitte rechts" onclick="buddyAnchor('mr')"></button>
-          <button class="ba-anchor" title="Unten links"  onclick="buddyAnchor('bl')"></button>
-          <button class="ba-anchor" title="Unten Mitte"  onclick="buddyAnchor('bc')"></button>
-          <button class="ba-anchor" title="Unten rechts" onclick="buddyAnchor('br')"></button>
+          <button class="ba-anchor" title="Oben links" aria-label="Oben links"   onclick="buddyAnchor('tl')"></button>
+          <button class="ba-anchor" title="Oben Mitte" aria-label="Oben Mitte"   onclick="buddyAnchor('tc')"></button>
+          <button class="ba-anchor" title="Oben rechts" aria-label="Oben rechts"  onclick="buddyAnchor('tr')"></button>
+          <button class="ba-anchor" title="Mitte links" aria-label="Mitte links"  onclick="buddyAnchor('ml')"></button>
+          <button class="ba-anchor" title="Mitte" aria-label="Mitte"        onclick="buddyAnchor('c')"></button>
+          <button class="ba-anchor" title="Mitte rechts" aria-label="Mitte rechts" onclick="buddyAnchor('mr')"></button>
+          <button class="ba-anchor" title="Unten links" aria-label="Unten links"  onclick="buddyAnchor('bl')"></button>
+          <button class="ba-anchor" title="Unten Mitte" aria-label="Unten Mitte"  onclick="buddyAnchor('bc')"></button>
+          <button class="ba-anchor" title="Unten rechts" aria-label="Unten rechts" onclick="buddyAnchor('br')"></button>
         </div>
       </div>
 
