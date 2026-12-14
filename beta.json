@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3-beta.17",
-  "notes": "Back to 1.8.2's window handling: beta.15 and beta.16 made the app hang. Everything else from the earlier test versions stays.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.17",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.17/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.17/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "34d1aa2cb2406546d98681d7ba2114216ad597dbffbb8b228c79fec081bd10c1",
-  "sha256": "91ff0052d61d0e7f379c25268623bf4ec5bc2c7add142e894186eaac6a9a6a06"
+  "version": "1.8.3-beta.18",
+  "notes": "All design work for 1.8.3 in one test version: calmer sessions table and detail panel, light mode, shorter settings, clearer Buddy, Store and Clawdmeter tabs, readable dialogs, onboarding in three steps, empty states with a next step, switches for keyboard and screen readers, a dot on the Store tab for plugin updates. Window handling as in 1.8.2.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.18",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.18/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.18/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "bfb6908cee0143aeabc13d1c31c4039e85be98a271ee7cbd8f216641dd06421f",
+  "sha256": "b51286508b21b8fd56579736320752d07ecc1948cfd0852e09fcc1adccdc127e"
 }
