@@ -9348,6 +9348,16 @@ def _clean_update_leftovers(min_age_s=120):
     return removed
 
 
+def _app_log(msg):
+    """One line in the app's log (csb_clawdmeter.log, next to the Clawdmeter
+    lines). Never raises."""
+    try:
+        from clawdmeter import file_log
+        file_log("app: " + msg)
+    except Exception:
+        pass
+
+
 def _webview_memory_saver(win):
     """Put WebView2 in its low-memory mode while the window is hidden.
 
@@ -9367,9 +9377,15 @@ def _webview_memory_saver(win):
     if form is None:
         return False
 
-    def apply(_sender=None, _args=None, shown=None):
+    def apply(_sender=None, _args=None, shown=None, why="visibility"):
         if shown is None:
             shown = bool(form.Visible)
+        try:
+            was = bool(form.browser.webview.Visible)
+        except Exception:
+            was = None
+        if was is not None and was != shown:
+            _app_log(f"{why}: browser control {'shown' if shown else 'hidden'}")
         try:
             # Hiding the form alone leaves the page "visible" to Chromium, so
             # its timers kept running in the tray. With the control hidden
@@ -9385,6 +9401,25 @@ def _webview_memory_saver(win):
         except Exception:
             pass
 
+    # A crashed page process also leaves the window empty. Say so in the log
+    # and load the page again instead of showing nothing.
+    try:
+        core0 = form.browser.webview.CoreWebView2
+
+        def failed(_s, args):
+            try:
+                kind = str(args.ProcessFailedKind)
+            except Exception:
+                kind = "?"
+            _app_log(f"browser process failed ({kind}), reloading")
+            try:
+                core0.Reload()
+            except Exception as e:
+                _app_log(f"reload failed: {e}")
+        if core0 is not None:
+            core0.ProcessFailed += failed
+    except Exception:
+        pass
     try:
         form.VisibleChanged += apply
         # Opened from the taskbar or the desktop icon, a second start shows
@@ -9394,7 +9429,7 @@ def _webview_memory_saver(win):
         # until it was closed and opened again. An activated window is on
         # screen, so the control is shown there as well (once it is
         # visible, this changes nothing).
-        form.Activated += lambda _s=None, _a=None: apply(shown=True)
+        form.Activated += lambda _s=None, _a=None: apply(shown=True, why="activated")
     except Exception:
         return False
     return True
@@ -9430,7 +9465,11 @@ def _restore_existing_window():
         user32.EnumWindows(EnumWindowsProc(enum_cb), 0)
         hwnd = found["hwnd"]
         if not hwnd:
+            _app_log("second start: no window of the running app found")
             return False
+        _app_log(f"second start: showing the running app's window "
+                 f"(visible={bool(user32.IsWindowVisible(hwnd))}, "
+                 f"minimised={bool(user32.IsIconic(hwnd))})")
         # SW_RESTORE=9, SW_SHOW=5. Check IsIconic for minimised.
         SW_RESTORE = 9
         SW_SHOW = 5
@@ -9484,6 +9523,7 @@ def main():
             return
         owned, mutex_handle = taken
     _write_instance_info()
+    _app_log(f"start, version {VERSION}")
     # Keep the handle in module scope until the process ends (otherwise the
     # mutex goes away).
     globals()["_SINGLE_INSTANCE_HANDLE"] = mutex_handle

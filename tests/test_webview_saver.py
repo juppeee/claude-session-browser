@@ -4,6 +4,7 @@ import os
 import sys
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import claude_sessions as cs  # noqa: E402
@@ -32,6 +33,10 @@ class WebViewSaver(unittest.TestCase):
         mods["Microsoft.Web.WebView2.Core"] = core
         saved = {k: sys.modules.get(k) for k in mods}
         sys.modules.update(mods)
+        self.logged = []
+        patcher = mock.patch("clawdmeter.file_log", self.logged.append)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.addCleanup(lambda: [sys.modules.pop(k, None) if v is None
                                  else sys.modules.__setitem__(k, v)
                                  for k, v in saved.items()])
@@ -62,6 +67,7 @@ class WebViewSaver(unittest.TestCase):
         self.form.Activated.fire()
         self.assertTrue(self.wv.Visible)
         self.assertEqual(self.wv.CoreWebView2.MemoryUsageTargetLevel, "normal")
+        self.assertIn("app: activated: browser control shown", self.logged)
 
 
 if __name__ == "__main__":
