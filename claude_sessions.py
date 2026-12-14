@@ -5852,9 +5852,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .row .ic svg{flex:none; opacity:.65}
   .row:nth-child(even){background:var(--row-alt)}
   .row:hover{background:var(--surface)}
-  /* Selection: light ring + floating shadow -> stands out on any row colour */
+  /* Selection: light ring + a little lift -> stands out on any row colour.
+     The ring used to be near-white at 2 px with a deep shadow, the loudest
+     thing on the screen; now it marks the row without shouting. */
   .row.sel{background:var(--select); z-index:2;
-    box-shadow:inset 0 0 0 2px rgba(255,255,255,.92), 0 6px 20px rgba(0,0,0,.55)}
+    box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.6), 0 3px 12px rgba(0,0,0,.35)}
   .row.sel .title{font-weight:700}
   .row.colored{margin:1px 0}
   .row.colored .dim{color:inherit; opacity:.85}
@@ -5876,8 +5878,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
      everything had the same weight. Now real rows with labels, body text in
      the normal face and the ID small at the bottom - it is rarely interesting
      but took the most space. */
+  /* As tall as its content, with the actions right below it: stretched to
+     the full height, two thirds of the panel were empty and the buttons sat
+     far away at the bottom. */
   .detail{
-    flex:1; min-height:90px; background:var(--surface); border:1px solid var(--border);
+    flex:0 1 auto; min-height:90px; background:var(--surface); border:1px solid var(--border);
     border-radius:var(--r-m); padding:14px 15px 12px; font-size:var(--text-m);
     color:var(--muted); overflow:auto; line-height:1.5; user-select:text;
     display:flex; flex-direction:column; gap:11px;
@@ -5890,7 +5895,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     padding-top:1px}
   .dt-rows .v{color:var(--fg); overflow:hidden; text-overflow:ellipsis;
     white-space:nowrap}
-  .dt-rows .v.path{font-family:Consolas,monospace; font-size:var(--text-s)}
+  /* The folder may take a second line: cut off, the part that tells
+     projects apart (the end) was the part missing. */
+  .dt-rows .v.path{font-family:Consolas,monospace; font-size:var(--text-s);
+    white-space:normal; word-break:break-all}
   /* The line clamp sits on the inner element, not on the flex child:
      -webkit-box as a direct flex child stretches, and then the border line
      runs through half the panel. */
