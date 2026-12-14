@@ -9367,8 +9367,9 @@ def _webview_memory_saver(win):
     if form is None:
         return False
 
-    def apply(_sender=None, _args=None):
-        shown = bool(form.Visible)
+    def apply(_sender=None, _args=None, shown=None):
+        if shown is None:
+            shown = bool(form.Visible)
         try:
             # Hiding the form alone leaves the page "visible" to Chromium, so
             # its timers kept running in the tray. With the control hidden
@@ -9386,6 +9387,14 @@ def _webview_memory_saver(win):
 
     try:
         form.VisibleChanged += apply
+        # Opened from the taskbar or the desktop icon, a second start shows
+        # the window with ShowWindow from its own process. That does not go
+        # through WinForms, so VisibleChanged never came: the window was
+        # back, the browser control still hidden - an empty dark window
+        # until it was closed and opened again. An activated window is on
+        # screen, so the control is shown there as well (once it is
+        # visible, this changes nothing).
+        form.Activated += lambda _s=None, _a=None: apply(shown=True)
     except Exception:
         return False
     return True
