@@ -5690,6 +5690,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .inline-row{display:flex; gap:6px; align-items:center}
   .btn.abstand{margin-top:12px}
   .btn.abstand-klein{margin-top:6px}
+  .card > .lbl{color:var(--fg); font-weight:600}
+  .lbl.abstand{margin-top:16px}
+  .sub.abstand-klein{margin-top:10px; margin-bottom:6px}
   details.mehr{margin-top:4px}
   details.mehr>summary{cursor:pointer; font-size:var(--text-m); color:var(--muted); list-style:none}
   details.mehr>summary::-webkit-details-marker{display:none}
@@ -5714,6 +5717,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .tab:hover{color:var(--fg)}
   .tab.active{color:var(--fg)}
+  /* A second topic inside one card, quieter than a card of its own. */
+  .cardsub{margin:16px 0 2px; padding-top:12px; border-top:1px solid var(--border);
+    color:var(--muted); font-size:var(--text-s)}
   .tabdot{display:inline-block; width:7px; height:7px; border-radius:50%;
     background:var(--accent); margin-left:7px; vertical-align:middle}
   .tab.active::after{
@@ -7774,9 +7780,14 @@ function renderSettings(){
     </div>
 
     <div class="card">
-      <h2>${ic('hidden')}Weitere ausgeblendete Ordner</h2>
-      <div class="sub">Sessions in diesen Ordnern werden komplett ausgeblendet.</div>
-      <ul class="hiddenlist">${hl}</ul>
+      <h2>${ic('hidden')}Ausgeblendete Ordner</h2>
+      <div class="row2">
+        <div><div class="lbl">Heimatordner ausblenden</div>
+          <div class="desc">${t('Sessions direkt in {ordner} verstecken (Unterordner bleiben sichtbar).', {ordner: esc(STATE.home)})}</div></div>
+        <div class="toggle ${st.hide_home?'on':''}" onclick="toggleHome(this)"></div>
+      </div>
+      <div class="sub abstand-klein">Sessions in diesen Ordnern werden komplett ausgeblendet.</div>
+      ${hidden.length ? `<ul class="hiddenlist">${hl}</ul>` : ''}
       <button class="btn abstand-klein" onclick="hideCurrent()">+ Ordner der gewählten Session ausblenden</button>
     </div>
 
@@ -7796,24 +7807,13 @@ function renderSettings(){
     </div>
 
     <div class="card">
-      <h2>${ic('palette')}Akzentfarbe</h2>
+      <h2>${ic('palette')}Farben</h2>
+      <div class="lbl">Akzentfarbe</div>
       <div class="sub">Farbe für Buttons, Auswahl und Hervorhebungen.</div>
       <div class="swatches">${swl}</div>
-    </div>
-
-    <div class="card">
-      <h2>${ic('contrast')}Hintergrund</h2>
+      <div class="lbl abstand">Hintergrund</div>
       <div class="sub">Grundton der Oberfläche – Flächen, Zeilen und Ränder werden daraus abgeleitet.</div>
       <div class="swatches">${bgl}</div>
-    </div>
-
-    <div class="card">
-      <h2>${ic('eye')}Anzeige</h2>
-      <div class="row2">
-        <div><div class="lbl">Heimatordner ausblenden</div>
-          <div class="desc">${t('Sessions direkt in {ordner} verstecken (Unterordner bleiben sichtbar).', {ordner: esc(STATE.home)})}</div></div>
-        <div class="toggle ${st.hide_home?'on':''}" onclick="toggleHome(this)"></div>
-      </div>
     </div>
 
     <div class="card">
@@ -7833,21 +7833,16 @@ function renderSettings(){
     <div class="secthead" id="sect-verhalten">Verhalten</div>
 
     <div class="card">
-      <h2>${ic('window')}Fenster schließen</h2>
+      <h2>${ic('window')}Starten und Schließen</h2>
       <div class="row2">
         <div><div class="lbl">Im Hintergrund weiterlaufen</div>
           <div class="desc">Wenn aktiv, versteckt der X-Button die App nur (Icon im System-Tray unten rechts, Klick öffnet sie wieder).</div>
           ${st.close_to_tray===false ? `<div class="warnnote">${ic('warn')}<span>Das X beendet die App jetzt wirklich – Buddy, Clawdmeter und Benachrichtigungen laufen dann nicht mehr.</span></div>` : ''}</div>
         <div class="toggle ${st.close_to_tray!==false?'on':''}" onclick="toggleTray(this)"></div>
       </div>
-      <button class="btn danger abstand" onclick="reallyQuit()">App jetzt komplett beenden</button>
-    </div>
-
-    <div class="card">
-      <h2>${ic('power')}Start und Desktop</h2>
       <div class="row2">
         <div><div class="lbl">Mit Windows starten</div>
-          <div class="desc">Die App startet automatisch nach dem Anmelden – praktisch damit der Buddy und der Tray-Modus sofort verfügbar sind. Registry-Eintrag unter HKCU\\Run.</div></div>
+          <div class="desc">Die App startet automatisch nach dem Anmelden – praktisch, damit der Buddy und der Tray-Modus sofort verfügbar sind.</div></div>
         <div class="toggle ${st.autostart!==false?'on':''}" onclick="toggleAutostart(this)"></div>
       </div>
       <div class="row2">
@@ -7855,6 +7850,7 @@ function renderSettings(){
           <div class="desc">Legt die App als Symbol auf den Desktop oder nimmt es wieder weg. Im Startmenü bleibt sie so oder so.</div></div>
         <div class="toggle ${STATE.desktop_shortcut?'on':''}" onclick="toggleDesktopShortcut(this)"></div>
       </div>
+      <button class="btn danger abstand" onclick="reallyQuit()">App jetzt komplett beenden</button>
     </div>
 
     <div class="secthead" id="sect-benachrichtigungen">Benachrichtigungen</div>
@@ -7879,11 +7875,7 @@ function renderSettings(){
              value="${st.limit_warn_pct||90}" onchange="setWarnPct(this)"
              class="num-input"> %</div>
       </div>
-    </div>
-
-    <div class="card">
-      <h2>${ic('bell')}Clawdmeter-Akku</h2>
-      <div class="sub">Gilt nur, wenn ein Clawdmeter verbunden ist.</div>
+      <div class="cardsub">${t('Clawdmeter-Akku')} · ${t('Gilt nur, wenn ein Clawdmeter verbunden ist.')}</div>
       <div class="row2">
         <div><div class="lbl">Warnen wenn der Akku zur Neige geht</div>
           <div class="desc">Meldet sich einmal, sobald der Akku des Geräts unter die Schwelle fällt. Erst nach dem Laden wieder.</div></div>

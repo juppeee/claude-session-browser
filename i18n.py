@@ -276,8 +276,6 @@ TRANSLATIONS = {
         "Ohne Vorwarnung merkst du es erst bei 100 % – dann ist es zum Reagieren zu spät.":
             "With no early warning you only notice at 100%, and by then it is too "
             "late to do anything about it.",
-        "Die App startet automatisch nach dem Anmelden – praktisch damit der Buddy und der Tray-Modus sofort verfügbar sind. Registry-Eintrag unter HKCU\\Run.":
-            "The app starts automatically when you log in – handy so Buddy and tray mode are ready right away. Registry entry under HKCU\\Run.",
         "Diese App – Quelltext und Releases auf GitHub.":
             "This app – source code and releases on GitHub.",
         "Doppelklick":
@@ -712,14 +710,10 @@ TRANSLATIONS = {
         # tied to a value filled in and left it out - in the tree, icon and text
         # are separate.
         "Sessions-Ordner": "Sessions folder",
-        "Anzeige": "Display",
-        "Weitere ausgeblendete Ordner": "More hidden folders",
         "Spalten": "Columns",
         "Dein Limit": "Your limit",
         "Akzentfarbe": "Accent color",
         "Hintergrund": "Background",
-        "Fenster schließen": "Closing the window",
-        "Start und Desktop": "Startup and desktop",
         "Verknüpfung auf dem Desktop": "Desktop shortcut",
         "Legt die App als Symbol auf den Desktop oder nimmt es wieder weg. Im Startmenü bleibt sie so oder so.":
             "Puts the app on your desktop as an icon, or takes it off again. It stays in the Start menu either way.",
@@ -773,6 +767,11 @@ TRANSLATIONS = {
         "Webcam": "Webcam",
         "Name im Webcam-Rahmen": "Name in the webcam frame",
         "Schnell platzieren": "Quick position",
+        "Ausgeblendete Ordner": "Hidden folders",
+        "Farben": "Colors",
+        "Starten und Schließen": "Starting and closing",
+        "Die App startet automatisch nach dem Anmelden – praktisch, damit der Buddy und der Tray-Modus sofort verfügbar sind.":
+            "The app starts automatically when you sign in – handy so Buddy and tray mode are ready right away.",
         "Rahmenfarbe": "Frame color",
         "Oben Mitte": "Top center",
         "Oben rechts": "Top right",
