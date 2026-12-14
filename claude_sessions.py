@@ -44,7 +44,7 @@ except Exception:
 logging.getLogger("pywebview").setLevel(logging.CRITICAL)
 
 # ----- Version & Update ---------------------------------------------------- #
-VERSION = "1.8.2"
+VERSION = "1.8.3"
 # The in-app updater reads this manifest (version, download URLs, checksums):
 UPDATE_URL = "https://raw.githubusercontent.com/juppeee/claude-session-browser/main/version.json"
 # Test channel: the same manifest format for pre-releases, on the unprotected
