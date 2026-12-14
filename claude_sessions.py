@@ -6712,9 +6712,9 @@ function normCols(){
     if(f && f.w) col.w=Math.max(COL_MIN[k]||60, Math.round(f.w));
     return col;});
 }
-// Minimum widths. Messages and Last active as since e4fe3b2 - below that they
-// cut off the count and date.
-const COL_MIN = {title:160, project:120, msgs:120, when:150, id:110, first:160};
+// Minimum widths. "Last active" needs room for "yesterday 18:59" with its
+// icon (about 175 px); at 150 it was cut off at every window size.
+const COL_MIN = {title:160, project:120, msgs:120, when:175, id:110, first:160};
 // This much room should remain for the title. If it gets less, the folder
 // gives way - it is in the detail panel anyway. With the default widths the
 // limit is at about 640 px table width, as it was fixed before.
