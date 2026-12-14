@@ -1,9 +1,9 @@
 {
-  "version": "1.8.2",
-  "notes": "Your sessions are kept now (Claude Code deletes them after 30 days otherwise), much less memory while the app sits in the tray, faster hooks, and fixes for two Session Browsers after an update and for resuming sessions in folders with & ; % in their name.",
+  "version": "1.8.3",
+  "notes": "Small fixes: the settings jump bar marks the group you are in, 'Last active' is no longer cut off, a clearer note for fresh installs, and far fewer Clawdmeter lines in the log.",
   "url": "https://github.com/juppeee/claude-session-browser/releases/latest",
   "exe_url": "https://github.com/juppeee/claude-session-browser/releases/latest/download/ClaudeSessionBrowser.exe",
   "installer_url": "https://github.com/juppeee/claude-session-browser/releases/latest/download/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "1c2f4a8c5078f381c2ed7f7a2aec9a90d21ae86dc28bbb7f78cfd78f302293bb",
-  "sha256": "36e871a318e081624e94f08243a7261e4461d3aeb776148545ef4e388a912a2d"
+  "installer_sha256": "9f696d50c652e98d62852537affacb34106421d8ea4c0cda3f033181f8870069",
+  "sha256": "5175ea7e59e2f71fcf998cf3bb557acf0a3f2d265fc8d21c371b562725be93d3"
 }
