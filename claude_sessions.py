@@ -7927,7 +7927,7 @@ function renderSettings(){
     <div class="card">
       <h2>${ic('terminal')}Terminal &amp; Claude</h2>
       <div class="row2">
-        <div><div class="lbl">Womit öffnen?</div><div class="desc">Wie eine Session gestartet wird.</div></div>
+        <div><div class="lbl">Sessions öffnen in</div><div class="desc">Wo eine Session startet, wenn du sie fortsetzt.</div></div>
         <select class="sel-input" onchange="api.update_setting('terminal',this.value)">
           <option value="auto" ${st.terminal==='auto'?'selected':''}>Automatisch</option>
           <option value="wt" ${st.terminal==='wt'?'selected':''}>Windows Terminal</option>

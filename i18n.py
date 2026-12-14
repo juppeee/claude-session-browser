@@ -462,8 +462,6 @@ TRANSLATIONS = {
             "Which paired device is used.",
         "Wenn aktiv, versteckt der X-Button die App nur (Icon im System-Tray unten rechts, Klick öffnet sie wieder).":
             "When enabled, the X button just hides the app (icon in the system tray at the bottom right, click it to bring it back).",
-        "Wie eine Session gestartet wird.":
-            "How a session gets started.",
         "Wie viel von deinen Limits verbraucht ist. Aktualisiert sich von selbst.":
             "How much of your limits you've used up. Updates on its own.",
         "Windows Terminal":
@@ -474,8 +472,6 @@ TRANSLATIONS = {
             "Loading…",
         "Wo Claude die Session-Dateien speichert. Wird automatisch gesucht, lässt sich aber überschreiben.":
             "Where Claude stores the session files. Found automatically, but you can override it.",
-        "Womit öffnen?":
-            "Open with?",
         "Wähle eine Session aus, um Details zu sehen.":
             "Select a session to see its details.",
         "Zuletzt aktiv":
@@ -759,6 +755,8 @@ TRANSLATIONS = {
         "Schnell platzieren": "Quick position",
         "Ausgeblendete Ordner": "Hidden folders",
         "Farben": "Colors",
+        "Sessions öffnen in": "Open sessions in",
+        "Wo eine Session startet, wenn du sie fortsetzt.": "Where a session starts when you resume it.",
         "Einstellungen öffnen": "Open settings",
         "Keine Treffer für „{q}“": "No matches for “{q}”",
         "Noch keine Sessions": "No sessions yet",
