@@ -6928,7 +6928,19 @@ const BG_TONES=[
   {key:'forest',name:'Wald',    base:'#324a3a'},
   {key:'black', name:'Schwarz', base:'#2a2a2a'},
   {key:'light', name:'Hell',    base:'#efe9e3'},
+  {key:'system', name:'Wie Windows', base:'system'},
 ];
+// "Like Windows": light or dark with the Windows app mode, and along with it
+// when it changes.
+const DUNKEL_STANDARD='#4a3a30', HELL_STANDARD='#efe9e3';
+const SYSTEM_HELL = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+function resolveBg(base){
+  if(base!=='system') return base;
+  return SYSTEM_HELL && SYSTEM_HELL.matches ? HELL_STANDARD : DUNKEL_STANDARD;
+}
+if(SYSTEM_HELL) SYSTEM_HELL.addEventListener('change', ()=>{
+  if(STATE && STATE.settings.bg_base==='system') applyBg('system');
+});
 // A light base tone gets a light palette: the dark tones are derived by
 // darkening the base, which would turn a light one into mud.
 function isLightBase(base){const h=base.replace('#','');
@@ -6939,6 +6951,7 @@ function shade(base,f){const h=base.replace('#','');
   const z=x=>('0'+Math.max(0,Math.min(255,Math.round(x*f))).toString(16)).slice(-2);
   return '#'+z(r)+z(g)+z(b);}
 function applyBg(base){const S=document.documentElement.style;
+  base=resolveBg(base);
   if(isLightBase(base)){
     S.setProperty('--bg',      shade(base,0.97));
     S.setProperty('--row',     shade(base,1.03));
@@ -7870,7 +7883,7 @@ function renderSettings(){
     : '<li class="none">Keine</li>';
   const ACCENTS = ['#ec7456','#6c6cff','#3ecf8e','#4aa3ff','#ffb454','#ff6b6b','#c08cff','#34d6c8'];
   const swl = ACCENTS.map(c=>`<div class="sw ${st.accent===c?'active':''}" style="background:${c}" onclick="setAccent('${c}')"></div>`).join('');
-  const bgl = BG_TONES.map(tone=>`<div class="sw ${st.bg_base===tone.base?'active':''}" style="background:${isLightBase(tone.base)?tone.base:shade(tone.base,0.42)}" title="${t(tone.name)}" onclick="setBg('${tone.base}')"></div>`).join('');
+  const bgl = BG_TONES.map(tone=>`<div class="sw ${st.bg_base===tone.base?'active':''}" style="background:${tone.base==='system' ? `linear-gradient(135deg, ${HELL_STANDARD} 50%, ${shade(DUNKEL_STANDARD,0.42)} 50%)` : isLightBase(tone.base)?tone.base:shade(tone.base,0.42)}" title="${t(tone.name)}" onclick="setBg('${tone.base}')"></div>`).join('');
   document.getElementById('settings').innerHTML=`
     <div class="secthead" id="sect-datenquelle">Datenquelle</div>
 

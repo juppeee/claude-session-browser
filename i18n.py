@@ -773,6 +773,7 @@ TRANSLATIONS = {
             "As soon as you start Claude Code in a folder, the session shows up here.",
         "Suche leeren": "Clear search",
         "Hell": "Light",
+        "Wie Windows": "Like Windows",
         "Starten und Schließen": "Starting and closing",
         "Die App startet automatisch nach dem Anmelden – praktisch, damit der Buddy und der Tray-Modus sofort verfügbar sind.":
             "The app starts automatically when you sign in – handy so Buddy and tray mode are ready right away.",
