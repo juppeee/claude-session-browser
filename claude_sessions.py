@@ -5658,6 +5658,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     --bg:#14100e; --surface:#1f1814; --surface2:#2b211b; --row:#191412;
     --row-alt:#1e1814; --border:#2d231d; --fg:#f3ece7; --muted:#9a8c83;
     --ring:rgba(255,255,255,.6); --ring-strong:#fff; --scheme:dark; --on-accent:#fff;
+    /* Status text colours; the light palette swaps in darker ones. */
+    --ok-text:#5fe0a6; --err-text:#ff8f8f; --warn-text:#ffb454;
     --accent:#ec7456; --accent2:#f5926f; --select:#4a3327;
   }
   *{box-sizing:border-box; margin:0; padding:0}
@@ -5993,8 +5995,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .field input[type=text]:focus{border-color:var(--accent)}
   .badge{padding:4px 11px; border-radius:var(--r-pill); font-size:var(--text-s); font-weight:600}
-  .badge.ok{background:rgba(62,207,142,.16); color:#5fe0a6}
-  .badge.no{background:rgba(229,75,88,.16); color:#ff8088}
+  .badge.ok{background:rgba(62,207,142,.16); color:var(--ok-text)}
+  .badge.no{background:rgba(229,75,88,.16); color:var(--err-text)}
   .row2{display:flex; align-items:center; justify-content:space-between; gap:14px; padding:9px 0}
   .row2 + .row2{border-top:1px solid var(--border)}
   .row2 .lbl{font-weight:600}
@@ -6024,15 +6026,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .lcard.hot .bar i{background:#ff6b6b}
   .lcard .sub{font-size:var(--text-s); color:var(--muted); font-variant-numeric:tabular-nums}
   .lcard.hot{border-color:rgba(255,107,107,.38)}
-  .lcard.full .sub{color:#ff9a9a}
+  .lcard.full .sub{color:var(--err-text)}
   .limitbox .lempty{grid-column:1/-1; padding:10px 13px; border-radius:var(--r-m);
     background:var(--bg); border:1px solid var(--border); font-size:var(--text-m)}
   .warnnote{display:flex; align-items:flex-start; gap:7px; margin-top:6px;
     color:#ffc98a; font-size:var(--text-m); line-height:1.45}
-  .warnnote .ci{flex:none; margin-top:1px; color:#ffb454}
+  .warnnote .ci{flex:none; margin-top:1px; color:var(--warn-text)}
   .warnnote .ci svg{width:14px; height:14px}
-  .btn.danger{border-color:rgba(255,107,107,.42); color:#ff9a9a}
-  .btn.danger:hover{background:rgba(255,107,107,.14); border-color:#ff6b6b; color:#ffbdbd}
+  .btn.danger{border-color:rgba(255,107,107,.42); color:var(--err-text)}
+  .btn.danger:hover{background:rgba(255,107,107,.14); border-color:#ff6b6b; color:var(--err-text)}
 
   /* Toggle */
   .toggle{width:46px; height:26px; border-radius:var(--r-pill); background:var(--surface2);
@@ -6066,10 +6068,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .batt .fill{position:absolute; left:1px; top:1px; bottom:1px; min-width:1px;
     border-radius:1px; background:currentColor}
   .batt .pct{color:var(--fg)}
-  .batt.ok{color:#3ecf8e}
-  .batt.mid{color:#ffb454}
-  .batt.low{color:#ff6b6b}
-  .batt.chg{color:#3ecf8e}
+  .batt.ok{color:var(--ok-text)}
+  .batt.mid{color:var(--warn-text)}
+  .batt.low{color:var(--err-text)}
+  .batt.chg{color:var(--ok-text)}
   .batt .bolt{width:12px; height:12px; fill:currentColor; margin-left:-2px}
   .batt.low .cell{animation:battpulse 1.6s ease-in-out infinite}
   @keyframes battpulse{0%,100%{opacity:1} 50%{opacity:.45}}
@@ -6965,9 +6967,12 @@ function applyBg(base){const S=document.documentElement.style;
     S.setProperty('--fg', '#231d19'); S.setProperty('--muted', '#6b625b');
     S.setProperty('--ring', 'rgba(35,29,25,.55)'); S.setProperty('--ring-strong', '#231d19');
     S.setProperty('--scheme', 'light');
+    S.setProperty('--ok-text', '#17804f'); S.setProperty('--err-text', '#c4303d');
+    S.setProperty('--warn-text', '#a8610a');
     return;
   }
-  ['--fg','--muted','--ring','--ring-strong','--scheme'].forEach(v=>S.removeProperty(v));
+  ['--fg','--muted','--ring','--ring-strong','--scheme','--ok-text','--err-text','--warn-text']
+    .forEach(v=>S.removeProperty(v));
   S.setProperty('--bg',      shade(base,0.30));
   S.setProperty('--row',     shade(base,0.38));
   S.setProperty('--row-alt', shade(base,0.46));
