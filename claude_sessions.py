@@ -5657,7 +5657,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     --dur-fast:.12s; --dur:.2s;
     --bg:#14100e; --surface:#1f1814; --surface2:#2b211b; --row:#191412;
     --row-alt:#1e1814; --border:#2d231d; --fg:#f3ece7; --muted:#9a8c83;
-    --ring:rgba(255,255,255,.6); --ring-strong:#fff; --scheme:dark;
+    --ring:rgba(255,255,255,.6); --ring-strong:#fff; --scheme:dark; --on-accent:#fff;
     --accent:#ec7456; --accent2:#f5926f; --select:#4a3327;
   }
   *{box-sizing:border-box; margin:0; padding:0}
@@ -5814,7 +5814,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .btn:hover{background:var(--surface2)}
   .btn:active{transform:translateY(1px)}
   .btn[disabled]{opacity:.4; cursor:default; pointer-events:none}
-  .btn.accent{background:var(--accent); border-color:transparent; color:#fff}
+  .btn.accent{background:var(--accent); border-color:transparent; color:var(--on-accent)}
   .btn.accent:hover{background:var(--accent2)}
   .btn svg{flex:none}
   .btn.mini{height:30px; padding:0 10px; font-size:var(--text-s); border-radius:var(--r-m)}
@@ -6276,7 +6276,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     padding:6px 10px; font-size:var(--text-s); color:var(--muted); cursor:pointer; font-family:inherit;
     transition:all var(--dur-fast)}
   .ba-monitor-tab:hover{border-color:var(--accent); color:var(--fg)}
-  .ba-monitor-tab.active{background:var(--accent); color:#fff; border-color:transparent}
+  .ba-monitor-tab.active{background:var(--accent); color:var(--on-accent); border-color:transparent}
   .ba-anchor-grid{display:grid; grid-template-columns:repeat(3, 26px);
     grid-template-rows:repeat(3, 22px); gap:3px}
   .ba-anchor{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-s);
@@ -6302,7 +6302,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ba-style{background:var(--bg); border:1px solid var(--border); color:var(--fg); border-radius:var(--r-s);
     padding:6px 12px; font-family:inherit; font-size:var(--text-m); cursor:pointer; transition:all var(--dur-fast)}
   .ba-style:hover{border-color:var(--accent)}
-  .ba-style.active{background:var(--accent); color:#fff; border-color:transparent}
+  .ba-style.active{background:var(--accent); color:var(--on-accent); border-color:transparent}
   .ba-frame-colors{display:flex; gap:6px; transition:opacity var(--dur-fast)}
   .ba-frame-colors.dim{opacity:.35; pointer-events:none}
   .ba-fc{width:22px; height:22px; border-radius:var(--r-s); cursor:pointer; border:2px solid transparent;
@@ -6962,6 +6962,14 @@ function applyBg(base){const S=document.documentElement.style;
   S.setProperty('--select',  shade(base,0.92));}
 
 function applyAccent(c){document.documentElement.style.setProperty('--accent',c);
+  // Text on accent buttons: white on these accents was below readable
+  // contrast (coral 2.9:1, yellow 1.8:1; WCAG AA asks 4.5:1).
+  const lin=x=>{x/=255; return x<=0.03928 ? x/12.92 : Math.pow((x+0.055)/1.055, 2.4);};
+  const hx=c.replace('#','');
+  const L=0.2126*lin(parseInt(hx.substr(0,2),16))+0.7152*lin(parseInt(hx.substr(2,2),16))+0.0722*lin(parseInt(hx.substr(4,2),16));
+  // Whichever of white and dark brown reads better on the accent.
+  const weiss=1.05/(L+0.05), dunkel=(L+0.05)/(0.0118+0.05);
+  document.documentElement.style.setProperty('--on-accent', weiss >= dunkel ? '#fff' : '#1d1713');
   // light variant
   const h=c.replace('#','');let r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);
   r=Math.min(255,r+25);g=Math.min(255,g+25);b=Math.min(255,b+25);
