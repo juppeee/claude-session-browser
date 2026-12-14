@@ -25,6 +25,14 @@
           "url": "https://raw.githubusercontent.com/juppeee/claude-session-browser/main/plugins/packages/ssd-health-1.1.0.zip",
           "sha256": "f6f4697346b5553a937f57b8c4b367daa48d7c9ca2ee4ad2fd315b59971a464e",
           "notes": "Drives are grouped under the disk they sit on, with SMART details per disk and a German tab name."
+        },
+        {
+          "version": "1.2.0",
+          "api_version": 1,
+          "min_app_version": "1.6.0",
+          "url": "https://raw.githubusercontent.com/juppeee/claude-session-browser/main/plugins/packages/ssd-health-1.2.0.zip",
+          "sha256": "9cfe44b2244e50b9ad1ea0c56644141a7a9c685aaeb24b291c0fa7d87ecec58f",
+          "notes": "Opening the tab again shows the disks at once instead of reading them anew each time; a Refresh button reads them now. SMART values (wear, temperature, hours, errors) can be read with administrator rights at the press of a button."
         }
       ]
     }
