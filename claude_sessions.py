@@ -5721,7 +5721,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* A second topic inside one card, quieter than a card of its own. */
   .cardsub{margin:16px 0 2px; padding-top:12px; border-top:1px solid var(--border);
     color:var(--muted); font-size:var(--text-s)}
-  .toggle:focus-visible, .iconbtn:focus-visible, .btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .toggle:focus-visible, .iconbtn:focus-visible, .btn:focus-visible, .tab:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
   .tabdot{display:inline-block; width:7px; height:7px; border-radius:50%;
     background:var(--accent); margin-left:7px; vertical-align:middle}
   .tab.active::after{
@@ -6349,7 +6349,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   </svg>
 
   <!-- Tabs - content comes from VIEWS, see registerView() -->
-  <div class="tabs" id="tabs"></div>
+  <div class="tabs" id="tabs" role="tablist"></div>
 
   <!-- Update notice (only visible when an update is available) -->
   <div class="updatebar" id="updatebar">
@@ -7223,8 +7223,8 @@ function renderTabs(aktiv){
   if(!bar) return;
   const an = aktiv || activeViewId() || (VIEWS[0] && VIEWS[0].id);
   bar.innerHTML = VIEWS.map(v=>
-    `<div class="tab ${v.id===an?'active':''}" data-view="${v.id}"`
-    + ` onclick="switchView('${v.id}')">${esc(t(v.label))}`
+    `<div class="tab ${v.id===an?'active':''}" data-view="${v.id}" role="tab" tabindex="0"`
+    + ` aria-selected="${v.id===an}" onclick="switchView('${v.id}')">${esc(t(v.label))}`
     + (v.id==='store' && STORE_UPDATES ? `<span class="tabdot" title="${esc(t('Update verfügbar'))}"></span>` : '')
     + `</div>`).join('');
 }
@@ -8805,8 +8805,12 @@ document.addEventListener('keydown',e=>{
 });
 document.getElementById('search').addEventListener('input',render);
 document.getElementById('tbody').addEventListener('contextmenu', openRowMenu);
-// Ctrl+F goes to the search, Esc in the search empties it.
+// Ctrl+F goes to the search, Esc in the search empties it; Ctrl+1 ... Ctrl+9
+// open the tabs in their order.
 document.addEventListener('keydown', e=>{
+  if((e.ctrlKey||e.metaKey) && /^[1-9]$/.test(e.key) && VIEWS[+e.key-1]){
+    e.preventDefault(); switchView(VIEWS[+e.key-1].id); return;
+  }
   const s=document.getElementById('search');
   if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='f' && activeViewId()==='sessions'){
     e.preventDefault(); s.focus(); s.select();
@@ -8842,7 +8846,8 @@ new MutationObserver(muts=>{
 document.querySelectorAll('.toggle').forEach(a11ySwitch);
 document.addEventListener('keydown', e=>{
   const el = e.target;
-  if(el && el.classList && el.classList.contains('toggle') && (e.key === 'Enter' || e.key === ' ')){
+  if(el && el.classList && (el.classList.contains('toggle') || el.classList.contains('tab'))
+     && (e.key === 'Enter' || e.key === ' ')){
     e.preventDefault(); el.click();
   }
 });
