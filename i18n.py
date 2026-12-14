@@ -665,6 +665,7 @@ TRANSLATIONS = {
         # Shortcut footer
         "einsteigen": "resume",
         "umbenennen": "rename",
+        "auswählen": "select",
         "Menü": "menu",
         "Vollbild": "full screen",
         "Buddy kurz wegschicken": "send the buddy away",

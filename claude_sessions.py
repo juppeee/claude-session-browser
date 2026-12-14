@@ -7258,7 +7258,7 @@ function renderAll(){
 
 registerView({
   id:'sessions', label:'Sessions', el:'view-sessions',
-  shortcuts:[[['Doppelklick','Enter'],'einsteigen'],
+  shortcuts:[[['Doppelklick','Enter'],'einsteigen'], [['↑','↓'],'auswählen'],
              ['F2','umbenennen'], ['Rechtsklick','Menü'], ['F11','Vollbild']],
 });
 registerView({
@@ -8757,10 +8757,29 @@ async function obFinish(){
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){closeOverlay('overlay-color');closeOverlay('overlay-rename');}
   if(e.key==='F11'){ e.preventDefault(); try{api.toggle_fullscreen();}catch(_){}}
-  if(e.key==='F2' && getSel()) openRename();
+  // Session shortcuts only on the Sessions tab and only when the focus is not
+  // on a control of its own: Enter on a focused switch or menu entry also
+  // resumed the selected session.
+  const ae=document.activeElement;
+  const imFeld = ae && ae!==document.body && ae.id!=='search' && ae.matches('input,select,textarea,button,[role=switch],[tabindex]');
+  const sessionsTab = activeViewId()==='sessions';
+  if(e.key==='F2' && sessionsTab && getSel()) openRename();
   if(e.key==='Enter'){
     if(document.getElementById('overlay-rename').classList.contains('show')) saveRename();
-    else if(getSel() && document.activeElement.id!=='search') doResume();
+    else if(sessionsTab && !imFeld && getSel() && ae.id!=='search') doResume();
+  }
+  // Up/Down move the selection through the list (also from the search).
+  if((e.key==='ArrowDown' || e.key==='ArrowUp') && sessionsTab && !imFeld
+     && !document.querySelector('.overlay.show') && !document.getElementById('ctxmenu').classList.contains('show')){
+    const rows=[...document.querySelectorAll('#tbody [data-id]')];
+    if(!rows.length) return;
+    e.preventDefault();
+    let i=rows.findIndex(r=>r.dataset.id===selected);
+    i = i<0 ? 0 : Math.max(0, Math.min(rows.length-1, i + (e.key==='ArrowDown'?1:-1)));
+    clearTimeout(DESELECT_T);
+    selected=rows[i].dataset.id; render();
+    const sel=document.querySelector('#tbody [data-id="'+selected+'"]');
+    if(sel) sel.scrollIntoView({block:'nearest'});
   }
 });
 document.getElementById('search').addEventListener('input',render);
