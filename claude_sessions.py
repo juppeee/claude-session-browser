@@ -6151,6 +6151,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     box-shadow:0 8px 30px rgba(0,0,0,.5); opacity:0; pointer-events:none;
     transition:opacity var(--dur), transform var(--dur); z-index:80; max-width:80%}
   .toast.show{opacity:1; transform:translate(-50%,0)}
+  .toast.has-action{display:flex; align-items:center; gap:14px}
+  .toast.has-action.show{pointer-events:auto}
+  /* Right-click menu on a session row. */
+  .ctxmenu{position:fixed; z-index:90; min-width:200px; padding:5px;
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--r-m);
+    box-shadow:0 10px 30px rgba(0,0,0,.45); display:none}
+  .ctxmenu.show{display:block}
+  .ctxmenu button{display:flex; justify-content:space-between; gap:18px; width:100%;
+    background:none; border:none; color:var(--fg); font:inherit; font-size:var(--text-m);
+    padding:8px 11px; border-radius:var(--r-s); cursor:pointer; text-align:left}
+  .ctxmenu button:hover, .ctxmenu button:focus-visible{background:var(--surface2); outline:none}
+  .ctxmenu button kbd{color:var(--muted); font-family:inherit; font-size:var(--text-s)}
+  .ctxmenu hr{border:none; border-top:1px solid var(--border); margin:4px 2px}
 
   /* Popover (colour) */
   .overlay{position:fixed; inset:0; background:rgba(0,0,0,.5); display:none;
@@ -6453,6 +6466,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 </div>
 
 <div class="toast" id="toast"></div>
+<div class="ctxmenu" id="ctxmenu" role="menu"></div>
 
 <!-- Onboarding (only at first start) -->
 <div class="onboard" id="onboard">
@@ -7014,10 +7028,20 @@ window.addEventListener('focus', async ()=>{
 function ingest(st){STATE=st; sessions=st.sessions||[];}
 
 let _toastT=null;
-function toast(msg){
+// A toast may carry one action ("Undo"): then it stays a little longer and
+// takes clicks; without one it lets clicks through as before.
+function toast(msg, action){
   const el=document.getElementById('toast');
-  el.textContent=msg; el.classList.add('show');
-  clearTimeout(_toastT); _toastT=setTimeout(()=>el.classList.remove('show'), 2600);
+  el.textContent=msg;
+  el.classList.toggle('has-action', !!action);
+  if(action){
+    const b=document.createElement('button');
+    b.className='btn mini'; b.textContent=action.label;
+    b.onclick=()=>{ el.classList.remove('show'); action.run(); };
+    el.appendChild(b);
+  }
+  el.classList.add('show');
+  clearTimeout(_toastT); _toastT=setTimeout(()=>el.classList.remove('show'), action ? 6000 : 2600);
 }
 
 function visible(){
@@ -7483,8 +7507,50 @@ async function refreshBuddyStatus(){
 }
 
 async function doRefresh(btn){if(btn)btn.disabled=true; ingest(await api.refresh()); render(); updateDetail(); if(btn)btn.disabled=false;}
-async function doResume(){const s=getSel(); if(!s)return; await api.resume(s.id,s.cwd,s.project||'');}
-async function doResumeRow(id){clearTimeout(DESELECT_T); const s=sessions.find(x=>x.id===id); if(!s)return; selected=id; render(); await api.resume(s.id,s.cwd,s.project||'');}
+// The result of resuming used to be dropped: when the terminal could not be
+// started, nothing happened and nothing said why.
+async function resumeWithFeedback(s){
+  let r=null;
+  try{ r=await api.resume(s.id,s.cwd,s.project||''); }catch(e){ r={ok:false, error:String(e)}; }
+  if(r && r.ok===false) toast(t('Konnte die Session nicht öffnen: {grund}', {grund: r.error||'?'}));
+  else toast(t('Session wird geöffnet…'));
+}
+async function doResume(){const s=getSel(); if(!s)return; await resumeWithFeedback(s);}
+async function doResumeRow(id){clearTimeout(DESELECT_T); const s=sessions.find(x=>x.id===id); if(!s)return; selected=id; render(); await resumeWithFeedback(s);}
+
+// ---- Right-click menu on a row -----------------------------------------------
+// The footer and the onboarding promised it, but right-click did nothing.
+// Everything in it is also reachable from the panel or a shortcut.
+function openRowMenu(e){
+  const row=e.target.closest('[data-id]');
+  if(!row) return;
+  e.preventDefault();
+  clearTimeout(DESELECT_T);
+  selected=row.dataset.id; render();
+  const m=document.getElementById('ctxmenu');
+  m.innerHTML=[
+    ['resume', t('Fortsetzen'), 'Enter'],
+    ['rename', t('Umbenennen'), 'F2'],
+    ['color', t('Farbe'), ''],
+    ['copy', t('Session-ID kopieren'), ''],
+    null,
+    ['hide', t('Ordner ausblenden'), ''],
+  ].map(i=> i ? `<button data-act="${i[0]}">${esc(i[1])}${i[2]?`<kbd>${esc(i[2])}</kbd>`:''}</button>` : '<hr>').join('');
+  m.classList.add('show');
+  const w=m.offsetWidth, h=m.offsetHeight;
+  m.style.left=Math.min(e.clientX, innerWidth-w-8)+'px';
+  m.style.top=Math.min(e.clientY, innerHeight-h-8)+'px';
+  m.querySelector('button').focus();
+}
+function closeRowMenu(){ document.getElementById('ctxmenu').classList.remove('show'); }
+document.addEventListener('click', e=>{
+  const b=e.target.closest('#ctxmenu button');
+  closeRowMenu();
+  if(!b) return;
+  ({resume:doResume, rename:openRename, color:openColor, copy:doCopy, hide:hideCurrent})[b.dataset.act]();
+});
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeRowMenu(); });
+window.addEventListener('blur', closeRowMenu);
 async function doCopy(){const s=getSel(); if(!s)return; await api.copy(s.id); toast(t('Session-ID kopiert ✓'));}
 
 /* ---- Colour ---- */
@@ -8401,7 +8467,14 @@ async function unhideIdx(i){const f=(STATE.settings.hidden_folders||[])[i]; if(f
   ingest(await api.remove_hidden_folder(f)); render(); renderSettings();}
 async function hideCurrent(){const s=getSel();
   if(!s||!s.cwd){toast(t('Erst im Tab „Sessions" eine Session auswählen.'));return;}
-  ingest(await api.add_hidden_folder(s.cwd)); render(); renderSettings(); }
+  const ordner=s.cwd;
+  ingest(await api.add_hidden_folder(ordner)); render(); renderSettings();
+  // Hiding a folder takes all its sessions out of the list at once; one
+  // click brings them back.
+  toast(t('Ordner ausgeblendet'), {label: t('Rückgängig'), run: async ()=>{
+    ingest(await api.remove_hidden_folder(ordner)); render(); renderSettings();
+  }});
+}
 // ---- Hook for detecting prompts ----
 // Once: sessions are kept by default now - say so and offer the way back.
 // The usage notice, if due, follows after it.
@@ -8691,6 +8764,16 @@ document.addEventListener('keydown',e=>{
   }
 });
 document.getElementById('search').addEventListener('input',render);
+document.getElementById('tbody').addEventListener('contextmenu', openRowMenu);
+// Ctrl+F goes to the search, Esc in the search empties it.
+document.addEventListener('keydown', e=>{
+  const s=document.getElementById('search');
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='f' && activeViewId()==='sessions'){
+    e.preventDefault(); s.focus(); s.select();
+  } else if(e.key==='Escape' && document.activeElement===s && s.value){
+    clearSearch();
+  }
+});
 // ---- Switches for keyboard and screen readers -----------------------------
 // The switches are drawn as divs: a screen reader announced nothing and Tab
 // skipped them. Every .toggle - also the ones built later - becomes a
