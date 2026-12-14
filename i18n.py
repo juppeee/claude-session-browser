@@ -350,8 +350,6 @@ TRANSLATIONS = {
             "None",
         "Keine Fenster gefunden.":
             "No windows found.",
-        "Keine Sessions":
-            "No sessions",
         "Kurz „Überraschung\" zeigen":
             "Show \"surprise\" briefly",
         "Lege ihn unter „Einstellungen“ fest.":
@@ -374,8 +372,6 @@ TRANSLATIONS = {
             "Messages",
         "Neuer Titel":
             "New title",
-        "Nichts gefunden.":
-            "Nothing found.",
         "Normalerweise wählt der Buddy die Animation automatisch nach dem, was in deinen Sessions passiert. Klick eine Animation an, um sie kurz auf dem echten Buddy vorzuspielen.":
             "Normally Buddy picks the animation automatically based on what's happening in your sessions. Click an animation to preview it briefly on the real Buddy.",
         "Nur wenn Claude Code läuft":
@@ -769,6 +765,12 @@ TRANSLATIONS = {
         "Schnell platzieren": "Quick position",
         "Ausgeblendete Ordner": "Hidden folders",
         "Farben": "Colors",
+        "Einstellungen öffnen": "Open settings",
+        "Keine Treffer für „{q}“": "No matches for “{q}”",
+        "Noch keine Sessions": "No sessions yet",
+        "Sobald du Claude Code in einem Ordner startest, erscheint die Session hier.":
+            "As soon as you start Claude Code in a folder, the session shows up here.",
+        "Suche leeren": "Clear search",
         "Hell": "Light",
         "Starten und Schließen": "Starting and closing",
         "Die App startet automatisch nach dem Anmelden – praktisch, damit der Buddy und der Tray-Modus sofort verfügbar sind.":

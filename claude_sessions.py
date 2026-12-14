@@ -7054,12 +7054,17 @@ function renderHead(){
   }).join('');
 }
 
+function clearSearch(){
+  const el = document.getElementById('search');
+  el.value = ''; el.dispatchEvent(new Event('input')); el.focus();
+}
 function render(){
   const rows=visible();
   const tb=document.getElementById('tbody');
   if(!STATE.found){
     tb.innerHTML=`<div class="empty"><div><div class="big">${t('Kein Sessions-Ordner gefunden')}</div>
-      ${t('Lege ihn unter „Einstellungen“ fest.')}</div></div>`;
+      ${t('Lege ihn unter „Einstellungen“ fest.')}
+      <div class="field" style="justify-content:center"><button class="btn" onclick="switchView('settings')">${esc(t('Einstellungen öffnen'))}</button></div></div></div>`;
     document.getElementById('count').textContent='';
     return;
   }
@@ -7067,7 +7072,14 @@ function render(){
   // search/filter)
   if(selected && !rows.some(s=>s.id===selected)) selected=null;
   if(rows.length===0){
-    tb.innerHTML=`<div class="empty"><div><div class="big">${t('Keine Sessions')}</div>${t('Nichts gefunden.')}</div></div>`;
+    // Two different situations, each with its next step: nothing matches
+    // the search, or there are no sessions at all yet.
+    const q = document.getElementById('search').value.trim();
+    tb.innerHTML = (q && sessions.length)
+      ? `<div class="empty"><div><div class="big">${esc(t('Keine Treffer für „{q}“', {q}))}</div>
+          <div class="field" style="justify-content:center"><button class="btn" onclick="clearSearch()">${esc(t('Suche leeren'))}</button></div></div></div>`
+      : `<div class="empty"><div><div class="big">${t('Noch keine Sessions')}</div>
+          ${t('Sobald du Claude Code in einem Ordner startest, erscheint die Session hier.')}</div></div>`;
   } else {
     tb.innerHTML=rows.map(s=>{
       const col=s.color;
