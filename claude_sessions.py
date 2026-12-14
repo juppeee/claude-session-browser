@@ -5714,6 +5714,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .tab:hover{color:var(--fg)}
   .tab.active{color:var(--fg)}
+  .tabdot{display:inline-block; width:7px; height:7px; border-radius:50%;
+    background:var(--accent); margin-left:7px; vertical-align:middle}
   .tab.active::after{
     content:""; position:absolute; left:14px; right:14px; bottom:-1px; height:2.5px;
     background:var(--accent); border-radius:3px;
@@ -6958,6 +6960,8 @@ async function boot(){
       obShow();
     }
     checkUpdate();   // in the background, blocks nothing
+    setTimeout(checkPluginUpdates, 20000);
+    setInterval(checkPluginUpdates, 15*60*1000);   // acts once every 6 hours
     if(STATE.settings.onboarded) maybeKeepNotice();
   }catch(e){
     BOOTED=false; bootTries=(bootTries||0)+1;
@@ -7137,7 +7141,24 @@ function renderTabs(aktiv){
   const an = aktiv || activeViewId() || (VIEWS[0] && VIEWS[0].id);
   bar.innerHTML = VIEWS.map(v=>
     `<div class="tab ${v.id===an?'active':''}" data-view="${v.id}"`
-    + ` onclick="switchView('${v.id}')">${esc(t(v.label))}</div>`).join('');
+    + ` onclick="switchView('${v.id}')">${esc(t(v.label))}`
+    + (v.id==='store' && STORE_UPDATES ? `<span class="tabdot" title="${esc(t('Update verfügbar'))}"></span>` : '')
+    + `</div>`).join('');
+}
+// Plugin updates used to show only once the Store tab was opened. The
+// catalog is looked at shortly after start and every 6 hours (a small
+// file, cached for 10 minutes by the app); an installed plugin with a newer
+// version puts a dot on the tab. Installing still takes a click.
+let STORE_UPDATES = 0, STORE_CHECKED = 0;
+async function checkPluginUpdates(){
+  if(document.hidden) return;
+  if(Date.now() - STORE_CHECKED < 6*3600*1000) return;
+  STORE_CHECKED = Date.now();
+  try{ noteStoreUpdates(await api.plugin_store(false)); }catch(e){}
+}
+function noteStoreUpdates(store){
+  const n = ((store && store.plugins) || []).filter(p=>p.update).length;
+  if(n !== STORE_UPDATES){ STORE_UPDATES = n; renderTabs(); }
 }
 function switchView(v){
   const vorher = activeViewId();
@@ -7269,6 +7290,7 @@ function renderStore(){
 }
 async function storeLaden(erzwingen){
   try{ STORE = await api.plugin_store(!!erzwingen) || STORE; }catch(e){}
+  noteStoreUpdates(STORE);
   renderStore();
 }
 async function storeInstall(id){
