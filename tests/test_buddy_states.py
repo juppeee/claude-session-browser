@@ -28,13 +28,13 @@ class WerkzeugZuordnungTests(unittest.TestCase):
                          app.werkzeug_zustand("Bash"))
 
     def test_mcp_tools_count_as_network(self):
-        # Ein MCP-Werkzeug spricht mit einem Server; welcher, wissen wir nicht.
+        # An MCP tool talks to a server; which one, we don't know.
         self.assertEqual(app.werkzeug_zustand("mcp__irgendwas__tu_was"),
                          "tool_web")
 
     def test_short_tools_have_no_phase_of_their_own(self):
-        # Edit und Write sind vorbei, bevor ein Bild steht - die sollen die
-        # laufende Animation nicht unterbrechen.
+        # Edit and Write are over before a frame is drawn - they shouldn't
+        # interrupt the running animation.
         for werkzeug in ("Edit", "Write", "TaskCreate", "", None):
             with self.subTest(werkzeug=werkzeug):
                 self.assertIsNone(app.werkzeug_zustand(werkzeug))
@@ -61,10 +61,9 @@ class AnimationenTests(unittest.TestCase):
                 self.assertIn(app.BUDDY_STATE_MAP[zustand], app.BUDDY_ANIMS)
 
     def test_states_do_not_share_an_animation(self):
-        """Zwei Zustaende auf demselben Bild waeren nicht unterscheidbar.
+        """Two states on the same picture couldn't be told apart.
 
-        Die Rotations-Alternativen sind absichtlich doppelt belegt, die
-        bleiben aussen vor.
+        The rotation alternatives share pictures on purpose and are left out.
         """
         ohne_alt = {z: a for z, a in app.BUDDY_STATE_MAP.items()
                     if not z.endswith("_alt")}
@@ -82,7 +81,7 @@ class AnimationenTests(unittest.TestCase):
 
 
 class ProtokollTests(unittest.TestCase):
-    """Durch den echten Parser, nicht an ihm vorbei."""
+    """Through the real parser, not around it."""
 
     def setUp(self):
         import tempfile

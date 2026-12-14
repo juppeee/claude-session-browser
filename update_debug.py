@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CSB Update Diagnose-Tool - auf dem Problem-PC ausfuehren."""
+"""CSB update diagnostic tool - run it on the PC with the problem."""
 import os
 import subprocess
 import sys
@@ -32,12 +32,12 @@ print("=" * 60)
 print("CSB Update Diagnose")
 print("=" * 60)
 
-# 1. Installierte Version
+# 1. Installed version
 exe = os.path.join(LAD, "Programs", "ClaudeSessionBrowser", "ClaudeSessionBrowser.exe")
 print("\n[1] Installierte App:")
 check("ClaudeSessionBrowser.exe", exe)
 
-# 2. Temp-Dateien
+# 2. Temp files
 print("\n[2] Update-Dateien in TEMP:")
 setup = os.path.join(TEMP, "ClaudeSessionBrowser_setup.exe")
 check("Setup.exe (Installer)", setup)
@@ -55,13 +55,13 @@ if check("Fehler-Marker", fail):
 lock = os.path.join(LAD, "ClaudeSessionBrowser.instance.lock")
 check("Lock-File (Single-Instance)", lock)
 
-# 3. Batch-Inhalt
+# 3. Batch contents
 read_file(bat, "Batch-Datei Inhalt")
 
-# 4. Update-Log
+# 4. Update log
 read_file(log, "Update-Log Inhalt")
 
-# 5. Laufende Prozesse
+# 5. Running processes
 print("\n[3] Laufende CSB-Prozesse:")
 try:
     out = subprocess.check_output(
@@ -77,7 +77,7 @@ try:
 except Exception as e:
     print(f"     Fehler: {e}")
 
-# 6. Installer manuell testen?
+# 6. Test the installer by hand?
 print("\n" + "=" * 60)
 if os.path.exists(setup):
     print("Setup.exe existiert! Moechtest du den Installer manuell testen?")

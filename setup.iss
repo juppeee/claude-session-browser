@@ -1,14 +1,14 @@
 ; ==========================================================================
-; Claude Session Browser - Inno Setup Installer-Script
+; Claude Session Browser - Inno Setup installer script
 ; ==========================================================================
-; Erzeugt einen per-user Installer (kein Admin noetig) der die onedir-Version
-; nach %LOCALAPPDATA%\Programs\ClaudeSessionBrowser\ installiert.
+; Builds a per-user installer (no admin needed) that installs the onedir
+; build to %LOCALAPPDATA%\Programs\ClaudeSessionBrowser\.
 ;
-; WICHTIG: Der Installer fasst NIEMALS %USERPROFILE%\.claude\ an - dort
-; liegen die User-Settings und die JSONL-Session-Files. Weder Install noch
-; Uninstall duerfen das anfassen.
+; IMPORTANT: the installer NEVER touches %USERPROFILE%\.claude\ - that is
+; where the user's settings and the JSONL session files live. Neither
+; install nor uninstall may touch it.
 ;
-; Silent-Install (fuer Auto-Updater):
+; Silent install (for the auto-updater):
 ;   ClaudeSessionBrowser-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ; ==========================================================================
 
@@ -19,8 +19,8 @@
 #define MyAppExeName "ClaudeSessionBrowser.exe"
 
 [Setup]
-; AppId ist ein stabiler GUID - MUSS ueber alle Versionen identisch bleiben
-; damit Inno Upgrades erkennt statt paralleler Installs.
+; AppId is a stable GUID - it MUST stay the same across all versions, so
+; Inno recognises upgrades instead of installing side by side.
 AppId={{A2E1C4F8-9B3D-4E5A-8F2B-7C6D5A4E3F21}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
@@ -33,7 +33,7 @@ VersionInfoVersion={#MyAppVersion}
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoProductName={#MyAppName}
 
-; Per-user Install (kein Admin-Prompt)
+; Per-user install (no admin prompt)
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 
@@ -46,7 +46,7 @@ DisableReadyPage=no
 DisableDirPage=no
 DisableFinishedPage=no
 
-; Uninstall-Eintrag in "Apps und Features" (Windows-Systemsteuerung)
+; Uninstall entry in Windows' "Apps & features"
 UninstallDisplayName={#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
@@ -74,17 +74,17 @@ WizardSmallImageFileDynamicDark=installer\small-58.png,installer\small-72.png,in
 WizardStyle=modern
 #endif
 
-; Kein Restart, keine Ready-Dialoge im Silent-Mode
+; No restart, no ready dialogs in silent mode
 CloseApplications=force
 RestartApplications=no
-; NUR die Haupt-App per Restart-Manager schliessen. Ohne diesen Filter greift
-; Inno auch nach csb_updater.exe - und genau der fuehrt gerade das Update aus.
-; Der Installer wartete dann ewig darauf, dass sich der Updater beendet.
+; Close ONLY the main app through the Restart Manager. Without this filter
+; Inno also goes for csb_updater.exe - which is the one running the update.
+; The installer then waited forever for the updater to exit.
 CloseApplicationsFilter=ClaudeSessionBrowser.exe
 
-; Nur Englisch - absichtlich. Zwei Sprachen bedeuten einen zusaetzlichen
-; Auswahldialog vor der Installation; das Projekt richtet sich nach aussen
-; englisch. Die App selbst folgt weiter der Windows-Sprache.
+; English only - on purpose. Two languages mean an extra selection dialog
+; before installing; the project faces outward in English. The app itself
+; still follows the Windows language.
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
@@ -93,12 +93,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "startupicon"; Description: "Start automatically when Windows starts"; GroupDescription: "System integration"; Flags: unchecked
 
 [Files]
-; Kompletter onedir-Output. Der Runner selbst + alle DLLs + _internal-Ordner.
+; The complete onedir output: the runner itself + all DLLs + _internal.
 Source: "dist\ClaudeSessionBrowser\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\ClaudeSessionBrowser\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Separater Updater (wie Chrome/VS Code). restartreplace: laeuft gerade eine
-; alte Updater-Version aus diesem Ordner, ist die Datei gesperrt - dann wird
-; sie beim naechsten Neustart ersetzt statt den Install scheitern zu lassen.
+; Separate updater (like Chrome/VS Code). restartreplace: if an old updater
+; is running from this folder, the file is locked - it is then replaced at
+; the next restart instead of failing the install.
 Source: "dist\csb_updater.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace
 ; Status line helper. The app copies it to ~/.claude/csb/ when the user turns
 ; on "Take usage from Claude Code"; this is the source of that copy.
@@ -110,16 +110,16 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Registry]
-; Autostart-Eintrag - nur wenn User im Wizard opt-in
+; Autostart entry - only if the user opts in in the wizard
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \
     ValueType: string; ValueName: "ClaudeSessionBrowser"; \
     ValueData: """{app}\{#MyAppExeName}"""; \
     Flags: uninsdeletevalue; Tasks: startupicon
 
 [Run]
-; Nach dem Install starten - WICHTIG: auch bei Silent-Install starten!
-; Der alte Update-Batch (v1.1.2/v1.1.3) hatte einen Bug beim Relaunch.
-; Indem der Installer selbst die App startet ist der Batch egal.
+; Start after installing - IMPORTANT: also after a silent install!
+; The old update batch (v1.1.2/v1.1.3) had a bug in its relaunch. With the
+; installer starting the app itself, the batch doesn't matter.
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; \
     Flags: nowait postinstall
 
@@ -129,15 +129,15 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}
 Type: files; Name: "{app}\csb_statusline.exe"
 
 [UninstallRun]
-; Alte Runner-Instanz beenden bevor Dateien geloescht werden (verhindert Lock)
+; End a running instance before files are deleted (prevents locks)
 Filename: "{cmd}"; Parameters: "/c taskkill /F /IM {#MyAppExeName} /T"; \
     Flags: runhidden; RunOnceId: "KillRunner"
 
 [UninstallDelete]
-; Nur {app} entfernen (macht Inno eh). ABSICHTLICH NICHT loeschen:
-;   - %USERPROFILE%\.claude\session_browser_settings.json  (Settings)
-;   - %USERPROFILE%\.claude\projects\                       (User-Sessions)
-; Das bleibt beim User auch nach Uninstall.
+; Remove only {app} (Inno does that anyway). Deliberately NOT deleted:
+;   - %USERPROFILE%\.claude\session_browser_settings.json  (settings)
+;   - %USERPROFILE%\.claude\projects\                       (the user's sessions)
+; Those stay with the user after uninstalling.
 Type: filesandordirs; Name: "{app}\_internal"
 ; The desktop shortcut can also come from the app's settings rather than
 ; from the installer task, so remove it explicitly.
@@ -167,12 +167,12 @@ begin
   begin
     Log('Silent-Mode erkannt');
 
-    // KEIN taskkill ueber cmd mehr: jeder dieser Aufrufe riss ein
-    // Konsolenfenster auf (SW_HIDE hin oder her). Die laufende App beendet
-    // schon der Updater, den Rest erledigt CloseApplications=force.
+    // NO taskkill through cmd any more: every such call flashed a console
+    // window (SW_HIDE or not). The updater already ends the running app,
+    // CloseApplications=force does the rest.
     Sleep(1000);
 
-    // Lock-File loeschen
+    // Delete the lock file
     LockFile := ExpandConstant('{localappdata}\ClaudeSessionBrowser.instance.lock');
     if FileExists(LockFile) then
     begin
@@ -200,7 +200,7 @@ var
 begin
   Log('DeinitializeSetup - Finaler Start der App');
 
-  // Sicherheits-Start: Falls [Run] nicht funktioniert hat
+  // Safety start: in case [Run] didn't work
   if WizardSilent then
   begin
     AppPath := ExpandConstant('{app}\{#MyAppExeName}');

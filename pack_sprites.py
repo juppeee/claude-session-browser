@@ -1,16 +1,16 @@
-"""Packt einen Ordner mit editierten 20x20-PNGs zurueck zu clawd_sprites.py.
+"""Packs a folder of edited 20x20 PNGs back into clawd_sprites.py.
 
-Struktur erwartet:
+Expected layout:
   <root>/<anim_name_underscored>/frame_XX.png
 
-Regeln:
-- Alle PNGs muessen 20x20 sein
-- Alpha < 128 -> Transparent-Slot (Palette-Index 0)
-- Alpha >= 128 -> in Palette einsortieren (Index 1-9)
-- Max 9 opake Farben pro Anim (wenn mehr: automatische Quantisierung)
-- Anim-Namen: Underscore -> Space (`work_coding` -> `work coding`)
-- Reihenfolge im BLOB wird aus dem alten clawd_sprites.py uebernommen, damit
-  neue Anim-Positionen die gleichen bleiben.
+Rules:
+- every PNG has to be 20x20
+- alpha < 128 -> transparent slot (palette index 0)
+- alpha >= 128 -> sorted into the palette (indices 1-9)
+- at most 9 opaque colours per animation (more: quantised automatically)
+- animation names: underscore -> space (`work_coding` -> `work coding`)
+- the order in the BLOB is taken from the old clawd_sprites.py, so existing
+  animations keep their positions.
 """
 import os
 import sys
@@ -23,7 +23,7 @@ from PIL import Image
 ROOT = sys.argv[1] if len(sys.argv) > 1 else str(__import__("pathlib").Path.home() / "Downloads" / "clawd_sprites")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clawd_sprites.py")
 
-# Aktuelle Reihenfolge aus altem BLOB extrahieren, damit die Sortierung stabil bleibt
+# Take the current order from the old BLOB so the sorting stays stable
 def _current_order():
     try:
         from clawd_sprites import BLOB
@@ -42,38 +42,38 @@ def _load_frames(anim_dir):
         img = Image.open(os.path.join(anim_dir, f)).convert("RGBA")
         if img.size != (20, 20):
             raise ValueError(f"{f} in {anim_dir} ist nicht 20x20 sondern {img.size}")
-        frames.append(list(img.getdata()))  # 400 (r,g,b,a) Tupel
+        frames.append(list(img.getdata()))  # 400 (r,g,b,a) tuples
     return frames
 
 def _hex(rgb):
     return "#{:02X}{:02X}{:02X}".format(*rgb)
 
 def _build_anim(name, frames):
-    """Erzeuge (palette-hex-list, frames-as-index-lists)."""
-    # Opake Farben sammeln
+    """Build (palette hex list, frames as index lists)."""
+    # Collect the opaque colours
     opaque = {}  # (r,g,b) -> count
     for f in frames:
         for r, g, b, a in f:
             if a >= 128:
                 key = (r, g, b)
                 opaque[key] = opaque.get(key, 0) + 1
-    # Wenn > 9 Farben: quantisieren via PIL (median cut)
+    # More than 9 colours: quantise with PIL (median cut)
     if len(opaque) > 9:
-        # Baue ein "Superframe" aus allen Pixeln fuer Palette-Berechnung
+        # Build a "superframe" of all pixels to compute the palette
         big = Image.new("RGB", (20, 20 * len(frames)))
         for i, f in enumerate(frames):
             row = Image.new("RGB", (20, 20))
             row.putdata([(r, g, b) if a >= 128 else (0, 0, 0)
                          for r, g, b, a in f])
             big.paste(row, (0, i * 20))
-        # Quantisiere auf 9 Farben
+        # Quantise to 9 colours
         q = big.quantize(colors=9, method=Image.MEDIANCUT, dither=Image.NONE)
         pal = q.getpalette()[:9 * 3]
-        # Ersetze in "opaque" durch die 9 quantisierten Farben
+        # Replace the colours in "opaque" with the 9 quantised ones
         opaque = {}
         for i in range(9):
             opaque[(pal[i*3], pal[i*3+1], pal[i*3+2])] = 1
-        # Map jedes Original-Pixel auf das nearest neighbor in der neuen Palette
+        # Map every original pixel to its nearest neighbour in the new palette
         def nearest(rgb):
             best_d, best = 1e12, next(iter(opaque))
             for c in opaque:
@@ -81,7 +81,7 @@ def _build_anim(name, frames):
                 if d < best_d:
                     best_d, best = d, c
             return best
-        # Frames neu bauen mit den neuen Farben
+        # Rebuild the frames with the new colours
         new_frames = []
         for f in frames:
             new_frames.append([
@@ -90,15 +90,15 @@ def _build_anim(name, frames):
             ])
         frames = new_frames
 
-    # Palette: Index 0 = transparent placeholder, Index 1-9 = opake Farben
+    # Palette: index 0 = transparent placeholder, indices 1-9 = opaque colours
     opaque_list = list(opaque.keys())
-    # Wenn weniger als 9 opake, mit schwarz auffuellen (fuer 10-Slot Layout)
-    palette_rgb = [(0, 0, 0)] + opaque_list  # Index 0 ist transparent (unused hex)
+    # Fewer than 9 opaque: pad with black (for the 10-slot layout)
+    palette_rgb = [(0, 0, 0)] + opaque_list  # index 0 is transparent (hex unused)
     while len(palette_rgb) < 10:
         palette_rgb.append((0, 0, 0))
     palette_hex = [_hex(rgb) for rgb in palette_rgb]
 
-    # Frames zu Index-Listen (400 ints je Frame)
+    # Frames as index lists (400 ints per frame)
     color_to_idx = {rgb: i + 1 for i, rgb in enumerate(opaque_list)}
     idx_frames = []
     for f in frames:
@@ -107,11 +107,11 @@ def _build_anim(name, frames):
             if a < 128:
                 idx.append(0)
             else:
-                # Suche exakte Farbe. Wenn nicht drin (nach quantisation kann
-                # es passieren dass ein Pixel geringfuegig anders ist), nearest.
+                # Look for the exact colour. If it isn't there (after
+                # quantising a pixel can be slightly off), take the nearest.
                 c = color_to_idx.get((r, g, b))
                 if c is None:
-                    # Nearest neighbor
+                    # Nearest neighbour
                     best_d, best_i = 1e12, 1
                     for k, i in color_to_idx.items():
                         d = (k[0]-r)**2 + (k[1]-g)**2 + (k[2]-b)**2
@@ -131,12 +131,12 @@ def main():
                      if os.path.isdir(os.path.join(ROOT, f)))
     print(f"Gefundene Anim-Ordner: {len(folders)}")
 
-    # Reihenfolge aus altem BLOB uebernehmen
+    # Keep the order of the old BLOB
     order = _current_order()
     anim_names = [_folder_to_anim(f) for f in folders]
     if order:
         ordered = [n for n in order if n in anim_names]
-        # Neue die noch nicht in order sind, hinten anhaengen
+        # Append new ones that aren't in the order yet
         for n in anim_names:
             if n not in ordered:
                 ordered.append(n)
@@ -160,15 +160,15 @@ def main():
         print(f"  OK {anim}: {len(frames)} Frames, "
               f"{opaque_count} opake Farben")
 
-    # Zu BLOB packen
+    # Pack into the BLOB
     raw = json.dumps(result, separators=(",", ":")).encode("utf-8")
     blob = base64.b64encode(zlib.compress(raw, 9)).decode("ascii")
     print(f"\nBLOB-Groesse: {len(blob)} Zeichen")
 
-    # clawd_sprites.py schreiben
+    # Write clawd_sprites.py
     content = (
-        "# Automatisch generiert aus clawdmeter clawd-animations-viewer.html\n"
-        f"# {len(result)} x 20x20 Sprites, zlib+base64. Nicht editieren.\n"
+        "# Generated from clawdmeter clawd-animations-viewer.html\n"
+        f"# {len(result)} x 20x20 sprites, zlib+base64. Do not edit.\n"
         f'BLOB = "{blob}"\n'
     )
     with open(OUT, "w", encoding="utf-8") as f:

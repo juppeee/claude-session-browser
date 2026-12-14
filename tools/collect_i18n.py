@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-Sammelt die deutschen Saetze, die uebersetzt werden muessen.
+"""Collects the German sentences that need translating.
 
     python tools/collect_i18n.py > worklist.txt
 
-Drei Quellen, dieselben, aus denen die App zur Laufzeit schoepft:
+Three sources, the same the app draws from at runtime:
 
-1. t("…") im Python-Teil
-2. festes Markup (Texte, placeholder, title)
-3. Rohtext in den JavaScript-Vorlagen - alles zwischen > und <, was nicht
-   in ${…} steckt. Das ist genau das, was translateDom() spaeter im
-   fertigen Baum vorfindet und nachschlaegt.
+1. t("…") in the Python part
+2. fixed markup (texts, placeholder, title)
+3. raw text in the JavaScript templates - everything between > and < that
+   isn't inside ${…}. Exactly what translateDom() later finds in the
+   finished tree and looks up.
 
-Ausgegeben wird nur, was in der englischen Tabelle noch fehlt.
+Only what is still missing from the English table is printed.
 """
 
 import os
@@ -27,20 +26,20 @@ sys.path.insert(0, ROOT)
 import i18n            # noqa: E402
 import check_i18n as pruef  # noqa: E402
 
-# Ein Satz gilt als deutsch, wenn er einen Buchstaben enthaelt und nicht nur
-# aus Zahlen, Zeichen oder einem einzelnen Wort in Grossbuchstaben besteht.
+# A sentence counts as German if it has a letter and isn't only digits, symbols
+# or a single word in capitals.
 HAT_BUCHSTABE = re.compile(r"[A-Za-zÄÖÜäöüß]")
 
-# Text zwischen den Tags, ohne eingesetzte Werte
+# Text between the tags, without values filled in
 ZWISCHEN_TAGS = re.compile(r">([^<>{}`]+)<")
 
-# Offensichtlich technische Bruchstuecke, die nie auf dem Schirm landen
+# Obviously technical fragments that never reach the screen
 UNINTERESSANT = re.compile(
     r"^(?:[\d\s.,:;%/–—·✓✕▲▼…]+|[A-Za-z_]+\s*=|https?://\S+)$")
 
 
-# Die Rohtext-Suche wohnt in check_i18n - beide Werkzeuge muessen dasselbe
-# finden, sonst meldet das eine, was das andere fuer erledigt haelt.
+# The raw-text search lives in check_i18n - both tools have to find the same,
+# otherwise one reports what the other considers done.
 js_rohtexte = pruef.js_rohtexte
 
 
