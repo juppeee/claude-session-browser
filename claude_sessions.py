@@ -5721,6 +5721,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* A second topic inside one card, quieter than a card of its own. */
   .cardsub{margin:16px 0 2px; padding-top:12px; border-top:1px solid var(--border);
     color:var(--muted); font-size:var(--text-s)}
+  .toggle:focus-visible, .iconbtn:focus-visible, .btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
   .tabdot{display:inline-block; width:7px; height:7px; border-radius:50%;
     background:var(--accent); margin-left:7px; vertical-align:middle}
   .tab.active::after{
@@ -8692,6 +8693,38 @@ document.addEventListener('keydown',e=>{
   }
 });
 document.getElementById('search').addEventListener('input',render);
+// ---- Switches for keyboard and screen readers -----------------------------
+// The switches are drawn as divs: a screen reader announced nothing and Tab
+// skipped them. Every .toggle - also the ones built later - becomes a
+// focusable switch named after the label in its row, its state follows the
+// "on" class, and Enter or Space flips it like a click.
+function a11ySwitch(el){
+  if(!el.hasAttribute('role')){
+    el.setAttribute('role', 'switch');
+    el.tabIndex = 0;
+    const row = el.closest('.row2, .ba-party, .ob-line');
+    const lbl = row && row.querySelector('.lbl, .ob-lbl, span');
+    if(lbl && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', lbl.textContent.trim());
+  }
+  el.setAttribute('aria-checked', el.classList.contains('on') ? 'true' : 'false');
+}
+new MutationObserver(muts=>{
+  for(const m of muts){
+    if(m.type === 'attributes'){ if(m.target.classList.contains('toggle')) a11ySwitch(m.target); continue; }
+    m.addedNodes.forEach(n=>{
+      if(n.nodeType !== 1) return;
+      if(n.classList.contains('toggle')) a11ySwitch(n);
+      n.querySelectorAll && n.querySelectorAll('.toggle').forEach(a11ySwitch);
+    });
+  }
+}).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['class']});
+document.querySelectorAll('.toggle').forEach(a11ySwitch);
+document.addEventListener('keydown', e=>{
+  const el = e.target;
+  if(el && el.classList && el.classList.contains('toggle') && (e.key === 'Enter' || e.key === ' ')){
+    e.preventDefault(); el.click();
+  }
+});
 document.addEventListener('pointermove',e=>{ if(CPdrag) cpPick(e); });
 document.addEventListener('pointerup',()=>{ CPdrag=false; });
 document.addEventListener('pointercancel',()=>{ CPdrag=false; });
