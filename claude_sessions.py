@@ -5906,7 +5906,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* The folder may take a second line: cut off, the part that tells
      projects apart (the end) was the part missing. */
   .dt-rows .v.path{font-family:Consolas,monospace; font-size:var(--text-s);
-    white-space:normal; word-break:break-all}
+    white-space:normal; overflow-wrap:anywhere}
   /* The line clamp sits on the inner element, not on the flex child:
      -webkit-box as a direct flex child stretches, and then the border line
      runs through half the panel. */
@@ -7135,7 +7135,7 @@ function updateDetail(){
      `<div class="dt-head" data-raw>${esc(s.display_title || t('(ohne Titel)'))}</div>`
    + `<div class="dt-rows">`
    +   `<div class="k">${t('Ordner')}</div>`
-   +   `<div class="v path" data-raw title="${esc(pfad)}">${esc(pfad)}</div>`
+   +   `<div class="v path" data-raw title="${esc(pfad)}">${esc(pfad).replace(/([\\/])/g, '$1<wbr>')}</div>`
    +   `<div class="k">${t('Verlauf')}</div>`
    +   `<div class="v">${t('{du} von dir · {claude} von Claude',
                           {du: s.user_msgs, claude: s.assistant_msgs})}</div>`
