@@ -496,9 +496,6 @@ TRANSLATIONS = {
         " ({nr}. Versuch)": " (attempt {nr})",
         "5 Stunden": "5 hours",
         "Aktuell ✓": "Up to date ✓",
-        "Aus.": "Off.",
-        "Bluetooth-Modul nicht verfügbar (bleak fehlt).":
-            "Bluetooth module unavailable (bleak is missing).",
         "Fehler beim Laden: {grund}": "Couldn't load: {grund}",
         "Lädt erneut…": "Trying again…",
         "Nicht verbunden: {grund}": "Not connected: {grund}",
@@ -563,7 +560,6 @@ TRANSLATIONS = {
         "Update verfügbar: v{v}": "Update available: v{v}",
         "v{v} verfügbar": "v{v} available",
         "Verbinde…": "Connecting…",
-        "Verbunden.": "Connected.",
         "Verbunden — zuletzt gesendet vor {sek}s.":
             "Connected — last sent {sek}s ago.",
         "voll": "full",
@@ -666,12 +662,13 @@ TRANSLATIONS = {
         "einsteigen": "resume",
         "umbenennen": "rename",
         "auswählen": "select",
+        "Tab wechseln": "switch tab",
+        "Strg": "Ctrl",
         "Menü": "menu",
         "Vollbild": "full screen",
         "Buddy kurz wegschicken": "send the buddy away",
         "dasselbe": "same thing",
         "verschieben": "move him",
-        "Dialog schließen": "close the dialog",
 
         # ---- Missed before: text as a function argument -----------------
         "Woche": "Week",
@@ -728,7 +725,6 @@ TRANSLATIONS = {
         # These sit as 'a' : 'b' in the middle of an expression. In the finished
         # tree they are plain text and get replaced there, but no search of the
         # source can tell they need translating.
-        "An": "On",
         "Aus": "Off",
         "Gefunden": "Found",
         "Nicht gefunden": "Not found",
@@ -756,6 +752,8 @@ TRANSLATIONS = {
         "Schnell platzieren": "Quick position",
         "Ausgeblendete Ordner": "Hidden folders",
         "Farben": "Colors",
+        "Bluetooth ist in dieser Installation nicht verfügbar.": "Bluetooth isn't available in this installation.",
+        "Verbunden": "Connected",
         "Fortsetzen": "Resume",
         "Konnte die Session nicht öffnen: {grund}": "Couldn't open the session: {grund}",
         "Ordner ausblenden": "Hide folder",

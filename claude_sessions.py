@@ -5876,6 +5876,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* ---- Main area: table on the left, panel on the right (only with a selection) ---- */
   .main{flex:1; display:flex; gap:14px; min-height:0}
   .side{width:320px; flex:none; display:flex; flex-direction:column; gap:12px; min-height:0}
+  /* In a small window the panel gives the titles some room back. */
+  @media (max-width:1000px){ .side{width:270px} }
   .main:not(.show-side) .side{display:none}
   .main.show-side .side{animation:slidein .22s ease}
   @keyframes slidein{from{opacity:0; transform:translateX(22px)} to{opacity:1; transform:none}}
@@ -7294,12 +7296,14 @@ registerView({
 registerView({
   id:'clawd', label:'Clawdmeter', el:'view-clawd',
   onEnter:()=>renderClawd(),
+  shortcuts:[[['Strg','1…9'],'Tab wechseln'], ['F11','Vollbild']],
 });
 registerView({
   id:'store', label:'Store', el:'view-store',
   // Draw on opening and fetch the catalogue: draw first so the tab isn't empty
   // while the request runs.
   onEnter:()=>{ renderStore(); storeLaden(false); },
+  shortcuts:[[['Strg','1…9'],'Tab wechseln'], ['F11','Vollbild']],
 });
 registerView({
   id:'settings', label:'Einstellungen', el:'view-settings',
@@ -7307,7 +7311,7 @@ registerView({
     const box = document.getElementById('settings');
     if(box && box._jumpMark) requestAnimationFrame(box._jumpMark);
   },
-  shortcuts:[['Esc','Dialog schließen'], ['F11','Vollbild']],
+  shortcuts:[[['Strg','1…9'],'Tab wechseln'], ['F11','Vollbild']],
 });
 
 // ---- Store ----------------------------------------------------------------
@@ -7678,7 +7682,6 @@ async function renderBuddy(){
         </div>
         <div class="ba-toggle">
           <div class="toggle ${b.enabled?'on':''}" onclick="buddyToggle()"></div>
-          <div class="ba-toggle-lbl">${b.enabled?'An':'Aus'}</div>
         </div>
       </div>
     </div>
@@ -8272,8 +8275,8 @@ async function pickClawd(addr){
 // whether the connection is up, like the "Up to date ✓" of the updates.
 function clawdInfo(r){
   if(!r) return {dot:'off', text:''};
-  if(!r.available) return {dot:'err', text:t('Bluetooth-Modul nicht verfügbar (bleak fehlt).')};
-  if(!r.enabled)   return {dot:'off', text:t('Aus.')};
+  if(!r.available) return {dot:'err', text:t('Bluetooth ist in dieser Installation nicht verfügbar.')};
+  if(!r.enabled)   return {dot:'off', text:t('Aus')};
   const s = r.status || {};
   if(s.connected){
     const ago = s.last_send ? Math.round(Date.now()/1000 - s.last_send) : null;
@@ -8281,7 +8284,7 @@ function clawdInfo(r){
     // then there is simply nothing instead of "unknown".
     const akku = (typeof s.battery === 'number') ? s.battery : null;
     return {dot:'ok', akku, laedt: s.charging, kabel: s.usb,
-            text: ago===null ? t('Verbunden.')
+            text: ago===null ? t('Verbunden')
                              : t('Verbunden — zuletzt gesendet vor {sek}s.', {sek: ago})};
   }
   // Count the attempts while connecting. A silent "Connecting…" for over a
