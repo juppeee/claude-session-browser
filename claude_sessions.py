@@ -5657,6 +5657,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     --dur-fast:.12s; --dur:.2s;
     --bg:#14100e; --surface:#1f1814; --surface2:#2b211b; --row:#191412;
     --row-alt:#1e1814; --border:#2d231d; --fg:#f3ece7; --muted:#9a8c83;
+    --ring:rgba(255,255,255,.6); --ring-strong:#fff; --scheme:dark;
     --accent:#ec7456; --accent2:#f5926f; --select:#4a3327;
   }
   *{box-sizing:border-box; margin:0; padding:0}
@@ -5664,7 +5665,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   body{
     font-family:"Segoe UI",system-ui,sans-serif; color:var(--fg);
     background:var(--bg); overflow:hidden; user-select:none;
-    font-size:var(--text-m); color-scheme:dark;   /* native controls (dropdown etc.) dark */
+    font-size:var(--text-m); color-scheme:var(--scheme);   /* native controls (dropdown etc.) follow the palette */
   }
   .app{display:flex; flex-direction:column; height:100vh}
 
@@ -5864,7 +5865,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
      The ring used to be near-white at 2 px with a deep shadow, the loudest
      thing on the screen; now it marks the row without shouting. */
   .row.sel{background:var(--select); z-index:2;
-    box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.6), 0 3px 12px rgba(0,0,0,.35)}
+    box-shadow:inset 0 0 0 1.5px var(--ring), 0 3px 12px rgba(0,0,0,.35)}
   .row.sel .title{font-weight:700}
   .row.colored{margin:1px 0}
   .row.colored .dim{color:inherit; opacity:.85}
@@ -6083,7 +6084,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .sw:hover{transform:scale(1.18);
     box-shadow:0 0 0 2px rgba(255,255,255,.45), 0 5px 16px rgba(0,0,0,.5)}
   .sw:active{transform:scale(1.04); transition-duration:.05s}
-  .sw.active{border-color:#fff}
+  .sw.active{border-color:var(--ring-strong)}
   .sw.active:hover{box-shadow:0 0 0 3px rgba(255,255,255,.3), 0 5px 16px rgba(0,0,0,.5)}
 
   select.sel-input{
@@ -6119,7 +6120,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ob-sw{width:42px; height:42px; border-radius:var(--r-m); cursor:pointer; border:3px solid transparent;
     transition:transform var(--dur-fast)}
   .ob-sw:hover{transform:scale(1.12)}
-  .ob-sw.active{border-color:#fff; transform:scale(1.12)}
+  .ob-sw.active{border-color:var(--ring-strong); transform:scale(1.12)}
   .ob-line{display:flex; align-items:center; justify-content:space-between; gap:14px;
     text-align:left; background:var(--bg); border:1px solid var(--border);
     border-radius:var(--r-m); padding:14px 16px; margin-top:18px}
@@ -6298,7 +6299,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     box-shadow:0 0 0 2px rgba(255,255,255,.45), 0 4px 12px rgba(0,0,0,.5)}
   .ba-fc:active{transform:scale(1.05); transition-duration:.05s}
   .ba-fc:hover{transform:scale(1.15)}
-  .ba-fc.active{border-color:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+  .ba-fc.active{border-color:var(--ring-strong); box-shadow:0 0 0 1px rgba(0,0,0,.4)}
   .ba-frame-label{margin:6px 0 6px; transition:opacity var(--dur-fast)}
   .ba-frame-label.hidden{display:none}
   .ba-frame-label label{font-size:var(--text-m); color:var(--muted); display:flex; align-items:center; gap:10px}
@@ -6913,12 +6914,32 @@ const BG_TONES=[
   {key:'violet',name:'Violett', base:'#3f3556'},
   {key:'forest',name:'Wald',    base:'#324a3a'},
   {key:'black', name:'Schwarz', base:'#2a2a2a'},
+  {key:'light', name:'Hell',    base:'#efe9e3'},
 ];
+// A light base tone gets a light palette: the dark tones are derived by
+// darkening the base, which would turn a light one into mud.
+function isLightBase(base){const h=base.replace('#','');
+  const v=[0,2,4].map(i=>parseInt(h.substr(i,2),16)/255);
+  return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2] > 0.6;}
 function shade(base,f){const h=base.replace('#','');
   let r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);
   const z=x=>('0'+Math.max(0,Math.min(255,Math.round(x*f))).toString(16)).slice(-2);
   return '#'+z(r)+z(g)+z(b);}
 function applyBg(base){const S=document.documentElement.style;
+  if(isLightBase(base)){
+    S.setProperty('--bg',      shade(base,0.97));
+    S.setProperty('--row',     shade(base,1.03));
+    S.setProperty('--row-alt', shade(base,0.995));
+    S.setProperty('--surface', '#fbf9f7');
+    S.setProperty('--surface2',shade(base,0.92));
+    S.setProperty('--border',  shade(base,0.86));
+    S.setProperty('--select',  shade(base,0.88));
+    S.setProperty('--fg', '#231d19'); S.setProperty('--muted', '#6b625b');
+    S.setProperty('--ring', 'rgba(35,29,25,.55)'); S.setProperty('--ring-strong', '#231d19');
+    S.setProperty('--scheme', 'light');
+    return;
+  }
+  ['--fg','--muted','--ring','--ring-strong','--scheme'].forEach(v=>S.removeProperty(v));
   S.setProperty('--bg',      shade(base,0.30));
   S.setProperty('--row',     shade(base,0.38));
   S.setProperty('--row-alt', shade(base,0.46));
@@ -7764,7 +7785,7 @@ function renderSettings(){
     : '<li class="none">Keine</li>';
   const ACCENTS = ['#ec7456','#6c6cff','#3ecf8e','#4aa3ff','#ffb454','#ff6b6b','#c08cff','#34d6c8'];
   const swl = ACCENTS.map(c=>`<div class="sw ${st.accent===c?'active':''}" style="background:${c}" onclick="setAccent('${c}')"></div>`).join('');
-  const bgl = BG_TONES.map(tone=>`<div class="sw ${st.bg_base===tone.base?'active':''}" style="background:${shade(tone.base,0.42)}" title="${t(tone.name)}" onclick="setBg('${tone.base}')"></div>`).join('');
+  const bgl = BG_TONES.map(tone=>`<div class="sw ${st.bg_base===tone.base?'active':''}" style="background:${isLightBase(tone.base)?tone.base:shade(tone.base,0.42)}" title="${t(tone.name)}" onclick="setBg('${tone.base}')"></div>`).join('');
   document.getElementById('settings').innerHTML=`
     <div class="secthead" id="sect-datenquelle">Datenquelle</div>
 

@@ -769,6 +769,7 @@ TRANSLATIONS = {
         "Schnell platzieren": "Quick position",
         "Ausgeblendete Ordner": "Hidden folders",
         "Farben": "Colors",
+        "Hell": "Light",
         "Starten und Schließen": "Starting and closing",
         "Die App startet automatisch nach dem Anmelden – praktisch, damit der Buddy und der Tray-Modus sofort verfügbar sind.":
             "The app starts automatically when you sign in – handy so Buddy and tray mode are ready right away.",
