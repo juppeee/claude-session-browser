@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3-beta.18",
-  "notes": "All design work for 1.8.3 in one test version: calmer sessions table and detail panel, light mode, shorter settings, clearer Buddy, Store and Clawdmeter tabs, readable dialogs, onboarding in three steps, empty states with a next step, switches for keyboard and screen readers, a dot on the Store tab for plugin updates. Window handling as in 1.8.2.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.18",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.18/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.18/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "bfb6908cee0143aeabc13d1c31c4039e85be98a271ee7cbd8f216641dd06421f",
-  "sha256": "b51286508b21b8fd56579736320752d07ecc1948cfd0852e09fcc1adccdc127e"
+  "version": "1.8.3-beta.19",
+  "notes": "Only the small fixes for 1.8.3: usage notice for fresh installs, settings jump bar, 'Last active' no longer cut off, fewer Clawdmeter log lines. The design work from beta.18 is taken out again until it is finished.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.3-beta.19",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.19/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.3-beta.19/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "1f617b051cc1c6ed5d74712df400ba05b2b8b6f74371b7d022ea51c4a71fc21a",
+  "sha256": "63e8caae19c6b311fda6b196ceba6bb54bf9bb3eda92073f48d1b5953ebf43ef"
 }
