@@ -536,6 +536,7 @@ DEFAULT_SETTINGS = {
     "limit_warn_pct": 90,        # from what percentage to warn
     "keep_sessions_decided": False,  # keep-sessions default applied once
     "keep_sessions_notice": False,   # tell the user once that sessions are kept
+    "fresh_install": False,      # first start was a fresh install (never used the old usage request)
     "usage_notice_seen": False,  # notice "usage now comes from the status line" shown
     "notify_clawd_battery": True,  # warn when the Clawdmeter runs low
     "clawd_battery_pct": 15,       # from what percentage of charge left
@@ -6548,9 +6549,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 <div class="overlay" id="overlay-usage">
   <div class="pop" style="width:500px">
-    <h3>Auslastung: neue Quelle</h3>
-    <div class="sub">Bisher hat die App die Auslastung für Clawdmeter und Limit-Warnungen selbst bei Anthropic abgefragt, mit dem Anmelde-Token von Claude Code. Das erlauben die Nutzungsbedingungen von Claude Code Drittanbieter-Apps nicht – deshalb macht die App das nicht mehr.</div>
-    <div class="sub">Stattdessen reicht Claude Code die Werte selbst weiter, über eine Statuszeile unten im Terminal. Sie sind genauso genau, bewegen sich aber nur, solange du Claude Code benutzt.</div>
+    <h3 id="usage-notice-title-old">Auslastung: neue Quelle</h3>
+    <h3 id="usage-notice-title-new" hidden>Auslastung anzeigen</h3>
+    <div class="sub" id="usage-notice-new" hidden>Für Limit-Warnungen und den Clawdmeter braucht die App deine Auslastung. Claude Code reicht sie über eine kleine Statuszeile unten im Terminal weiter – sie bewegt sich, solange du Claude Code benutzt.</div>
+    <div class="sub usage-notice-old">Bisher hat die App die Auslastung für Clawdmeter und Limit-Warnungen selbst bei Anthropic abgefragt, mit dem Anmelde-Token von Claude Code. Das erlauben die Nutzungsbedingungen von Claude Code Drittanbieter-Apps nicht – deshalb macht die App das nicht mehr.</div>
+    <div class="sub usage-notice-old">Stattdessen reicht Claude Code die Werte selbst weiter, über eine Statuszeile unten im Terminal. Sie sind genauso genau, bewegen sich aber nur, solange du Claude Code benutzt.</div>
     <div class="sub" id="usage-notice-foreign" hidden>Du hast bereits eine eigene Statuszeile. Claude Code erlaubt nur eine, und die App lässt deine stehen – Clawdmeter und Limit-Warnungen bekommen dann keine Auslastung mehr.</div>
     <div class="actions2">
       <button class="btn" onclick="usageNoticeAnswer(false)">Nicht jetzt</button>
@@ -6709,9 +6712,9 @@ function normCols(){
     if(f && f.w) col.w=Math.max(COL_MIN[k]||60, Math.round(f.w));
     return col;});
 }
-// Minimum widths. Messages and Last active as since e4fe3b2 - below that they
-// cut off the count and date.
-const COL_MIN = {title:160, project:120, msgs:120, when:150, id:110, first:160};
+// Minimum widths. "Last active" needs room for "yesterday 18:59" with its
+// icon (about 175 px); at 150 it was cut off at every window size.
+const COL_MIN = {title:160, project:120, msgs:120, when:175, id:110, first:160};
 // This much room should remain for the title. If it gets less, the folder
 // gives way - it is in the detail panel anyway. With the default widths the
 // limit is at about 640 px table width, as it was fixed before.
@@ -6952,6 +6955,8 @@ async function boot(){
     renderTabs(VIEWS[0] && VIEWS[0].id);
     renderShortcutBar(VIEWS[0] && VIEWS[0].id);   // Startansicht
     ladePlugins();   // in the background, doesn't block the start
+    // Remembered for good: the usage notice may come at a later start.
+    if(!STATE.settings.onboarded) api.update_setting('fresh_install', true);
     // Show the onboarding at first install OR when a new onboarding version
     // was added since it was last shown (after an update). Settings aren't
     // touched - the steps only mirror the current values.
@@ -7201,6 +7206,10 @@ registerView({
 });
 registerView({
   id:'settings', label:'Einstellungen', el:'view-settings',
+  onEnter(){
+    const box = document.getElementById('settings');
+    if(box && box._jumpMark) requestAnimationFrame(box._jumpMark);
+  },
   shortcuts:[['Esc','Dialog schließen'], ['F11','Vollbild']],
 });
 
@@ -8039,6 +8048,9 @@ function buildSettingsJump(){
     // Don't interfere for a moment after a click: the smooth scrolling is
     // still running, and the user just named their target.
     if(Date.now() < JUMP_LOCK) return;
+    // Built while the tab is hidden, everything measures 0 and the "at the
+    // bottom" rule below would mark the last group. Marked again on entering.
+    if(!box.clientHeight) return;
     let cur;
     if(box.scrollTop + box.clientHeight >= box.scrollHeight - 6){
       cur = heads[heads.length - 1];
@@ -8390,6 +8402,13 @@ async function maybeUsageNotice(){
   if(st.usage_notice_seen || STATE.statusline === 'ours') return;
   if(!(st.clawdmeter || st.notify_limit_near !== false || st.notify_limit_reset !== false)) return;
   const foreign = STATE.statusline === 'foreign';
+  // A fresh install never used the old way, so "until now the app asked
+  // Anthropic" would explain something that never happened.
+  const fresh = !!STATE.settings.fresh_install;
+  document.getElementById('usage-notice-title-old').hidden = fresh;
+  document.getElementById('usage-notice-title-new').hidden = !fresh;
+  document.getElementById('usage-notice-new').hidden = !fresh;
+  document.querySelectorAll('#overlay-usage .usage-notice-old').forEach(el => el.hidden = fresh);
   document.getElementById('usage-notice-foreign').hidden = !foreign;
   document.getElementById('usage-notice-on').hidden = foreign;
   document.getElementById('overlay-usage').classList.add('show');
@@ -8580,6 +8599,8 @@ async function obFinish(){
   ingest(await api.update_setting('onboarded_version', STATE.onboarding_version || ''));
   document.getElementById('onboard').classList.remove('show');
   render(); renderSettings();
+  // Boot skips the notices while the onboarding is open; they follow now.
+  maybeKeepNotice();
 }
 
 /* ---- Keyboard ---- */

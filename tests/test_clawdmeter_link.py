@@ -134,5 +134,12 @@ class LogChangeTests(unittest.TestCase):
         self.assertEqual(len([l for l in lines if "API" in l]), 3)
 
 
+class QuietRetries(unittest.TestCase):
+    def test_first_attempts_then_every_20th(self):
+        import clawdmeter
+        logged = [n for n in range(1, 101) if clawdmeter._worth_logging(n)]
+        self.assertEqual(logged, [1, 2, 3, 20, 40, 60, 80, 100])
+
+
 if __name__ == "__main__":
     unittest.main()
