@@ -7372,7 +7372,7 @@ function storeKarte(p){
   const knopf = [];
   if(p.update) knopf.push(`<button class="btn accent" onclick="storeInstall('${esc(p.id)}')">${esc(t('Auf {v} aktualisieren', {v: p.latest}))}</button>`);
   else if(!p.installed && p.installable) knopf.push(`<button class="btn accent" onclick="storeInstall('${esc(p.id)}')">${esc(t('Installieren'))}</button>`);
-  if(p.installed) knopf.push(`<button class="btn" onclick="storeRemove('${esc(p.id)}')">${esc(t('Entfernen'))}</button>`);
+  if(p.installed) knopf.push(`<button class="btn" onclick="storeRemove('${esc(p.id)}', this)">${esc(t('Entfernen'))}</button>`);
   const schalter = p.installed
     ? `<div class="toggle ${p.enabled?'on':''}" title="${esc(t('Ein/Aus'))}" onclick="storeToggle('${esc(p.id)}', this)"></div>` : '';
   // Name, what it does and who made it on the left; what you can do with it
@@ -7420,7 +7420,18 @@ async function storeInstall(id){
   else toast(t('Hat nicht geklappt: {grund}', {grund: (r&&r.error)||'?'}));
   await storeLaden(false);
 }
-async function storeRemove(id){
+// Removing deletes the plugin and what it stored. The first click only asks,
+// in the button itself; a second click within a few seconds removes.
+async function storeRemove(id, btn){
+  if(btn && !btn.dataset.sure){
+    btn.dataset.sure='1'; btn.classList.add('danger');
+    btn.textContent=t('Wirklich entfernen?');
+    setTimeout(()=>{ if(btn.isConnected){ delete btn.dataset.sure; btn.classList.remove('danger'); btn.textContent=t('Entfernen'); } }, 4000);
+    return;
+  }
+  return storeRemoveNow(id);
+}
+async function storeRemoveNow(id){
   const r = await api.plugin_remove(id);
   if(r && r.ok){ toast(t('{name} entfernt', {name: id})); await pluginsNeuLaden(); }
   await storeLaden(false);

@@ -750,6 +750,7 @@ TRANSLATIONS = {
         "Schnell platzieren": "Quick position",
         "Ausgeblendete Ordner": "Hidden folders",
         "Farben": "Colors",
+        "Wirklich entfernen?": "Really remove?",
         "1 Treffer": "1 match",
         "1 Session": "1 session",
         "Bluetooth ist in dieser Installation nicht verfügbar.": "Bluetooth isn't available in this installation.",
