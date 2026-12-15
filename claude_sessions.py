@@ -5868,6 +5868,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .row.sel{background:var(--select); z-index:2;
     box-shadow:inset 0 0 0 1.5px var(--ring), 0 3px 12px rgba(0,0,0,.35)}
   .row.sel .title{font-weight:700}
+  .row mark{background:color-mix(in srgb, var(--accent) 38%, transparent); color:inherit;
+    border-radius:3px; padding:0 1px}
   .row.colored{margin:1px 0}
   .row.colored .dim{color:inherit; opacity:.85}
   .row.colored .ic svg{opacity:.8}
@@ -6864,14 +6866,38 @@ async function saveColWidth(key, w){
   checkNarrow();
   renderHead(); render();
 }
+// Search words, each one has to match (in any order). Shown marked in the
+// title, folder and first question, so it is clear why a row is there.
+function searchTerms(){
+  return document.getElementById('search').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+}
+function marked(text){
+  text=String(text==null?'':text);
+  const terms=searchTerms();
+  if(!terms.length) return esc(text);
+  // Find the matches in the plain text and escape the pieces between them,
+  // so a search word can never land inside an HTML entity.
+  const low=text.toLowerCase(), hits=[];
+  terms.forEach(w=>{ let i=0; while((i=low.indexOf(w,i))>=0){ hits.push([i,i+w.length]); i+=w.length; } });
+  if(!hits.length) return esc(text);
+  hits.sort((a,b)=>a[0]-b[0]);
+  let out='', pos=0;
+  for(const [a,b] of hits){
+    if(b<=pos) continue;
+    const start=Math.max(a,pos);
+    out+=esc(text.slice(pos,start))+'<mark>'+esc(text.slice(start,b))+'</mark>';
+    pos=b;
+  }
+  return out+esc(text.slice(pos));
+}
 function cellHtml(s,key){
   switch(key){
-    case 'title':   return `<div class="cell title">${esc(s.display_title)}</div>`;
-    case 'project': return `<div class="cell dim">${esc(s.cwd||s.project)}</div>`;
+    case 'title':   return `<div class="cell title">${marked(s.display_title)}</div>`;
+    case 'project': return `<div class="cell dim">${marked(s.cwd||s.project)}</div>`;
     case 'msgs':    return `<div class="cell"><span class="ic">${SVG_MSG}${s.total_msgs} <span class="dim">(${s.user_msgs}/${s.assistant_msgs})</span></span></div>`;
     case 'when':    return `<div class="cell"><span class="ic">${SVG_CAL}${esc(s.when)}</span></div>`;
     case 'id':      return `<div class="cell dim mono">${esc(s.id)}</div>`;
-    case 'first':   return `<div class="cell dim">${esc(s.first_user||'—')}</div>`;
+    case 'first':   return `<div class="cell dim">${s.first_user ? marked(s.first_user) : '—'}</div>`;
   }
   return '<div class="cell"></div>';
 }
@@ -7073,15 +7099,15 @@ function toast(msg, action){
 }
 
 function visible(){
-  const q=document.getElementById('search').value.toLowerCase().trim();
+  const terms=searchTerms();
   const hideHome=STATE.settings.hide_home, home=(STATE.home||'').toLowerCase();
   const hidden=(STATE.settings.hidden_folders||[]).map(f=>(f||'').toLowerCase());
   let rows=sessions.filter(s=>{
     const cwd=(s.cwd||'').toLowerCase();
     if(hideHome && cwd===home) return false;
     if(hidden.some(h=>cwd===h)) return false;
-    if(q){const hay=((s.display_title||'')+' '+(s.project||'')+' '+(s.cwd||'')+' '+(s.first_user||'')+' '+(s.id||'')).toLowerCase();
-      if(!hay.includes(q)) return false;}
+    if(terms.length){const hay=((s.display_title||'')+' '+(s.project||'')+' '+(s.cwd||'')+' '+(s.first_user||'')+' '+(s.id||'')).toLowerCase();
+      if(!terms.every(w=>hay.includes(w))) return false;}
     return true;
   });
   const key={title:s=>s.display_title.toLowerCase(),project:s=>(s.cwd||s.project).toLowerCase(),
@@ -7146,7 +7172,11 @@ function render(){
     }).join('');
   }
   const total=sessions.length, q=document.getElementById('search').value.trim();
-  let txt = q ? t('{n} Treffer', {n: rows.length}) : t('{n} Sessions', {n: rows.length});
+  // One of each in the singular: "1 match", "1 session" (German: "1 Treffer",
+  // "1 Session").
+  const n = rows.length;
+  let txt = q ? (n===1 ? t('1 Treffer') : t('{n} Treffer', {n}))
+              : (n===1 ? t('1 Session') : t('{n} Sessions', {n}));
   document.getElementById('count').textContent=txt;
   updateDetail();   // always keep the panel/buttons in sync with the selection
 }
