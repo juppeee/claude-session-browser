@@ -7741,7 +7741,7 @@ async function renderBuddy(){
     const cached = BUDDY_PREVIEWS[a.name] || '';
     const srcAttr = cached ? `src="${cached}"` : '';
     return `<div class="ba-cell" title="${esc(t('{name} · {n} Frames · Klick zum Vorspielen', {name: animLabel(a.name), n: a.frames}))}" onclick="buddyPickAnim('${esc(a.name)}', this)">
-      <img data-anim="${esc(a.name)}" ${srcAttr} alt="${esc(a.name)}">
+      <img data-anim="${esc(a.name)}" ${srcAttr} alt="${esc(animLabel(a.name))}">
       <div class="ba-name">${esc(animLabel(a.name))}</div>
     </div>`;
   }).join('');
@@ -7914,7 +7914,7 @@ async function buddyPickAnim(name, cell){
   const hp = document.getElementById('buddy-heading-preview');
   if(hp){ hp.src = await api.buddy_icon(name); }
   await api.buddy_preview_anim(name);
-  toast(t('Buddy zeigt: {name}', {name: name}));
+  toast(t('Buddy zeigt: {name}', {name: animLabel(name)}));
 }
 let BUDDY_MON_IDX = null;   // Selection in the monitor picker (null = current one under the buddy)
 async function buddyAnchor(pos){
