@@ -2367,11 +2367,6 @@ class BuddyController:
             return
         self._q.put(("refresh", key))
 
-    def surprise(self):
-        """Trigger a short 'surprise' animation (e.g. the test button)."""
-        if self.is_alive():
-            self._q.put(("pulse", "surprise"))
-
     # Three places can report the reset (timer, limit check, session activity),
     # each on its own thread. So checking and marking have to be one step,
     # otherwise two get through at the same time.
@@ -4600,10 +4595,6 @@ class Api:
         """Current window list for the picker."""
         return _win_list_windows()
 
-    def buddy_surprise(self):
-        self.buddy.surprise()
-        return {"ok": True}
-
     # ---- Clawdmeter (BLE usage display) --------------------------------
 
     def _clawd_anim(self):
@@ -5051,14 +5042,13 @@ class Api:
         return {"ok": True}
 
     def buddy_preview_anim(self, name):
-        """Show a given animation on the buddy for a moment."""
+        """Show a given animation on the buddy for a moment.
+
+        Only with the buddy running. It used to switch a buddy that was off
+        on for good (saved in the settings) while the Buddy tab still showed
+        it as off."""
         if not self.buddy.is_alive():
-            # If the buddy is off: start it briefly, no harm done
-            bud = self.settings.setdefault("buddy", dict(DEFAULT_SETTINGS["buddy"]))
-            bud["enabled"] = True
-            save_json(SETTINGS_FILE, self.settings)
-            self.buddy.start()
-            time.sleep(0.3)
+            return {"ok": False, "off": True}
         self.buddy.preview_anim(name, 3.5)
         return {"ok": True}
 
@@ -6236,8 +6226,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   /* When and where the buddy shows. With the buddy off these settings do
      nothing, so they are left out: dimmed they were unreadable (below WCAG
-     AA) and still took the whole page. The animations stay - trying one
-     starts the buddy for a moment anyway. */
+     AA) and still took the whole page. The animations stay as a gallery;
+     playing one on the desktop needs the buddy on. */
   .ba-sub.off{display:none}
   .ba-off-hint{display:none; align-items:center; gap:10px; margin:0 0 14px;
     padding:11px 14px; border-radius:var(--r-m);
@@ -7853,7 +7843,6 @@ async function renderBuddy(){
       <div class="sub">Normalerweise wählt der Buddy die Animation automatisch nach dem, was in deinen Sessions passiert. Klick eine Animation an, um sie kurz auf dem echten Buddy vorzuspielen.</div>
       <div class="ba-grid">${previewList}</div>
       <div class="ba-actions">
-        <button class="btn accent" onclick="buddySurprise()">Kurz „Überraschung" zeigen</button>
         <div class="ba-party">
           <span>Party-Modus (nur Tanz)</span>
           <div class="toggle ${b.party?'on':''}" onclick="buddySetToggle('party')"></div>
@@ -7910,14 +7899,17 @@ function buddyLive(key, value){
   const v = document.getElementById(key==='size'?'ba-size-val':'ba-op-val');
   if(v) v.textContent = (key==='size') ? (value*20)+' px' : value+' %';
 }
-async function buddySurprise(){
-  await api.buddy_surprise();
-  toast(t('Buddy: Überraschung!'));
-}
 async function buddyPlace(){
   await api.buddy_place();
 }
 async function buddyPickAnim(name, cell){
+  // With the buddy off there is nothing on the desktop to play it on. (The
+  // app used to switch the buddy on for good here, while the switch above
+  // still said off.)
+  if(BUDDY && BUDDY.config && !BUDDY.config.enabled){
+    toast(t('Schalte den Buddy oben ein, dann spielt er die Animation auf dem Desktop.'));
+    return;
+  }
   // Short feedback in the grid + the buddy plays the anim for 3.5 s on the
   // desktop
   document.querySelectorAll('#buddy-panel .ba-cell').forEach(el=>el.classList.remove('active'));

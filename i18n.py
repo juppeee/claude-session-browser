@@ -222,8 +222,6 @@ TRANSLATIONS = {
             "Place Buddy…",
         "Buddy zeigt: {name}":
             "Buddy is showing: {name}",
-        "Buddy: Überraschung!":
-            "Buddy: surprise!",
         "C:\\Users\\...":
             "C:\\Users\\...",
         "Claude Session Browser":
@@ -342,8 +340,6 @@ TRANSLATIONS = {
             "None",
         "Keine Fenster gefunden.":
             "No windows found.",
-        "Kurz „Überraschung\" zeigen":
-            "Show \"surprise\" briefly",
         "Lege ihn unter „Einstellungen“ fest.":
             "Set it under \"Settings\".",
         "Limit-Benachrichtigung an ✓":
@@ -750,6 +746,8 @@ TRANSLATIONS = {
         "Schnell platzieren": "Quick position",
         "Ausgeblendete Ordner": "Hidden folders",
         "Farben": "Colors",
+        "Schalte den Buddy oben ein, dann spielt er die Animation auf dem Desktop.":
+            "Turn Buddy on above, then he plays the animation on your desktop.",
         "Nach oben": "Move up",
         "Nach unten": "Move down",
         "Atmen": "Breathing",
