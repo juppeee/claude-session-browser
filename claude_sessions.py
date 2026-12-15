@@ -6267,7 +6267,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ba-cell.active{border-color:var(--accent); box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent)}
   .ba-cell img{width:80px; height:80px; image-rendering:pixelated; image-rendering:crisp-edges;
     display:block; margin:0 auto; border-radius:var(--r-s); background:#14100e}
-  .ba-name{font-size:var(--text-s); color:color-mix(in srgb, var(--fg) 78%, transparent); margin-top:6px; text-transform:lowercase; letter-spacing:.02em}
+  .ba-name{font-size:var(--text-s); color:color-mix(in srgb, var(--fg) 78%, transparent); margin-top:6px; letter-spacing:.02em}
   .ba-actions{display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:14px}
   .ba-party{display:flex; align-items:center; gap:10px; font-size:var(--text-m); color:var(--muted)}
   .ba-wlist{overflow:auto; max-height:50vh; border:1px solid var(--border); border-radius:var(--r-m);
@@ -7237,6 +7237,32 @@ function sortBy(c){
   renderHead(); render();
 }
 
+// Readable names for the animations; the ids stay in tooltips and calls.
+const ANIM_LABELS = {
+  'idle breathe': ()=>t('Atmen'),
+  'idle blink': ()=>t('Blinzeln'),
+  'idle look around': ()=>t('Umschauen'),
+  'work coding': ()=>t('Programmiert'),
+  'work think': ()=>t('Grübelt'),
+  'expression surprise': ()=>t('Überrascht'),
+  'expression sleep': ()=>t('Schläft'),
+  'expression wink': ()=>t('Zwinkert'),
+  'dance bounce': ()=>t('Tanzt (hüpfend)'),
+  'dance sway': ()=>t('Tanzt (wiegend)'),
+  'done': ()=>t('Fertig'),
+  'think': ()=>t('Denkt nach'),
+  'write': ()=>t('Schreibt'),
+  'allow': ()=>t('Wartet auf dich'),
+  'limit': ()=>t('Limit erreicht'),
+  'compact': ()=>t('Fasst zusammen'),
+  'error': ()=>t('Fehler'),
+  'subagent': ()=>t('Subagent'),
+  'tool bash': ()=>t('Befehl'),
+  'tool read': ()=>t('Liest'),
+  'tool search': ()=>t('Sucht'),
+  'tool web': ()=>t('Im Web'),
+};
+function animLabel(id){ return ANIM_LABELS[id] ? ANIM_LABELS[id]() : id; }
 let BUDDY_STATUS_TIMER = null;
 // ---- The views ------------------------------------------------------------
 // Tab bar, switching, footer and the pass on a language change all read from
@@ -7714,9 +7740,9 @@ async function renderBuddy(){
   const previewList = anims.map(a=>{
     const cached = BUDDY_PREVIEWS[a.name] || '';
     const srcAttr = cached ? `src="${cached}"` : '';
-    return `<div class="ba-cell" title="${esc(t('{name} · {n} Frames · Klick zum Vorspielen', {name: a.name, n: a.frames}))}" onclick="buddyPickAnim('${esc(a.name)}', this)">
+    return `<div class="ba-cell" title="${esc(t('{name} · {n} Frames · Klick zum Vorspielen', {name: animLabel(a.name), n: a.frames}))}" onclick="buddyPickAnim('${esc(a.name)}', this)">
       <img data-anim="${esc(a.name)}" ${srcAttr} alt="${esc(a.name)}">
-      <div class="ba-name">${esc(a.name)}</div>
+      <div class="ba-name">${esc(animLabel(a.name))}</div>
     </div>`;
   }).join('');
 
