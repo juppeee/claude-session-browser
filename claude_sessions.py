@@ -7930,8 +7930,9 @@ function renderSettings(){
   const hidden=st.hidden_folders||[];
   const hl = hidden.length ? hidden.map((f,i)=>`<li>${esc(f)}<span class="x" onclick="unhideIdx(${i})">✕</span></li>`).join('')
     : '<li class="none">Keine</li>';
-  const ACCENTS = ['#ec7456','#6c6cff','#3ecf8e','#4aa3ff','#ffb454','#ff6b6b','#c08cff','#34d6c8'];
-  const swl = ACCENTS.map(c=>`<div class="sw ${st.accent===c?'active':''}" style="background:${c}" onclick="setAccent('${c}')"></div>`).join('');
+  // The same choice as in the onboarding (settings had 8 colours, the
+  // onboarding 10).
+  const swl = OB_ACCENTS.map(c=>`<div class="sw ${st.accent===c?'active':''}" style="background:${c}" onclick="setAccent('${c}')"></div>`).join('');
   const bgl = BG_TONES.map(tone=>`<div class="sw ${st.bg_base===tone.base?'active':''}" style="background:${tone.base==='system' ? `linear-gradient(135deg, ${HELL_STANDARD} 50%, ${shade(DUNKEL_STANDARD,0.42)} 50%)` : isLightBase(tone.base)?tone.base:shade(tone.base,0.42)}" title="${t(tone.name)}" onclick="setBg('${tone.base}')"></div>`).join('');
   document.getElementById('settings').innerHTML=`
     <div class="secthead" id="sect-datenquelle">Datenquelle</div>
