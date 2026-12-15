@@ -5695,6 +5695,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .btn.abstand-klein{margin-top:6px}
   .card > .lbl{color:var(--fg); font-weight:600}
   .lbl.abstand{margin-top:16px}
+  .field.abstand-oben{margin-top:14px}
   .sub.abstand-klein{margin-top:10px; margin-bottom:6px}
   details.mehr{margin-top:4px}
   details.mehr>summary{cursor:pointer; font-size:var(--text-m); color:var(--muted); list-style:none}
@@ -8317,7 +8318,7 @@ function clawdInfo(r){
     const akku = (typeof s.battery === 'number') ? s.battery : null;
     return {dot:'ok', akku, laedt: s.charging, kabel: s.usb,
             text: ago===null ? t('Verbunden')
-                             : t('Verbunden — zuletzt gesendet vor {sek}s.', {sek: ago})};
+                             : t('Verbunden – zuletzt gesendet vor {sek} s', {sek: ago})};
   }
   // Count the attempts while connecting. A silent "Connecting…" for over a
   // minute looks like a hang, although it keeps knocking in the background.
@@ -8383,8 +8384,8 @@ function renderClawd(){
         <div><div class="lbl">Clawd-Buddy spiegeln</div><div class="desc">Das Gerät zeigt dieselbe Animation wie dein Clawd-Buddy auf dem Desktop — statt selbst eine nach Auslastung zu wählen. Braucht einen eingeschalteten Buddy.</div></div>
         <div class="toggle ${st.clawdmeter_buddy!==false?'on':''}" onclick="toggleClawdBuddy(this)"></div>
       </div>
-      <div class="field">
-        <button class="btn accent" onclick="clawdReconnect(this)">Jetzt verbinden</button>
+      <div class="field abstand-oben">
+        <button class="btn" onclick="clawdReconnect(this)">Jetzt verbinden</button>
         <button class="btn" onclick="loadClawdDevices(true)">Geräte neu suchen</button>
       </div>
 ` : '';

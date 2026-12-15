@@ -558,8 +558,8 @@ TRANSLATIONS = {
         "Update verfügbar: v{v}": "Update available: v{v}",
         "v{v} verfügbar": "v{v} available",
         "Verbinde…": "Connecting…",
-        "Verbunden — zuletzt gesendet vor {sek}s.":
-            "Connected — last sent {sek}s ago.",
+        "Verbunden – zuletzt gesendet vor {sek} s":
+            "Connected – last sent {sek} s ago",
         "voll": "full",
         "voll – zurückgesetzt in {dauer}": "full – resets in {dauer}",
         "zurückgesetzt in {dauer}": "resets in {dauer}",
