@@ -7710,6 +7710,13 @@ async function resetTitle(){
   toast(t('Standard-Titel wiederhergestellt'));
 }
 function closeOverlay(id){document.getElementById(id).classList.remove('show');}
+// A click on the dark area around a dialog closes it, like Esc - for the
+// same dialogs that only ask for input.
+const OVERLAYS_LEICHT = ['overlay-color','overlay-rename','overlay-buddy-win','overlay-update'];
+document.addEventListener('mousedown', e=>{
+  const o = e.target;
+  if(o.classList && o.classList.contains('overlay') && OVERLAYS_LEICHT.includes(o.id)) closeOverlay(o.id);
+});
 
 /* ---- Buddy ---- */
 let BUDDY=null;   // loaded on first opening
@@ -8871,7 +8878,9 @@ async function obFinish(){
 
 /* ---- Keyboard ---- */
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){closeOverlay('overlay-color');closeOverlay('overlay-rename');}
+  // Esc closes the dialogs that only ask for input; the one-time notices
+  // keep waiting for an answer.
+  if(e.key==='Escape'){OVERLAYS_LEICHT.forEach(closeOverlay);}
   if(e.key==='F11'){ e.preventDefault(); try{api.toggle_fullscreen();}catch(_){}}
   // Session shortcuts only on the Sessions tab and only when the focus is not
   // on a control of its own: Enter on a focused switch or menu entry also
