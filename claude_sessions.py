@@ -9374,9 +9374,8 @@ def _webview_memory_saver(win):
     Most of the time the app sits in the tray, but the browser engine behind
     the window kept its full ~300 MB. WebView2 has a documented target level
     for inactive apps (it trims caches and working set); it goes to Low when
-    the window is hidden - however that happens: closing to the tray, the
-    tray menu, a second start - and back to Normal when it is shown. The
-    page is marked hidden as well, so Chromium throttles it.
+    the window is hidden and back to Normal when it is shown. The page is
+    told by script that it is hidden, so its timers rest in the tray.
     Returns True if it could be wired up (older WebView2 SDKs lack it)."""
     try:
         form = win.native
@@ -9435,12 +9434,11 @@ def _webview_memory_saver(win):
     try:
         form.VisibleChanged += apply
         # Opened from the taskbar or the desktop icon, a second start shows
-        # the window with ShowWindow from its own process. That does not go
-        # through WinForms, so VisibleChanged never came: the window was
-        # back, the browser control still hidden - an empty dark window
-        # until it was closed and opened again. An activated window is on
-        # screen, so the control is shown there as well (once it is
-        # visible, this changes nothing).
+        # the window with ShowWindow from its own process. On the
+        # maintainer's PC that does not raise VisibleChanged, so the memory
+        # level and the page would stay in their tray state. An activated
+        # window is on screen, so it counts as shown (when it already is,
+        # this changes nothing).
         form.Activated += lambda _s=None, _a=None: apply(shown=True, why="activated")
     except Exception:
         return False
