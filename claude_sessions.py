@@ -5696,6 +5696,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .card > .lbl{color:var(--fg); font-weight:600}
   .lbl.abstand{margin-top:16px}
   .field.abstand-oben{margin-top:14px}
+  /* Disabled move buttons (first/last column) fade out instead of looking
+     almost like the active ones. */
+  .btn.colmove:disabled{opacity:.25}
   .sub.abstand-klein{margin-top:10px; margin-bottom:6px}
   details.mehr{margin-top:4px}
   details.mehr>summary{cursor:pointer; font-size:var(--text-m); color:var(--muted); list-style:none}
@@ -7219,6 +7222,8 @@ function updateDetail(){
    + `<div class="dt-rows">`
    +   `<div class="k">${t('Ordner')}</div>`
    +   `<div class="v path" data-raw title="${esc(pfad)}">${esc(pfad).replace(/([\\/])/g, '$1<wbr>')}</div>`
+   +   `<div class="k">${t('Zuletzt aktiv')}</div>`
+   +   `<div class="v">${esc(fmtWann(s.mtime))}</div>`
    +   `<div class="k">${t('Verlauf')}</div>`
    +   `<div class="v">${t('{du} von dir · {claude} von Claude',
                           {du: s.user_msgs, claude: s.assistant_msgs})}</div>`
@@ -8018,8 +8023,8 @@ function renderSettings(){
         <div class="row2">
           <div class="lbl">${ALL_COLS[c.key].label}</div>
           <div class="inline-row">
-            <button class="btn mini" onclick="moveCol(${i},-1)" ${i===0?'disabled':''}>▲</button>
-            <button class="btn mini" onclick="moveCol(${i},1)" ${i===arr.length-1?'disabled':''}>▼</button>
+            <button class="btn mini colmove" title="${t('Nach oben')}" aria-label="${t('Nach oben')}" onclick="moveCol(${i},-1)" ${i===0?'disabled':''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 15l6-6 6 6"/></svg></button>
+            <button class="btn mini colmove" title="${t('Nach unten')}" aria-label="${t('Nach unten')}" onclick="moveCol(${i},1)" ${i===arr.length-1?'disabled':''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
             <div class="toggle ${c.on?'on':''}" onclick="toggleCol('${c.key}')"></div>
           </div>
         </div>`).join('')}
@@ -8191,12 +8196,26 @@ function fmtDauer(sek){
   return sek + ' s';
 }
 // One tile: big number, bar, time left - like on the Clawdmeter.
+// Date and time in the interface language: the table says "3 days ago",
+// the panel adds when exactly.
+function fmtWann(sec){
+  if(!sec) return '';
+  const d = new Date(sec*1000);
+  return d.toLocaleString(I18N.lang === 'en' ? 'en-GB' : 'de-DE',
+    {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+}
+function fmtUhr(sec){
+  return new Date(sec*1000).toLocaleTimeString(I18N.lang === 'en' ? 'en-GB' : 'de-DE',
+    {hour:'2-digit', minute:'2-digit'});
+}
 function limitCard(pct, resetAt, tag, voll){
   const rest = resetAt ? (resetAt*1000 - Date.now())/1000 : 0;
   const stufe = voll || pct >= 90 ? 'hot' : (pct >= 60 ? 'mid' : '');
+  // Under a day the clock time is added: "in 1 h 29 min (15:30)".
+  const dauer = resetAt ? fmtDauer(rest) + (rest < 86400 ? ' (' + fmtUhr(resetAt) + ')' : '') : '';
   const sub = voll
-    ? (resetAt ? t('voll – zurückgesetzt in {dauer}', {dauer: fmtDauer(rest)}) : t('voll'))
-    : (resetAt ? t('zurückgesetzt in {dauer}', {dauer: fmtDauer(rest)})
+    ? (resetAt ? t('voll – zurückgesetzt in {dauer}', {dauer}) : t('voll'))
+    : (resetAt ? t('zurückgesetzt in {dauer}', {dauer})
                : t('Reset-Zeit noch unbekannt'));
   return `<div class="lcard ${stufe}${voll?' full':''}">`
     + `<div class="top"><span class="num">${pct}%</span>`

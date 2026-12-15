@@ -750,6 +750,8 @@ TRANSLATIONS = {
         "Schnell platzieren": "Quick position",
         "Ausgeblendete Ordner": "Hidden folders",
         "Farben": "Colors",
+        "Nach oben": "Move up",
+        "Nach unten": "Move down",
         "Atmen": "Breathing",
         "Blinzeln": "Blinking",
         "Umschauen": "Looking around",
