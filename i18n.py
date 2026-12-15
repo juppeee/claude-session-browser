@@ -194,8 +194,6 @@ TRANSLATIONS = {
             "Cancel",
         "Akku-Warnung ab {v}%":
             "Battery warning below {v}%",
-        "Aktuell bei":
-            "Currently at",
         "Anbindung aktiv":
             "Connection active",
         "App jetzt komplett beenden":

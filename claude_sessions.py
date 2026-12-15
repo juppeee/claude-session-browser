@@ -6300,8 +6300,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ba-anchor:nth-child(7)::after{left:16%; top:auto; bottom:16%; transform:none}
   .ba-anchor:nth-child(8)::after{left:50%; top:auto; bottom:16%; transform:translate(-50%,0)}
   .ba-anchor:nth-child(9)::after{left:auto; right:16%; top:auto; bottom:16%; transform:none}
-  .ba-pos-hint{color:var(--muted); font-size:var(--text-m)}
-  .ba-pos-hint code{background:var(--bg); padding:2px 8px; border-radius:var(--r-s); border:1px solid var(--border); color:var(--fg)}
   .ba-frame-row{display:flex; align-items:center; gap:20px; margin:14px 0 6px; flex-wrap:wrap}
   .ba-frame-styles{display:flex; align-items:center; gap:8px}
   .ba-frame-lbl{font-size:var(--text-m); color:var(--fg); margin-right:4px}
@@ -7793,7 +7791,6 @@ async function renderBuddy(){
       </div>
 
       <div class="ba-actions">
-        <div class="ba-pos-hint">Aktuell bei <code>${b.x||200}, ${b.y||200}</code></div>
         <button class="btn accent" onclick="buddyPlace()">Buddy platzieren…</button>
       </div>
     </div>
