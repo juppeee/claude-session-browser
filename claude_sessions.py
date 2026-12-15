@@ -6657,6 +6657,7 @@ function translateDom(root){
     n.nodeValue = n.nodeValue.replace(kern, I18N.table[kern]);
   });
   root.querySelectorAll('[title],[placeholder],[aria-label]').forEach(el=>{
+    if(el.closest('[data-raw]')) return;    // session titles and paths stay as they are
     ['title','placeholder','aria-label'].forEach(a=>{
       const v = el.getAttribute(a);
       if(v && I18N.table[v]) el.setAttribute(a, I18N.table[v]);
@@ -6891,12 +6892,13 @@ function marked(text){
 }
 function cellHtml(s,key){
   switch(key){
-    case 'title':   return `<div class="cell title">${marked(s.display_title)}</div>`;
-    case 'project': return `<div class="cell dim">${marked(s.cwd||s.project)}</div>`;
+    // Full text on hover: titles and folders are cut off in a narrow column.
+    case 'title':   return `<div class="cell title" title="${esc(s.display_title)}">${marked(s.display_title)}</div>`;
+    case 'project': return `<div class="cell dim" title="${esc(s.cwd||s.project)}">${marked(s.cwd||s.project)}</div>`;
     case 'msgs':    return `<div class="cell"><span class="ic">${SVG_MSG}${s.total_msgs} <span class="dim">(${s.user_msgs}/${s.assistant_msgs})</span></span></div>`;
     case 'when':    return `<div class="cell"><span class="ic">${SVG_CAL}${esc(s.when)}</span></div>`;
     case 'id':      return `<div class="cell dim mono">${esc(s.id)}</div>`;
-    case 'first':   return `<div class="cell dim">${s.first_user ? marked(s.first_user) : '—'}</div>`;
+    case 'first':   return `<div class="cell dim" title="${esc(s.first_user||'')}">${s.first_user ? marked(s.first_user) : '—'}</div>`;
   }
   return '<div class="cell"></div>';
 }
