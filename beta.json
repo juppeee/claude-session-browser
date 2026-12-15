@@ -1,9 +1,9 @@
 {
-  "version": "1.8.4-beta.2",
-  "notes": "Opening the app from the taskbar or desktop icon no longer shows an empty window, and a crashed page is loaded again. The log (csb_clawdmeter.log) now says what the window does, to find what is left of the problem.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.4-beta.2",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.4-beta.2/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.4-beta.2/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "9cce034cb342cad22c1269654a079debf918becc394553349516b04f67b6f69c",
-  "sha256": "6071c0b5d5d2e6146f814b475b2491222d26fd04af8d98d14a6626bdc8e11785"
+  "version": "1.8.4-beta.3",
+  "notes": "The window no longer comes back empty: the page inside it stays drawn while the app sits in the tray, as up to 1.8.1 (memory in the tray still goes down).",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.4-beta.3",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.4-beta.3/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.4-beta.3/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "8e80d7f16618ec644cb14dece877ff05d31d13cb91f59ac67326b6ec554ee2a4",
+  "sha256": "49554f5328c1a6db09537632821d52450cff13a194fd01fa291a73bd55aefde8"
 }
