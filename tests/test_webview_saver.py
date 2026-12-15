@@ -50,8 +50,7 @@ class WebViewSaver(unittest.TestCase):
     def hide(self):
         self.form.Visible = False
         self.form.VisibleChanged.fire()
-        # The control stays visible; only the memory level drops.
-        self.assertTrue(self.wv.Visible)
+        self.assertFalse(self.wv.Visible)
         self.assertEqual(self.wv.CoreWebView2.MemoryUsageTargetLevel, "low")
 
     def test_shown_through_winforms(self):
@@ -66,13 +65,9 @@ class WebViewSaver(unittest.TestCase):
         # ShowWindow from the other process: WinForms still says hidden,
         # no VisibleChanged, but the window gets activated.
         self.form.Activated.fire()
-        self.assertEqual(self.wv.CoreWebView2.MemoryUsageTargetLevel, "normal")
-
-    def test_control_hidden_by_an_older_start_is_shown(self):
-        self.wv.Visible = False
-        self.form.Activated.fire()
         self.assertTrue(self.wv.Visible)
-        self.assertIn("app: activated: browser control was hidden, shown", self.logged)
+        self.assertEqual(self.wv.CoreWebView2.MemoryUsageTargetLevel, "normal")
+        self.assertIn("app: activated: browser control shown", self.logged)
 
 
 if __name__ == "__main__":
