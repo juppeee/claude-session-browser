@@ -8049,7 +8049,9 @@ function renderSettings(){
           <div class="desc">Legt die App als Symbol auf den Desktop oder nimmt es wieder weg. Im Startmenü bleibt sie so oder so.</div></div>
         <div class="toggle ${STATE.desktop_shortcut?'on':''}" onclick="toggleDesktopShortcut(this)"></div>
       </div>
-      <button class="btn danger abstand" onclick="reallyQuit()">App jetzt komplett beenden</button>
+      <!-- Quitting loses nothing, so no red warning colour: the text says
+           what it does. -->
+      <button class="btn abstand" onclick="reallyQuit()">App jetzt komplett beenden</button>
     </div>
 
     <div class="secthead" id="sect-benachrichtigungen">Benachrichtigungen</div>
