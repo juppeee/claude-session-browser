@@ -9358,6 +9358,16 @@ def _app_log(msg):
         pass
 
 
+# Tells the page it is hidden (in the tray) or shown again: document.hidden
+# answers accordingly and a visibilitychange event fires, as if Chromium had
+# hidden the page itself.
+_PAGE_HIDDEN_JS = """(function(h){
+  if(h) Object.defineProperty(document, 'hidden', {get: () => true, configurable: true});
+  else delete document.hidden;
+  document.dispatchEvent(new Event('visibilitychange'));
+})(%s);"""
+
+
 def _webview_memory_saver(win):
     """Put WebView2 in its low-memory mode while the window is hidden.
 
@@ -9380,24 +9390,26 @@ def _webview_memory_saver(win):
     def apply(_sender=None, _args=None, shown=None, why="visibility"):
         if shown is None:
             shown = bool(form.Visible)
+        wv = form.browser.webview
+        # The browser control is no longer hidden with the window (1.8.2
+        # did, for Chromium to throttle the page). Shown again it did not
+        # always draw: the maintainer's log had "browser control shown" right
+        # before an empty dark window. It stays visible now; a control still
+        # hidden (from an older start) is shown.
         try:
-            was = bool(form.browser.webview.Visible)
-        except Exception:
-            was = None
-        if was is not None and was != shown:
-            _app_log(f"{why}: browser control {'shown' if shown else 'hidden'}")
-        try:
-            # Hiding the form alone leaves the page "visible" to Chromium, so
-            # its timers kept running in the tray. With the control hidden
-            # too, the page is hidden (document.hidden) and throttled.
-            form.browser.webview.Visible = shown
+            if shown and not bool(wv.Visible):
+                wv.Visible = True
+                _app_log(f"{why}: browser control was hidden, shown")
         except Exception:
             pass
         try:
-            core = form.browser.webview.CoreWebView2
+            core = wv.CoreWebView2
             if core is not None:
                 core.MemoryUsageTargetLevel = (
                     Level.Normal if shown else Level.Low)
+                # The page is told directly that it is hidden, so its timers
+                # rest in the tray as before.
+                core.ExecuteScriptAsync(_PAGE_HIDDEN_JS % ("false" if shown else "true"))
         except Exception:
             pass
 
