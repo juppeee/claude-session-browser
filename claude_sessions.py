@@ -3713,14 +3713,24 @@ class TrayManager:
         win = self.get_window()
         if not win:
             return
+        hwnd = _own_window_hwnd()
         try:
             win.show()
         except Exception:
             pass
-        try:
-            win.restore()
-        except Exception:
-            pass
+        # Only a minimised window is restored: pywebview's restore() sets the
+        # window to normal size, so a maximised one came back small.
+        minimised = True
+        if hwnd:
+            try:
+                minimised = bool(ctypes.windll.user32.IsIconic(hwnd))
+            except Exception:
+                pass
+        if minimised:
+            try:
+                win.restore()
+            except Exception:
+                pass
         # Escape hatch: if the window is outside all screens or sticks out at
         # the top (monitor unplugged, layout changed), "Open" puts it back.
         # Otherwise it would be out of reach from the tray menu. Only if no
@@ -9184,6 +9194,10 @@ def _fit_main_window_now():
     hwnd = _own_window_hwnd()
     if not hwnd:
         return False
+    # A maximised window reaches a few pixels past the screen on purpose;
+    # "fitting" it would change its size while it stays flagged maximised.
+    if not _window_is_normal(hwnd):
+        return False
     try:
         user32 = ctypes.windll.user32
 
@@ -9445,6 +9459,74 @@ def _webview_memory_saver(win):
     return True
 
 
+# The running app waits on this event; a second start sets it, and the app
+# opens its own window the way "Open" in the tray does.
+#
+# Why not ShowWindow from the second start, as before: Windows replaces the
+# first ShowWindow call of a process with the show state its launcher passed
+# in STARTUPINFO - SW_SHOWNORMAL from the taskbar and shortcuts. SW_SHOWNORMAL
+# un-maximises the window and sends no WM_SHOWWINDOW, so WinForms still
+# believes the window is hidden and leaves the browser control invisible: an
+# empty window, at its normal size. Reproduced on a Windows runner by starting
+# the second instance with that STARTUPINFO.
+_OPEN_EVENT = "Local\\ClaudeSessionBrowser.Open"
+
+
+def _signal_open(hwnd):
+    """Second start: ask the running app to open its window. True if a
+    running app that listens (1.8.4 and later) was told."""
+    try:
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        k32.OpenEventW.restype = wintypes.HANDLE
+        ev = k32.OpenEventW(0x0002, False, _OPEN_EVENT)     # EVENT_MODIFY_STATE
+        if not ev:
+            return False
+        try:
+            pid = wintypes.DWORD()
+            ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            # Windows only lets a process bring its window to the front when
+            # the foreground process (this one) allows it.
+            ctypes.windll.user32.AllowSetForegroundWindow(pid.value)
+            ok = bool(k32.SetEvent(ev))
+        finally:
+            k32.CloseHandle(ev)
+        if ok:
+            _app_log("second start: asked the running app to open its window")
+        return ok
+    except Exception:
+        return False
+
+
+def _listen_for_open(open_window):
+    """Running app: open the window whenever a second start sets the event.
+    Returns the event handle (kept for the life of the process) or None."""
+    if not _IS_WIN:
+        return None
+    try:
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        k32.CreateEventW.restype = wintypes.HANDLE
+        ev = k32.CreateEventW(None, False, False, _OPEN_EVENT)   # auto-reset
+        if not ev:
+            return None
+    except Exception:
+        return None
+
+    def wait():
+        while True:
+            if k32.WaitForSingleObject(ev, 0xFFFFFFFF) != 0:     # INFINITE
+                return
+            _app_log("open requested by a second start")
+            try:
+                open_window()
+            except Exception as e:
+                _app_log(f"opening failed: {e}")
+
+    threading.Thread(target=wait, name="OpenListener", daemon=True).start()
+    return ev
+
+
 def _restore_existing_window():
     """Find the main window of the running instance and bring it to the front
     (also out of the tray if hidden). Returns True if something was found and
@@ -9480,6 +9562,8 @@ def _restore_existing_window():
         _app_log(f"second start: showing the running app's window "
                  f"(visible={bool(user32.IsWindowVisible(hwnd))}, "
                  f"minimised={bool(user32.IsIconic(hwnd))})")
+        if _signal_open(hwnd):
+            return True
         # SW_RESTORE=9, SW_SHOW=5. Check IsIconic for minimised.
         SW_RESTORE = 9
         SW_SHOW = 5
@@ -9646,6 +9730,7 @@ def main():
                        real_quit)
     if s.get("close_to_tray", True):
         tray.start()
+    globals()["_OPEN_EVENT_HANDLE"] = _listen_for_open(tray.show_main)
 
     def on_before_close():
         # Returning True allows closing, False prevents it. IMPORTANT: only
