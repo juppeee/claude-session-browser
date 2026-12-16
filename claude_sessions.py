@@ -6413,7 +6413,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="main">
       <div class="table">
         <div class="thead" id="thead"></div>
-        <div class="tbody" id="tbody" role="listbox" aria-label="Sessions"></div>
+        <div class="tbody" id="tbody" role="listbox" aria-label="Sessions" tabindex="0"></div>
       </div>
 
       <aside class="side">
@@ -7687,12 +7687,17 @@ async function doResumeRow(id){clearTimeout(DESELECT_T); const s=sessions.find(x
 // ---- Right-click menu on a row -----------------------------------------------
 // The footer and the onboarding promised it, but right-click did nothing.
 // Everything in it is also reachable from the panel or a shortcut.
+let MENU_VORHER = null;
 function openRowMenu(e){
   const row=e.target.closest('[data-id]');
   if(!row) return;
   e.preventDefault();
+  openRowMenuAt(row.dataset.id, e.clientX, e.clientY);
+}
+function openRowMenuAt(id, x, y){
   clearTimeout(DESELECT_T);
-  selected=row.dataset.id; render();
+  MENU_VORHER = document.activeElement;
+  selected=id; render();
   const m=document.getElementById('ctxmenu');
   m.innerHTML=[
     ['resume', t('Fortsetzen'), 'Enter'],
@@ -7701,14 +7706,47 @@ function openRowMenu(e){
     ['copy', t('Session-ID kopieren'), ''],
     null,
     ['hide', t('Ordner ausblenden'), ''],
-  ].map(i=> i ? `<button data-act="${i[0]}">${esc(i[1])}${i[2]?`<kbd>${esc(i[2])}</kbd>`:''}</button>` : '<hr>').join('');
+  ].map(i=> i ? `<button role="menuitem" tabindex="-1" data-act="${i[0]}">${esc(i[1])}${i[2]?`<kbd>${esc(i[2])}</kbd>`:''}</button>` : '<hr role="separator">').join('');
   m.classList.add('show');
   const w=m.offsetWidth, h=m.offsetHeight;
-  m.style.left=Math.min(e.clientX, innerWidth-w-8)+'px';
-  m.style.top=Math.min(e.clientY, innerHeight-h-8)+'px';
+  m.style.left=Math.max(8, Math.min(x, innerWidth-w-8))+'px';
+  m.style.top=Math.max(8, Math.min(y, innerHeight-h-8))+'px';
   m.querySelector('button').focus();
 }
-function closeRowMenu(){ document.getElementById('ctxmenu').classList.remove('show'); }
+function closeRowMenu(){
+  const m=document.getElementById('ctxmenu');
+  if(!m.classList.contains('show')) return;
+  m.classList.remove('show');
+  const z=MENU_VORHER; MENU_VORHER=null;
+  if(m.contains(document.activeElement)){
+    const tb=document.getElementById('tbody');
+    (z && z.isConnected && z!==document.body ? z : tb).focus({preventScroll:true});
+  }
+}
+// Keyboard: the context-menu key or Shift+F10 opens the menu for the selected
+// row; inside it the arrows, Home and End move, Tab closes it.
+document.addEventListener('keydown', e=>{
+  const m=document.getElementById('ctxmenu');
+  if(m.classList.contains('show')){
+    const items=[...m.querySelectorAll('button')], i=items.indexOf(document.activeElement);
+    let n=-1;
+    if(e.key==='ArrowDown') n=(i+1)%items.length;
+    else if(e.key==='ArrowUp') n=(i-1+items.length)%items.length;
+    else if(e.key==='Home') n=0;
+    else if(e.key==='End') n=items.length-1;
+    else if(e.key==='Tab'){ e.preventDefault(); closeRowMenu(); return; }
+    if(n>=0){ e.preventDefault(); e.stopImmediatePropagation(); items[n].focus(); }
+    return;
+  }
+  if((e.key==='ContextMenu' || (e.shiftKey && e.key==='F10')) && activeViewId()==='sessions'
+     && selected && !document.querySelector('.overlay.show')){
+    const row=document.querySelector(`.tbody [data-id="${selected}"]`);
+    if(!row) return;
+    e.preventDefault();
+    const r=row.getBoundingClientRect();
+    openRowMenuAt(selected, r.left+40, r.bottom-4);
+  }
+}, true);
 document.addEventListener('click', e=>{
   const b=e.target.closest('#ctxmenu button');
   closeRowMenu();
@@ -9010,7 +9048,7 @@ document.addEventListener('keydown',e=>{
   // on a control of its own: Enter on a focused switch or menu entry also
   // resumed the selected session.
   const ae=document.activeElement;
-  const imFeld = ae && ae!==document.body && ae.id!=='search' && ae.matches('input,select,textarea,button,[role=switch],[tabindex]');
+  const imFeld = ae && ae!==document.body && ae.id!=='search' && ae.id!=='tbody' && ae.matches('input,select,textarea,button,[role=switch],[tabindex]');
   const sessionsTab = activeViewId()==='sessions';
   if(e.key==='F2' && sessionsTab && getSel()) openRename();
   if(e.key==='Enter'){
