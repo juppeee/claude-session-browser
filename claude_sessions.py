@@ -1433,13 +1433,19 @@ def _safe_workdir(cwd, project=""):
     return dec if dec and os.path.isdir(dec) else HOME
 
 
+def _lokal(data, key):
+    """A text from a catalogue entry or plugin manifest in the interface
+    language: "<key>_de" in German if present, else "<key>"."""
+    if i18n.current() == "de" and data.get(key + "_de"):
+        return data[key + "_de"]
+    return data.get(key)
+
+
 def _update_notes(data):
     """Short update note in the interface language. version.json may carry
     "notes_de" next to "notes"; older apps ignore it, and without it the
     English note is shown as before."""
-    if i18n.current() == "de" and data.get("notes_de"):
-        return str(data["notes_de"])
-    return str(data.get("notes", ""))
+    return str(_lokal(data, "notes") or "")
 
 
 def resume_session(session_id, cwd, settings, project=""):
@@ -3920,8 +3926,8 @@ def _manifest_lesen(ordner, kennung, version):
     return {
         "id": kennung,
         "version": version,
-        "name": str(m.get("name") or kennung)[:60],
-        "description": str(m.get("description") or "")[:300],
+        "name": str(_lokal(m, "name") or kennung)[:60],
+        "description": str(_lokal(m, "description") or "")[:300],
         "author": str(m.get("author") or "")[:60],
         "permissions": list(rechte),
         "path": ordner,
@@ -4172,8 +4178,8 @@ class PluginManager:
             da = installiert.get(kennung)
             liste.append({
                 "id": kennung,
-                "name": str(eintrag.get("name") or kennung)[:60],
-                "description": str(eintrag.get("description") or "")[:300],
+                "name": str(_lokal(eintrag, "name") or kennung)[:60],
+                "description": str(_lokal(eintrag, "description") or "")[:300],
                 "author": str(eintrag.get("author") or "")[:60],
                 "permissions": [r for r in (eintrag.get("permissions") or [])
                                 if r in PLUGIN_PERMISSIONS],
@@ -7480,7 +7486,7 @@ function storeKarte(p){
   else if(!p.installed && p.installable) knopf.push(`<button class="btn accent" onclick="storeInstall('${esc(p.id)}')">${esc(t('Installieren'))}</button>`);
   if(p.installed) knopf.push(`<button class="btn" onclick="storeRemove('${esc(p.id)}', this)">${esc(t('Entfernen'))}</button>`);
   const schalter = p.installed
-    ? `<div class="toggle ${p.enabled?'on':''}" title="${esc(t('Ein/Aus'))}" onclick="storeToggle('${esc(p.id)}', this)"></div>` : '';
+    ? `<div class="toggle ${p.enabled?'on':''}" title="${esc(t('Plugin ein- oder ausschalten'))}" aria-label="${esc(p.name)}" onclick="storeToggle('${esc(p.id)}', this)"></div>` : '';
   // Name, what it does and who made it on the left; what you can do with it
   // on the right, next to each other - the action used to sit under the
   // author and the version at the far other end.
@@ -7520,9 +7526,14 @@ async function storeLaden(erzwingen){
   noteStoreUpdates(STORE);
   renderStore();
 }
+// Toasts name the plugin as the store shows it, not by its id.
+function storeName(id){
+  const p=(STORE.plugins||[]).find(x=>x.id===id);
+  return (p && p.name) || id;
+}
 async function storeInstall(id){
   const r = await api.plugin_install(id, '');
-  if(r && r.ok){ toast(t('{name} installiert ✓', {name: id})); await pluginsNeuLaden(); }
+  if(r && r.ok){ toast(t('{name} installiert ✓', {name: storeName(id)})); await pluginsNeuLaden(); }
   else toast(t('Hat nicht geklappt: {grund}', {grund: (r&&r.error)||'?'}));
   await storeLaden(false);
 }
@@ -7539,7 +7550,7 @@ async function storeRemove(id, btn){
 }
 async function storeRemoveNow(id){
   const r = await api.plugin_remove(id);
-  if(r && r.ok){ toast(t('{name} entfernt', {name: id})); await pluginsNeuLaden(); }
+  if(r && r.ok){ toast(t('{name} entfernt', {name: storeName(id)})); await pluginsNeuLaden(); }
   await storeLaden(false);
 }
 async function storeToggle(id, el){
