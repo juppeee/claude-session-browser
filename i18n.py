@@ -180,8 +180,6 @@ TRANSLATIONS = {
             "(untitled)",
         "(unbekannt)":
             "(unknown)",
-        ") laufen, verstecken. Standardmäßig aus – aktiviere es nur, wenn dich diese Sessions stören.":
-            ") running, hide them. Off by default – only turn it on if these sessions bother you.",
         "+ Ordner der gewählten Session ausblenden":
             "+ hide the folder of the selected session",
         "0%":
@@ -222,8 +220,6 @@ TRANSLATIONS = {
             "Place Buddy…",
         "Buddy zeigt: {name}":
             "Buddy is showing: {name}",
-        "C:\\Users\\...":
-            "C:\\Users\\...",
         "Claude Session Browser":
             "Claude Session Browser",
         "Claude-Befehl":
@@ -396,8 +392,6 @@ TRANSLATIONS = {
             "Sessions",
         "Sessions in diesen Ordnern werden komplett ausgeblendet.":
             "Sessions in these folders are hidden completely.",
-        "Sessions, die direkt in deinem Benutzerordner (":
-            "Sessions located directly in your user folder (",
         "Speichern":
             "Save",
         "Später":
@@ -735,6 +729,10 @@ TRANSLATIONS = {
         "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
         "Akku des Clawdmeter: {pct} %": "Clawdmeter battery: {pct}%",
         "{n} Tag": "{n} day",
+        "Versteckt Sessions, die direkt in deinem Benutzerordner laufen statt in einem Projektordner. Standardmäßig aus – schalte es nur ein, wenn dich diese Sessions stören.":
+            "Hides sessions that run directly in your user folder instead of a project folder. Off by default – only turn it on if these sessions bother you.",
+        "Such dir eine Farbe aus – ändern kannst du sie später in den Einstellungen.":
+            "Pick a color – you can change it later in the settings.",
         "Gesucht wird in Titel, Ordner und erster Frage. Bei mehreren Wörtern muss jedes vorkommen.": "Searches title, folder and first question. With several words, each one has to appear.",
         "{n} Tage": "{n} days",
         "Akku des Clawdmeter: {pct} % – {zustand}": "Clawdmeter battery: {pct}% – {zustand}",

@@ -6139,7 +6139,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ob-logo{width:72px; height:72px; margin-bottom:14px}
   .ob-step h2{font-size:var(--text-xl); font-weight:700; margin-bottom:10px}
   .ob-step p{color:var(--muted); font-size:var(--text-m); line-height:1.6; margin-bottom:6px}
-  .ob-swatches{display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin-top:20px}
+  /* Ten colours as two even rows of five. */
+  .ob-swatches{display:grid; grid-template-columns:repeat(5, 42px); gap:12px; justify-content:center; margin-top:12px}
+  .ob-hint{margin-top:18px; color:var(--muted); font-size:var(--text-s)}
   .ob-sw{width:42px; height:42px; border-radius:var(--r-m); cursor:pointer; border:3px solid transparent;
     transition:transform var(--dur-fast)}
   .ob-sw:hover{transform:scale(1.12)}
@@ -6506,6 +6508,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="ob-step" data-step="0">
       <h2 id="ob-title">Willkommen</h2>
       <p id="ob-intro">Hier findest du alle deine Claude-Code-Sessions. Doppelklick auf eine, und du bist wieder drin.</p>
+      <div class="ob-hint">Such dir eine Farbe aus – ändern kannst du sie später in den Einstellungen.</div>
       <div class="ob-swatches" id="ob-swatches"></div>
     </div>
 
@@ -6525,7 +6528,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       <h2>Fast geschafft</h2>
       <div class="ob-line">
         <div><div class="ob-lbl">Heimatordner ausblenden</div>
-          <div class="ob-desc">Sessions, die direkt in deinem Benutzerordner (<code>C:\Users\...</code>) laufen, verstecken. Standardmäßig aus – aktiviere es nur, wenn dich diese Sessions stören.</div></div>
+          <div class="ob-desc">Versteckt Sessions, die direkt in deinem Benutzerordner laufen statt in einem Projektordner. Standardmäßig aus – schalte es nur ein, wenn dich diese Sessions stören.</div></div>
         <div class="toggle" id="ob-home" onclick="obToggleHome(this)"></div>
       </div>
       <div class="ob-folder" id="ob-folder"></div>
