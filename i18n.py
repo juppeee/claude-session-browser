@@ -406,8 +406,8 @@ TRANSLATIONS = {
             "Default title",
         "Standard-Titel wiederhergestellt":
             "Default title restored",
-        "Suche nach Titel, Ordner, Inhalt …":
-            "Search by title, folder, content…",
+        "Suche nach Titel, Ordner oder erster Frage …":
+            "Search by title, folder or first question…",
         "Titel":
             "Title",
         "Titel ändern":
@@ -735,6 +735,7 @@ TRANSLATIONS = {
         "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
         "Akku des Clawdmeter: {pct} %": "Clawdmeter battery: {pct}%",
         "{n} Tag": "{n} day",
+        "Gesucht wird in Titel, Ordner und erster Frage. Bei mehreren Wörtern muss jedes vorkommen.": "Searches title, folder and first question. With several words, each one has to appear.",
         "{n} Tage": "{n} days",
         "Akku des Clawdmeter: {pct} % – {zustand}": "Clawdmeter battery: {pct}% – {zustand}",
         "lädt": "charging",

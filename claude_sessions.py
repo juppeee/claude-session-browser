@@ -6168,7 +6168,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ob-nav .btn{flex:1; justify-content:center}
 
   /* Toast (instead of a native alert box) */
-  .toast{position:fixed; left:50%; bottom:26px; transform:translate(-50%,20px);
+  /* Above the shortcut bar, which is on every tab. */
+  .toast{position:fixed; left:50%; bottom:52px; transform:translate(-50%,20px);
     background:var(--surface2); color:var(--fg); border:1px solid var(--border);
     border-radius:var(--r-m); padding:11px 18px; font-size:var(--text-m); font-weight:600;
     box-shadow:0 8px 30px rgba(0,0,0,.5); opacity:0; pointer-events:none;
@@ -6397,7 +6398,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="searchbar">
       <label class="search">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-        <input id="search" placeholder="Suche nach Titel, Ordner, Inhalt …" autocomplete="off">
+        <input id="search" placeholder="Suche nach Titel, Ordner oder erster Frage …" autocomplete="off">
       </label>
       <button class="btn" onclick="doRefresh(this)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
@@ -7207,7 +7208,8 @@ function render(){
     const q = document.getElementById('search').value.trim();
     tb.innerHTML = (q && sessions.length)
       ? `<div class="empty"><div><div class="big">${esc(t('Keine Treffer für „{q}“', {q}))}</div>
-          <div class="field" style="justify-content:center"><button class="btn" onclick="clearSearch()">${esc(t('Suche leeren'))}</button></div></div></div>`
+          ${esc(t('Gesucht wird in Titel, Ordner und erster Frage. Bei mehreren Wörtern muss jedes vorkommen.'))}
+          <div class="field" style="justify-content:center; margin-top:14px"><button class="btn" onclick="clearSearch()">${esc(t('Suche leeren'))}</button></div></div></div>`
       : `<div class="empty"><div><div class="big">${t('Noch keine Sessions')}</div>
           ${t('Sobald du Claude Code in einem Ordner startest, erscheint die Session hier.')}</div></div>`;
   } else {
