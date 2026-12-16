@@ -6498,6 +6498,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="ob-step" data-step="1" hidden>
       <h2>Clawd auf deinem Desktop</h2>
       <p>Ein kleiner Clawd zeigt auf dem Desktop, was Claude gerade macht – schreiben, nachdenken, auf dich warten. Einschalten kannst du ihn jederzeit im Tab „Buddy".</p>
+      <!-- Offered right here, where it is explained, instead of sending
+           people to another tab later. -->
+      <div class="ob-line">
+        <div><div class="ob-lbl">Buddy jetzt einschalten</div>
+          <div class="ob-desc">Er taucht nur auf, solange Claude Code läuft.</div></div>
+        <div class="toggle" id="ob-buddy" onclick="obToggleBuddy(this)"></div>
+      </div>
     </div>
 
     <div class="ob-step" data-step="2" hidden>
@@ -8855,6 +8862,7 @@ function obShow(){
   document.getElementById('ob-swatches').innerHTML=OB_ACCENTS.map(c=>
     `<div class="ob-sw ${c===cur?'active':''}" style="background:${c}" onclick="obPickAccent('${c}',this)"></div>`).join('');
   document.getElementById('ob-home').classList.toggle('on', STATE.settings.hide_home!==false);
+  document.getElementById('ob-buddy').classList.toggle('on', !!(STATE.settings.buddy||{}).enabled);
   const f=document.getElementById('ob-folder');
   f.innerHTML = STATE.found
     ? (esc(t('Sessions-Ordner gefunden:')) + '<br>' + esc(STATE.projects_dir))
@@ -8866,6 +8874,10 @@ function obPickAccent(c,el){
   applyAccent(c); api.update_setting('accent',c);
   document.querySelectorAll('.ob-sw').forEach(s=>s.classList.remove('active'));
   el.classList.add('active');
+}
+async function obToggleBuddy(el){
+  const on=!el.classList.contains('on'); el.classList.toggle('on',on);
+  try{ await api.buddy_set('enabled', on); }catch(e){}
 }
 function obToggleHome(el){
   const on=!el.classList.contains('on'); el.classList.toggle('on',on);

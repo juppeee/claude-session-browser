@@ -746,6 +746,8 @@ TRANSLATIONS = {
         "Schnell platzieren": "Quick position",
         "Ausgeblendete Ordner": "Hidden folders",
         "Farben": "Colors",
+        "Buddy jetzt einschalten": "Turn Buddy on now",
+        "Er taucht nur auf, solange Claude Code läuft.": "He only shows up while Claude Code is running.",
         "Schalte den Buddy oben ein, dann spielt er die Animation auf dem Desktop.":
             "Turn Buddy on above, then he plays the animation on your desktop.",
         "Nach oben": "Move up",
