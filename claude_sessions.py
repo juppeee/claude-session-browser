@@ -6089,6 +6089,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .toggle::after{content:""; position:absolute; top:2px; left:2px; width:20px; height:20px;
     border-radius:50%; background:#fff; transition:left var(--dur-fast)}
   .toggle.on::after{left:22px}
+  /* Windows contrast themes replace all colours: switches, the selected row,
+     status dots and colour tiles would vanish without these. */
+  @media (forced-colors: active){
+    .toggle{border:1px solid CanvasText}
+    .toggle::after{background:CanvasText; forced-color-adjust:none}
+    .toggle.on{background:Highlight; forced-color-adjust:none}
+    .toggle.on::after{background:HighlightText}
+    .row.sel{outline:2px solid Highlight; outline-offset:-2px}
+    .dot, .sw, .ob-sw, .ba-fc, .lcard .bar i, .batt .fill{forced-color-adjust:none}
+    .tab.active::after, .ob-dots i.on{background:Highlight; forced-color-adjust:none}
+  }
 
   /* Status dot in front of a state line. Size and spacing are matched to the
      .desc line so it sits on the middle of the text. */
