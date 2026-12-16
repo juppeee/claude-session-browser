@@ -5600,6 +5600,24 @@ class Api:
         except Exception:
             pass
 
+    def set_titlebar_dark(self, dark):
+        """Title bar in the app's palette, not only Windows' mode: with the
+        light background on a dark Windows (or the other way round) the bar
+        above the window did not match the window."""
+        hwnd = _own_window_hwnd()
+        if not hwnd:
+            return False
+        try:
+            val = ctypes.c_int(1 if dark else 0)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                ctypes.c_void_p(hwnd), 20, ctypes.byref(val), 4)   # DWMWA_USE_IMMERSIVE_DARK_MODE
+            # Make Windows draw the frame again now, not at the next activation.
+            ctypes.windll.user32.SetWindowPos(
+                hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
+            return True
+        except Exception:
+            return False
+
     def toggle_fullscreen(self):
         win = self._win()
         if win:
@@ -6976,6 +6994,7 @@ function shade(base,f){const h=base.replace('#','');
   return '#'+z(r)+z(g)+z(b);}
 function applyBg(base){const S=document.documentElement.style;
   base=resolveBg(base);
+  try{ api && api.set_titlebar_dark && api.set_titlebar_dark(!isLightBase(base)); }catch(e){}
   if(isLightBase(base)){
     S.setProperty('--bg',      shade(base,0.97));
     S.setProperty('--row',     shade(base,1.03));
