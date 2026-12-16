@@ -3713,14 +3713,24 @@ class TrayManager:
         win = self.get_window()
         if not win:
             return
+        hwnd = _own_window_hwnd()
         try:
             win.show()
         except Exception:
             pass
-        try:
-            win.restore()
-        except Exception:
-            pass
+        # Only a minimised window is restored: pywebview's restore() sets the
+        # window to normal size, so a maximised one came back small.
+        minimised = True
+        if hwnd:
+            try:
+                minimised = bool(ctypes.windll.user32.IsIconic(hwnd))
+            except Exception:
+                pass
+        if minimised:
+            try:
+                win.restore()
+            except Exception:
+                pass
         # Escape hatch: if the window is outside all screens or sticks out at
         # the top (monitor unplugged, layout changed), "Open" puts it back.
         # Otherwise it would be out of reach from the tray menu. Only if no
@@ -9184,6 +9194,10 @@ def _fit_main_window_now():
     hwnd = _own_window_hwnd()
     if not hwnd:
         return False
+    # A maximised window reaches a few pixels past the screen on purpose;
+    # "fitting" it would change its size while it stays flagged maximised.
+    if not _window_is_normal(hwnd):
+        return False
     try:
         user32 = ctypes.windll.user32
 
@@ -9348,15 +9362,34 @@ def _clean_update_leftovers(min_age_s=120):
     return removed
 
 
+def _app_log(msg):
+    """One line in the app's log (csb_clawdmeter.log, next to the Clawdmeter
+    lines). Never raises."""
+    try:
+        from clawdmeter import file_log
+        file_log("app: " + msg)
+    except Exception:
+        pass
+
+
+# Tells the page it is hidden (in the tray) or shown again: document.hidden
+# answers accordingly and a visibilitychange event fires, as if Chromium had
+# hidden the page itself.
+_PAGE_HIDDEN_JS = """(function(h){
+  if(h) Object.defineProperty(document, 'hidden', {get: () => true, configurable: true});
+  else delete document.hidden;
+  document.dispatchEvent(new Event('visibilitychange'));
+})(%s);"""
+
+
 def _webview_memory_saver(win):
     """Put WebView2 in its low-memory mode while the window is hidden.
 
     Most of the time the app sits in the tray, but the browser engine behind
     the window kept its full ~300 MB. WebView2 has a documented target level
     for inactive apps (it trims caches and working set); it goes to Low when
-    the window is hidden - however that happens: closing to the tray, the
-    tray menu, a second start - and back to Normal when it is shown. The
-    page is marked hidden as well, so Chromium throttles it.
+    the window is hidden and back to Normal when it is shown. The page is
+    told by script that it is hidden, so its timers rest in the tray.
     Returns True if it could be wired up (older WebView2 SDKs lack it)."""
     try:
         form = win.native
@@ -9367,28 +9400,131 @@ def _webview_memory_saver(win):
     if form is None:
         return False
 
-    def apply(_sender=None, _args=None):
-        shown = bool(form.Visible)
+    def apply(_sender=None, _args=None, shown=None, why="visibility"):
+        if shown is None:
+            shown = bool(form.Visible)
+        wv = form.browser.webview
+        # The browser control is no longer hidden with the window (1.8.2
+        # did, for Chromium to throttle the page). Shown again it did not
+        # always draw: the maintainer's log had "browser control shown" right
+        # before an empty dark window. It stays visible now; a control still
+        # hidden (from an older start) is shown.
         try:
-            # Hiding the form alone leaves the page "visible" to Chromium, so
-            # its timers kept running in the tray. With the control hidden
-            # too, the page is hidden (document.hidden) and throttled.
-            form.browser.webview.Visible = shown
+            if shown and not bool(wv.Visible):
+                wv.Visible = True
+                _app_log(f"{why}: browser control was hidden, shown")
         except Exception:
             pass
         try:
-            core = form.browser.webview.CoreWebView2
+            core = wv.CoreWebView2
             if core is not None:
                 core.MemoryUsageTargetLevel = (
                     Level.Normal if shown else Level.Low)
+                # The page is told directly that it is hidden, so its timers
+                # rest in the tray as before.
+                core.ExecuteScriptAsync(_PAGE_HIDDEN_JS % ("false" if shown else "true"))
         except Exception:
             pass
 
+    # A crashed page process also leaves the window empty. Say so in the log
+    # and load the page again instead of showing nothing.
+    try:
+        core0 = form.browser.webview.CoreWebView2
+
+        def failed(_s, args):
+            try:
+                kind = str(args.ProcessFailedKind)
+            except Exception:
+                kind = "?"
+            _app_log(f"browser process failed ({kind}), reloading")
+            try:
+                core0.Reload()
+            except Exception as e:
+                _app_log(f"reload failed: {e}")
+        if core0 is not None:
+            core0.ProcessFailed += failed
+    except Exception:
+        pass
     try:
         form.VisibleChanged += apply
+        # Opened from the taskbar or the desktop icon, a second start shows
+        # the window with ShowWindow from its own process. On the
+        # maintainer's PC that does not raise VisibleChanged, so the memory
+        # level and the page would stay in their tray state. An activated
+        # window is on screen, so it counts as shown (when it already is,
+        # this changes nothing).
+        form.Activated += lambda _s=None, _a=None: apply(shown=True, why="activated")
     except Exception:
         return False
     return True
+
+
+# The running app waits on this event; a second start sets it, and the app
+# opens its own window the way "Open" in the tray does.
+#
+# Why not ShowWindow from the second start, as before: Windows replaces the
+# first ShowWindow call of a process with the show state its launcher passed
+# in STARTUPINFO - SW_SHOWNORMAL from the taskbar and shortcuts. SW_SHOWNORMAL
+# un-maximises the window and sends no WM_SHOWWINDOW, so WinForms still
+# believes the window is hidden and leaves the browser control invisible: an
+# empty window, at its normal size. Reproduced on a Windows runner by starting
+# the second instance with that STARTUPINFO.
+_OPEN_EVENT = "Local\\ClaudeSessionBrowser.Open"
+
+
+def _signal_open(hwnd):
+    """Second start: ask the running app to open its window. True if a
+    running app that listens (1.8.4 and later) was told."""
+    try:
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        k32.OpenEventW.restype = wintypes.HANDLE
+        ev = k32.OpenEventW(0x0002, False, _OPEN_EVENT)     # EVENT_MODIFY_STATE
+        if not ev:
+            return False
+        try:
+            pid = wintypes.DWORD()
+            ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            # Windows only lets a process bring its window to the front when
+            # the foreground process (this one) allows it.
+            ctypes.windll.user32.AllowSetForegroundWindow(pid.value)
+            ok = bool(k32.SetEvent(ev))
+        finally:
+            k32.CloseHandle(ev)
+        if ok:
+            _app_log("second start: asked the running app to open its window")
+        return ok
+    except Exception:
+        return False
+
+
+def _listen_for_open(open_window):
+    """Running app: open the window whenever a second start sets the event.
+    Returns the event handle (kept for the life of the process) or None."""
+    if not _IS_WIN:
+        return None
+    try:
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        k32.CreateEventW.restype = wintypes.HANDLE
+        ev = k32.CreateEventW(None, False, False, _OPEN_EVENT)   # auto-reset
+        if not ev:
+            return None
+    except Exception:
+        return None
+
+    def wait():
+        while True:
+            if k32.WaitForSingleObject(ev, 0xFFFFFFFF) != 0:     # INFINITE
+                return
+            _app_log("open requested by a second start")
+            try:
+                open_window()
+            except Exception as e:
+                _app_log(f"opening failed: {e}")
+
+    threading.Thread(target=wait, name="OpenListener", daemon=True).start()
+    return ev
 
 
 def _restore_existing_window():
@@ -9421,7 +9557,13 @@ def _restore_existing_window():
         user32.EnumWindows(EnumWindowsProc(enum_cb), 0)
         hwnd = found["hwnd"]
         if not hwnd:
+            _app_log("second start: no window of the running app found")
             return False
+        _app_log(f"second start: showing the running app's window "
+                 f"(visible={bool(user32.IsWindowVisible(hwnd))}, "
+                 f"minimised={bool(user32.IsIconic(hwnd))})")
+        if _signal_open(hwnd):
+            return True
         # SW_RESTORE=9, SW_SHOW=5. Check IsIconic for minimised.
         SW_RESTORE = 9
         SW_SHOW = 5
@@ -9475,6 +9617,7 @@ def main():
             return
         owned, mutex_handle = taken
     _write_instance_info()
+    _app_log(f"start, version {VERSION}")
     # Keep the handle in module scope until the process ends (otherwise the
     # mutex goes away).
     globals()["_SINGLE_INSTANCE_HANDLE"] = mutex_handle
@@ -9587,6 +9730,7 @@ def main():
                        real_quit)
     if s.get("close_to_tray", True):
         tray.start()
+    globals()["_OPEN_EVENT_HANDLE"] = _listen_for_open(tray.show_main)
 
     def on_before_close():
         # Returning True allows closing, False prevents it. IMPORTANT: only
