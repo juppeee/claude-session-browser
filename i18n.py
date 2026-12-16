@@ -720,6 +720,7 @@ TRANSLATIONS = {
         "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
         "Akku des Clawdmeter: {pct} %": "Clawdmeter battery: {pct}%",
         "{n} Tag": "{n} day",
+        "Einblenden": "Show again",
         "Wann der Buddy auf dem Desktop erscheint.": "When the buddy shows up on your desktop.",
         "Nur wenn ein bestimmtes Fenster vorne ist": "Only while a certain window is in front",
         "Party-Modus": "Party mode",

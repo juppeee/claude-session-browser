@@ -6118,8 +6118,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .hiddenlist li{display:flex; align-items:center; gap:10px; padding:9px 12px;
     background:var(--bg); border:1px solid var(--border); border-radius:var(--r-m); margin-bottom:7px;
     font-family:Consolas,monospace; font-size:var(--text-m)}
-  .hiddenlist li .x{margin-left:auto; cursor:pointer; color:var(--muted); padding:2px 8px; border-radius:var(--r-s)}
-  .hiddenlist li .x:hover{background:#e54b58; color:#fff}
+  /* "Show again" instead of a red cross: nothing is deleted. */
+  .hiddenlist li .pfad{min-width:0; overflow-wrap:anywhere}
+  .hiddenlist li .btn{margin-left:auto; flex:none}
   .hiddenlist .none{color:var(--muted); font-family:inherit; justify-content:center}
 
   /* Scrollbar */
@@ -8117,7 +8118,7 @@ async function buddyChoseWindow(title){
 function renderSettings(){
   const st=STATE.settings, found=STATE.found, pdir=STATE.projects_dir||t('(nicht gesetzt)');
   const hidden=st.hidden_folders||[];
-  const hl = hidden.length ? hidden.map((f,i)=>`<li>${esc(f)}<span class="x" onclick="unhideIdx(${i})">✕</span></li>`).join('')
+  const hl = hidden.length ? hidden.map((f,i)=>`<li><span class="pfad" data-raw title="${esc(f)}">${esc(f)}</span><button class="btn mini" onclick="unhideIdx(${i})">${esc(t('Einblenden'))}</button></li>`).join('')
     : '<li class="none">Keine</li>';
   // The same choice as in the onboarding (settings had 8 colours, the
   // onboarding 10).
