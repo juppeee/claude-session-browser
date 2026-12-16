@@ -5705,6 +5705,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .l-pulse{transform-origin:512px 512px; animation:l-pulse 4s ease-in-out infinite}
   @keyframes l-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
   @keyframes l-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+  /* Windows "Animation effects" off: no spinning, pulsing or confetti. The
+     animations still end in their final state (a drawn check mark stays). */
+  @media (prefers-reduced-motion: reduce){
+    *, *::before, *::after{animation-duration:.01ms !important; animation-iteration-count:1 !important;
+      transition-duration:.01ms !important; scroll-behavior:auto !important}
+  }
   .titlewrap{display:flex; align-items:center; gap:13px}
   .hlogo{width:34px; height:34px; flex:none}
   /* Header icon: the same for all tabs, filled by kopfSymbole() */
@@ -8546,7 +8552,8 @@ function jumpSettings(id){
     b.classList.toggle('active', b.dataset.target === id));
   JUMP_LOCK = Date.now() + 900;
   const el = document.getElementById(id);
-  if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+  const ruhig = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(el) el.scrollIntoView({behavior: ruhig ? 'auto' : 'smooth', block:'start'});
 }
 
 async function loadClawdDevices(rescan){
