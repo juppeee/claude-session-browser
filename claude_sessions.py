@@ -6231,6 +6231,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .buddy-hp{width:40px; height:40px; image-rendering:pixelated}
   .ba-headline{display:flex; align-items:flex-start; gap:22px; justify-content:space-between}
   .ba-headline > div:first-child{flex:1}
+  .ba-headline .sub{margin-bottom:0}
   /* Store: plugin cards with their actions on the right. */
   .store-intro{display:flex; gap:12px; align-items:baseline; flex-wrap:wrap;
     color:var(--muted); margin:0 2px 14px}
@@ -6252,8 +6253,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     padding:11px 14px; border-radius:var(--r-m);
     background:color-mix(in srgb, var(--accent) 10%, transparent);
     border:1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-    color:var(--text); font-size:var(--text-m)}
+    color:var(--fg); font-size:var(--text-m)}
   .ba-off-hint.show{display:flex}
+  .ba-off-hint .ci{flex:none; display:grid; color:var(--accent-icon)}
+  .ba-off-hint .ci svg{width:17px; height:17px; display:block}
   .ba-toggle{display:flex; flex-direction:column; align-items:center; gap:6px}
   .ba-toggle-lbl{font-size:var(--text-s); color:var(--muted); letter-spacing:.02em}
   .ba-vis{display:flex; flex-direction:column; gap:10px; margin-bottom:12px}
@@ -7394,8 +7397,7 @@ registerView({
   onEnter:()=>{ renderBuddy();
     if(!BUDDY_STATUS_TIMER) BUDDY_STATUS_TIMER = setInterval(refreshBuddyStatus, 2500); },
   onLeave:()=>{ if(BUDDY_STATUS_TIMER){ clearInterval(BUDDY_STATUS_TIMER); BUDDY_STATUS_TIMER = null; } },
-  shortcuts:[['Rechtsklick','Buddy kurz wegschicken'],
-             ['Doppelklick','dasselbe'], ['Ziehen','verschieben'],
+  shortcuts:[[['Rechtsklick','Doppelklick'],'Buddy kurz wegschicken'], ['Ziehen','verschieben'],
              ['F11','Vollbild']],
 });
 registerView({
@@ -7801,7 +7803,7 @@ async function renderBuddy(){
       <div class="ba-headline">
         <div>
           <h2>${ic('buddy')}Dein kleiner Buddy auf dem Desktop</h2>
-          <div class="sub">Ein winziger animierter Clawd (20×20 Pixel) schwebt auf dem Desktop – frameless, immer im Vordergrund. Zieh ihn mit der Maus wohin du magst. Rechts- oder Doppelklick schickt ihn kurz weg – er kommt beim nächsten neuen Claude-Terminal von selbst zurück.</div>
+          <div class="sub">Ein kleiner animierter Clawd sitzt auf deinem Desktop, immer im Vordergrund. Zieh ihn mit der Maus, wohin du magst. Rechts- oder Doppelklick schickt ihn kurz weg; beim nächsten neuen Claude-Terminal kommt er von selbst zurück.</div>
         </div>
         <div class="ba-toggle">
           <div class="toggle ${b.enabled?'on':''}" onclick="buddyToggle()"></div>

@@ -272,8 +272,8 @@ TRANSLATIONS = {
             "Double-click",
         "Durchsuchen…":
             "Browse…",
-        "Ein winziger animierter Clawd (20×20 Pixel) schwebt auf dem Desktop – frameless, immer im Vordergrund. Zieh ihn mit der Maus wohin du magst. Rechts- oder Doppelklick schickt ihn kurz weg – er kommt beim nächsten neuen Claude-Terminal von selbst zurück.":
-            "A tiny animated Clawd (20×20 pixels) floats on your desktop – frameless, always on top. Drag it with your mouse wherever you like. Right-click or double-click sends it away for a bit – it comes back on its own with the next new Claude terminal.",
+        "Ein kleiner animierter Clawd sitzt auf deinem Desktop, immer im Vordergrund. Zieh ihn mit der Maus, wohin du magst. Rechts- oder Doppelklick schickt ihn kurz weg; beim nächsten neuen Claude-Terminal kommt er von selbst zurück.":
+            "A small animated Clawd sits on your desktop, always on top. Drag him wherever you like. Right-click or double-click sends him away for a while; he comes back on his own with the next new Claude terminal.",
         "Eingabeaufforderung (cmd)":
             "Command Prompt (cmd)",
         "Einstellungen":
@@ -661,7 +661,6 @@ TRANSLATIONS = {
         "Menü": "menu",
         "Vollbild": "full screen",
         "Buddy kurz wegschicken": "send the buddy away",
-        "dasselbe": "same thing",
         "verschieben": "move him",
 
         # ---- Missed before: text as a function argument -----------------
