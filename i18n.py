@@ -236,13 +236,13 @@ TRANSLATIONS = {
             "Clawdmeter on ✓",
         "Clawdmeter aus":
             "Clawdmeter off",
-        "Das Gerät und seine Firmware stammen von Hermann Björgvin. Für Verbrauch und Akku reicht seine Firmware — der Session Browser bringt nur die Anbindung für Windows mit.":
+        "Das Gerät und seine Firmware stammen von Hermann Björgvin. Für Verbrauch und Akku reicht seine Firmware – der Session Browser bringt nur die Anbindung für Windows mit.":
             "The device and its firmware come from Hermann Björgvin. For usage and battery his firmware is all you need — the Session Browser only adds the Windows connection.",
         "Clawdmeter-Firmware, Fork":
             "Clawdmeter firmware, fork",
-        "Hermanns Firmware sucht sich die Animation nach Verbrauchsgeschwindigkeit aus. Damit das Gerät zeigt, was Claude gerade macht, muss dieser Fork darauf laufen — Branch csb-buddy-eigen.":
+        "Hermanns Firmware sucht sich die Animation nach Verbrauchsgeschwindigkeit aus. Damit das Gerät zeigt, was Claude gerade macht, muss dieser Fork darauf laufen – Branch csb-buddy-eigen.":
             "Hermann's firmware picks its animation from how fast your quota is burning. For the device to show what Claude is doing, it needs this fork on it — branch csb-buddy-eigen.",
-        "Das Gerät zeigt dieselbe Animation wie dein Clawd-Buddy auf dem Desktop — statt selbst eine nach Auslastung zu wählen. Braucht einen eingeschalteten Buddy.":
+        "Das Gerät zeigt dieselbe Animation wie dein Clawd-Buddy auf dem Desktop – statt selbst eine nach Auslastung zu wählen. Braucht einen eingeschalteten Buddy.":
             "The device shows the same animation as your Clawd Buddy on the desktop — instead of picking one based on usage itself. Needs Buddy to be turned on.",
         "Deckkraft":
             "Opacity",
@@ -428,13 +428,13 @@ TRANSLATIONS = {
             "Behavior",
         "Verlauf":
             "History",
-        "Vorwarnen bevor das Limit voll ist":
+        "Vorwarnen, bevor das Limit voll ist":
             "Give a heads-up before the limit is reached",
         "Vorwarnung an ✓":
             "Early warning on ✓",
         "Vorwarnung aus":
             "Early warning off",
-        "Warnen wenn der Akku zur Neige geht":
+        "Warnen, wenn der Akku zur Neige geht":
             "Warn when the battery is running low",
         "Warnschwelle: {v}%":
             "Warning threshold: {v}%",
@@ -460,7 +460,7 @@ TRANSLATIONS = {
             "How much of your limits you've used up. Updates on its own.",
         "Windows Terminal":
             "Windows Terminal",
-        "Windows-Systembenachrichtigung wenn dein Claude-Limit sich zurückgesetzt hat und du wieder loslegen kannst. Braucht den System-Tray aktiv.":
+        "Windows-Systembenachrichtigung, wenn dein Claude-Limit sich zurückgesetzt hat und du wieder loslegen kannst. Braucht den System-Tray aktiv.":
             "Windows system notification when your Claude limit has reset and you can get going again. Needs the system tray enabled.",
         "Wird geladen…":
             "Loading…",
@@ -705,7 +705,7 @@ TRANSLATIONS = {
         "Wann sichtbar": "When to show him",
         "Aussehen & Position": "Looks & position",
         "Animationen ausprobieren": "Try the animations",
-        "Aktuelle Version: v{v} — beim Start wird automatisch nach Updates "
+        "Aktuelle Version: v{v} – beim Start wird automatisch nach Updates "
         "gesucht (ohne Internet wird das übersprungen).":
             "You have v{v} — the app checks for updates on start, and skips "
             "the check when you're offline.",

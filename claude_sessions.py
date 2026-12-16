@@ -5711,8 +5711,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   details.mehr{margin-top:4px}
   details.mehr>summary{cursor:pointer; font-size:var(--text-m); color:var(--muted); list-style:none}
   details.mehr>summary::-webkit-details-marker{display:none}
-  details.mehr>summary::before{content:"▸ "; display:inline-block; transition:transform var(--dur-fast)}
-  details.mehr[open]>summary::before{content:"▾ "}
+  details.mehr>summary::before{content:"▸"; display:inline-block; width:1em; transition:transform var(--dur-fast)}
+  details.mehr[open]>summary::before{content:"▾"}
   details.mehr>summary:hover{color:var(--fg)}
   .titlebar .tt{font-weight:600; font-size:var(--text-m); color:var(--muted); letter-spacing:.3px}
   .drag{flex:1; height:100%}
@@ -6014,6 +6014,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .badge.no{background:rgba(229,75,88,.16); color:var(--err-text)}
   .row2{display:flex; align-items:center; justify-content:space-between; gap:14px; padding:9px 0}
   .row2 + .row2{border-top:1px solid var(--border)}
+  /* A setting row under a button row (Updates card) gets the same divider. */
+  .field + .row2{margin-top:12px; border-top:1px solid var(--border); padding-top:12px}
+  .card h2 + .lbl{margin-top:12px}
   .row2 .lbl{font-weight:600}
   .row2 .desc{color:var(--muted); font-size:var(--text-m); margin-top:2px}
   /* Consequence notes. Descriptions may be in muted grey, but a sentence
@@ -6096,14 +6099,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* The tiles looked like decoration. Scaling by 10% alone isn't noticeable
      at 30 px - only ring + shadow show that you can click. The ring is
      outside (box-shadow) so the colour area itself stays unchanged and can
-     still be judged. */
+     still be judged. A faint outline keeps dark tiles visible on dark cards. */
   .sw{width:30px; height:30px; border-radius:var(--r-m); cursor:pointer; border:2px solid transparent;
+    outline:1px solid color-mix(in srgb, var(--fg) 16%, transparent); outline-offset:-1px;
     transition:transform var(--dur-fast) ease, box-shadow var(--dur-fast) ease}
   .sw:hover{transform:scale(1.18);
-    box-shadow:0 0 0 2px rgba(255,255,255,.45), 0 5px 16px rgba(0,0,0,.5)}
+    box-shadow:0 0 0 2px var(--ring), 0 5px 16px rgba(0,0,0,.35)}
   .sw:active{transform:scale(1.04); transition-duration:.05s}
   .sw.active{border-color:var(--ring-strong)}
-  .sw.active:hover{box-shadow:0 0 0 3px rgba(255,255,255,.3), 0 5px 16px rgba(0,0,0,.5)}
+  .sw.active:hover{box-shadow:0 0 0 3px var(--ring), 0 5px 16px rgba(0,0,0,.35)}
 
   select.sel-input{
     background:var(--bg); border:1px solid var(--border); color:var(--fg);
@@ -8110,11 +8114,11 @@ function renderSettings(){
       <h2>${ic('bell')}Benachrichtigungen</h2>
       <div class="row2">
         <div><div class="lbl">Bei Limit-Reset benachrichtigen</div>
-          <div class="desc">Windows-Systembenachrichtigung wenn dein Claude-Limit sich zurückgesetzt hat und du wieder loslegen kannst. Braucht den System-Tray aktiv.</div></div>
+          <div class="desc">Windows-Systembenachrichtigung, wenn dein Claude-Limit sich zurückgesetzt hat und du wieder loslegen kannst. Braucht den System-Tray aktiv.</div></div>
         <div class="toggle ${st.notify_limit_reset!==false?'on':''}" onclick="toggleLimitNotif(this)"></div>
       </div>
       <div class="row2">
-        <div><div class="lbl">Vorwarnen bevor das Limit voll ist</div>
+        <div><div class="lbl">Vorwarnen, bevor das Limit voll ist</div>
           <div class="desc">Meldet sich einmal pro Limit-Fenster, sobald die Auslastung die Schwelle erreicht – zusammen mit der Angabe, wann es wieder freigeht: Uhrzeit beim 5-Stunden-Limit, verbleibende Zeit beim Wochenlimit.</div>
           ${st.notify_limit_near===false ? `<div class="warnnote">${ic('warn')}<span>Ohne Vorwarnung merkst du es erst bei 100 % – dann ist es zum Reagieren zu spät.</span></div>` : ''}</div>
         <div class="toggle ${st.notify_limit_near!==false?'on':''}" onclick="toggleLimitNear(this)"></div>
@@ -8128,7 +8132,7 @@ function renderSettings(){
       </div>
       <div class="cardsub">${t('Clawdmeter-Akku')} · ${t('Gilt nur, wenn ein Clawdmeter verbunden ist.')}</div>
       <div class="row2">
-        <div><div class="lbl">Warnen wenn der Akku zur Neige geht</div>
+        <div><div class="lbl">Warnen, wenn der Akku zur Neige geht</div>
           <div class="desc">Meldet sich einmal, sobald der Akku des Geräts unter die Schwelle fällt. Erst nach dem Laden wieder.</div></div>
         <div class="toggle ${st.notify_clawd_battery!==false?'on':''}" onclick="toggleClawdBattery(this)"></div>
       </div>
@@ -8188,7 +8192,7 @@ function renderSettings(){
 
     <div class="card">
       <h2>${ic('update')}Updates</h2>
-      <div class="sub">${t('Aktuelle Version: v{v} — beim Start wird automatisch nach Updates gesucht (ohne Internet wird das übersprungen).', {v: esc(STATE.version||'?')})}</div>
+      <div class="sub">${t('Aktuelle Version: v{v} – beim Start wird automatisch nach Updates gesucht (ohne Internet wird das übersprungen).', {v: esc(STATE.version||'?')})}</div>
       <div class="field">
         <button class="btn" onclick="manualCheck(this)">Nach Updates suchen</button>
         <span id="upd-status" class="badge"></span>
@@ -8210,12 +8214,12 @@ function renderSettings(){
       </div>
       <div class="row2">
         <div><div class="lbl">Clawdmeter</div>
-          <div class="desc">Das Gerät und seine Firmware stammen von Hermann Björgvin. Für Verbrauch und Akku reicht seine Firmware — der Session Browser bringt nur die Anbindung für Windows mit.</div></div>
+          <div class="desc">Das Gerät und seine Firmware stammen von Hermann Björgvin. Für Verbrauch und Akku reicht seine Firmware – der Session Browser bringt nur die Anbindung für Windows mit.</div></div>
         <button class="btn" onclick="api.open_url('https://github.com/HermannBjorgvin/Clawdmeter')">Öffnen</button>
       </div>
       <div class="row2">
         <div><div class="lbl">Clawdmeter-Firmware, Fork</div>
-          <div class="desc">Hermanns Firmware sucht sich die Animation nach Verbrauchsgeschwindigkeit aus. Damit das Gerät zeigt, was Claude gerade macht, muss dieser Fork darauf laufen — Branch csb-buddy-eigen.</div></div>
+          <div class="desc">Hermanns Firmware sucht sich die Animation nach Verbrauchsgeschwindigkeit aus. Damit das Gerät zeigt, was Claude gerade macht, muss dieser Fork darauf laufen – Branch csb-buddy-eigen.</div></div>
         <button class="btn" onclick="api.open_url('https://github.com/juppeee/Clawdmeter/tree/csb-buddy-eigen')">Öffnen</button>
       </div>
     </div>
@@ -8491,7 +8495,7 @@ function renderClawd(){
         </select>
       </div>
       <div class="row2">
-        <div><div class="lbl">Clawd-Buddy spiegeln</div><div class="desc">Das Gerät zeigt dieselbe Animation wie dein Clawd-Buddy auf dem Desktop — statt selbst eine nach Auslastung zu wählen. Braucht einen eingeschalteten Buddy.</div></div>
+        <div><div class="lbl">Clawd-Buddy spiegeln</div><div class="desc">Das Gerät zeigt dieselbe Animation wie dein Clawd-Buddy auf dem Desktop – statt selbst eine nach Auslastung zu wählen. Braucht einen eingeschalteten Buddy.</div></div>
         <div class="toggle ${st.clawdmeter_buddy!==false?'on':''}" onclick="toggleClawdBuddy(this)"></div>
       </div>
       <div class="field abstand-oben">
