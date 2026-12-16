@@ -5919,8 +5919,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .dt-rows{display:grid; grid-template-columns:auto minmax(0,1fr); gap:5px 12px}
   .dt-rows .k{color:var(--muted); font-size:var(--text-s); letter-spacing:.02em;
     padding-top:1px}
-  .dt-rows .v{color:var(--fg); overflow:hidden; text-overflow:ellipsis;
-    white-space:nowrap}
+  /* Values wrap in the narrow panel; only the shortened ID stays on one line. */
+  .dt-rows .v{color:var(--fg); overflow-wrap:anywhere}
+  .dt-rows .v.id{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   /* The folder may take a second line: cut off, the part that tells
      projects apart (the end) was the part missing. */
   .dt-rows .v.path{font-family:Consolas,monospace; font-size:var(--text-s);
