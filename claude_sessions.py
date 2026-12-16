@@ -5979,6 +5979,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   /* ---- Settings ---- */
   .settings{overflow-y:auto; flex:1; padding-right:6px}
+  /* On wide screens the cards stretched to 1900 px and a switch sat a metre
+     away from its label: the pages other than the session list keep a
+     readable width and sit in the middle. */
+  .view:not(#view-sessions){width:100%; max-width:1100px; margin-inline:auto}
   .card{
     background:var(--surface); border:1px solid var(--border); border-radius:var(--r-l);
     padding:18px 20px; margin-bottom:14px;
