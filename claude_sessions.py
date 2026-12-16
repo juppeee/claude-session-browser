@@ -5735,6 +5735,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* A second topic inside one card, quieter than a card of its own. */
   .cardsub{margin:16px 0 2px; padding-top:12px; border-top:1px solid var(--border);
     color:var(--muted); font-size:var(--text-s)}
+  .tbody:focus-visible{outline:2px solid var(--accent-icon); outline-offset:-2px}
   .toggle:focus-visible, .iconbtn:focus-visible, .btn:focus-visible, .tab:focus-visible{outline:2px solid var(--accent-icon); outline-offset:2px}
   .tabdot{display:inline-block; width:7px; height:7px; border-radius:50%;
     background:var(--accent-icon); margin-left:7px; vertical-align:middle}
@@ -7343,7 +7344,7 @@ function renderTabs(aktiv){
   if(!bar) return;
   const an = aktiv || activeViewId() || (VIEWS[0] && VIEWS[0].id);
   bar.innerHTML = VIEWS.map(v=>
-    `<div class="tab ${v.id===an?'active':''}" data-view="${v.id}" role="tab" tabindex="0"`
+    `<div class="tab ${v.id===an?'active':''}" data-view="${v.id}" role="tab" tabindex="${v.id===an?0:-1}"`
     + ` aria-selected="${v.id===an}" onclick="switchView('${v.id}')">${esc(t(v.label))}`
     + (v.id==='store' && STORE_UPDATES ? `<span class="tabdot" title="${esc(t('Update verfügbar'))}"></span>` : '')
     + `</div>`).join('');
@@ -9019,6 +9020,18 @@ document.addEventListener('keydown', e=>{
   if(el && el.classList && (el.classList.contains('toggle') || el.classList.contains('tab'))
      && (e.key === 'Enter' || e.key === ' ')){
     e.preventDefault(); el.click();
+  }
+  // Tab bar as one stop (WAI-ARIA tabs): arrows, Home and End switch and keep
+  // the focus on the new tab.
+  if(el && el.classList && el.classList.contains('tab')
+     && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+    e.preventDefault();
+    const ids = VIEWS.map(v=>v.id), i = ids.indexOf(el.dataset.view);
+    const n = e.key === 'Home' ? 0 : e.key === 'End' ? ids.length-1
+            : (i + (e.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length;
+    switchView(ids[n]);
+    const neu = document.querySelector(`.tab[data-view="${ids[n]}"]`);
+    if(neu) neu.focus();
   }
 });
 document.addEventListener('pointermove',e=>{ if(CPdrag) cpPick(e); });
