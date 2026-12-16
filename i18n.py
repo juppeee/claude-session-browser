@@ -513,9 +513,6 @@ TRANSLATIONS = {
         "Wieder Standard von Claude Code: 30 Tage": "Back to Claude Code's default: 30 days",
         "Für Clawdmeter und Limit-Warnungen. Claude Code reicht die Werte selbst an die App weiter.":
             "For the Clawdmeter and limit warnings. Claude Code passes the numbers to the app itself.",
-        "Trägt in": "Adds a status line to",
-        "eine Statuszeile ein. Claude Code übergibt ihr nach jeder Antwort die Auslastung von 5-Stunden- und Wochenlimit; sie legt die Zahlen für die App ab und zeigt sie unten im Terminal an. Die App liest dafür keine Zugangsdaten und schickt keine eigenen Anfragen. Die Werte bewegen sich nur, solange du Claude Code benutzt; was du in der Zwischenzeit woanders verbrauchst, kommt mit der nächsten Antwort an.":
-            ". After each response Claude Code hands it the usage of the 5-hour and weekly limits; it stores the numbers for the app and shows them at the bottom of the terminal. The app reads no credentials and sends no requests of its own. The numbers only move while you use Claude Code; what you use elsewhere in the meantime arrives with the next response.",
         "Du hast schon eine eigene Statuszeile in Claude Code. Claude Code erlaubt nur eine – die App lässt deine stehen. Ohne eigene Statuszeile lässt sich das hier einschalten.":
             "You already have your own status line in Claude Code. Claude Code allows only one, and the app leaves yours in place. Without your own status line this can be turned on here.",
         "Eingerichtet. Die ersten Werte kommen mit der nächsten Antwort von Claude Code.":
@@ -812,24 +809,13 @@ TRANSLATIONS = {
 
         # ---- Permission-prompt detection through hooks ------------------
         "Rückfragen zuverlässig erkennen": "Spot permission prompts reliably",
-        # The sentence is interrupted by a <code> in the markup, hence two
-        # fragments - the order stays the same in English.
         "Claude Code meldet dem Buddy selbst, wenn es auf deine Antwort wartet.":
             "Claude Code tells the buddy itself when it's waiting on you.",
         "Was das genau tut": "What it actually does",
-        "Ohne das muss die App raten – und rät falsch, sobald mehrere "
-        "Terminals offen sind: eines arbeitet, das andere fragt. Trägt Hooks "
-        "in":
-            "Without it the app has to guess – and guesses wrong as soon as "
-            "you have several terminals open: one is working, the other is "
-            "asking. Adds hooks to",
-        "ein, die Claude Code an diese App melden lassen; deine übrigen Hooks "
-        "bleiben unangetastet. Gemeldet wird nur auf deinem eigenen Rechner, "
-        "nichts verlässt ihn.":
-            " that let Claude Code report to this app; your other hooks stay "
-            "untouched. Reporting happens on your own machine; nothing leaves "
-            "it.",
-        "~/.claude/settings.json": "~/.claude/settings.json",
+        "Ohne das muss die App raten – und rät falsch, sobald mehrere Terminals offen sind: eines arbeitet, das andere fragt. Trägt dafür Hooks in ~/.claude/settings.json ein, über die Claude Code dieser App Bescheid gibt; deine übrigen Hooks bleiben unangetastet. Gemeldet wird nur auf deinem eigenen Rechner, nichts verlässt ihn.":
+            "Without it the app has to guess – and guesses wrong as soon as you have several terminals open: one is working, the other is asking. Adds hooks to ~/.claude/settings.json that let Claude Code report to this app; your other hooks stay untouched. Reporting happens on your own machine; nothing leaves it.",
+        "Trägt in ~/.claude/settings.json eine Statuszeile ein. Claude Code übergibt ihr nach jeder Antwort die Auslastung von 5-Stunden- und Wochenlimit; sie legt die Zahlen für die App ab und zeigt sie unten im Terminal an. Die App liest dafür keine Zugangsdaten und schickt keine eigenen Anfragen. Die Werte bewegen sich nur, solange du Claude Code benutzt; was du in der Zwischenzeit woanders verbrauchst, kommt mit der nächsten Antwort an.":
+            "Adds a status line to ~/.claude/settings.json. After each response Claude Code hands it the usage of the 5-hour and weekly limits; it stores the numbers for the app and shows them at the bottom of the terminal. The app reads no credentials and sends no requests of its own. The numbers only move while you use Claude Code; what you use elsewhere in the meantime arrives with the next response.",
         "Eingerichtet. Claude Code meldet sich ab sofort, auch aus "
         "Sitzungen, die schon laufen.":
             "Set up. Claude Code reports in from now on, including from "

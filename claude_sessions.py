@@ -8222,7 +8222,7 @@ function renderSettings(){
         <div><div class="lbl">Rückfragen zuverlässig erkennen</div>
           <div class="desc">Claude Code meldet dem Buddy selbst, wenn es auf deine Antwort wartet.</div>
           <details class="mehr"><summary>Was das genau tut</summary>
-            <div class="desc">Ohne das muss die App raten – und rät falsch, sobald mehrere Terminals offen sind: eines arbeitet, das andere fragt. Trägt Hooks in <code>~/.claude/settings.json</code> ein, die Claude Code an diese App melden lassen; deine übrigen Hooks bleiben unangetastet. Gemeldet wird nur auf deinem eigenen Rechner, nichts verlässt ihn.</div>
+            <div class="desc">Ohne das muss die App raten – und rät falsch, sobald mehrere Terminals offen sind: eines arbeitet, das andere fragt. Trägt dafür Hooks in ~/.claude/settings.json ein, über die Claude Code dieser App Bescheid gibt; deine übrigen Hooks bleiben unangetastet. Gemeldet wird nur auf deinem eigenen Rechner, nichts verlässt ihn.</div>
           </details>
           <div class="desc" id="hook-hint"></div></div>
         <div class="toggle" id="hook-toggle" onclick="toggleHooks(this)"></div>
@@ -8237,7 +8237,7 @@ function renderSettings(){
         <div><div class="lbl">Auslastung von Claude Code übernehmen</div>
           <div class="desc">Für Clawdmeter und Limit-Warnungen. Claude Code reicht die Werte selbst an die App weiter.</div>
           <details class="mehr"><summary>Was das genau tut</summary>
-            <div class="desc">Trägt in <code>~/.claude/settings.json</code> eine Statuszeile ein. Claude Code übergibt ihr nach jeder Antwort die Auslastung von 5-Stunden- und Wochenlimit; sie legt die Zahlen für die App ab und zeigt sie unten im Terminal an. Die App liest dafür keine Zugangsdaten und schickt keine eigenen Anfragen. Die Werte bewegen sich nur, solange du Claude Code benutzt; was du in der Zwischenzeit woanders verbrauchst, kommt mit der nächsten Antwort an.</div>
+            <div class="desc">Trägt in ~/.claude/settings.json eine Statuszeile ein. Claude Code übergibt ihr nach jeder Antwort die Auslastung von 5-Stunden- und Wochenlimit; sie legt die Zahlen für die App ab und zeigt sie unten im Terminal an. Die App liest dafür keine Zugangsdaten und schickt keine eigenen Anfragen. Die Werte bewegen sich nur, solange du Claude Code benutzt; was du in der Zwischenzeit woanders verbrauchst, kommt mit der nächsten Antwort an.</div>
           </details>
           <div class="desc" id="usage-hint"></div></div>
         <div class="toggle" id="usage-toggle" onclick="toggleUsage(this)"></div>
