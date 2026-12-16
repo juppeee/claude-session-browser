@@ -1,9 +1,9 @@
 {
-  "version": "1.8.4-beta.3",
-  "notes": "The window no longer comes back empty: the page inside it stays drawn while the app sits in the tray, as up to 1.8.1 (memory in the tray still goes down).",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.4-beta.3",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.4-beta.3/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.4-beta.3/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "8e80d7f16618ec644cb14dece877ff05d31d13cb91f59ac67326b6ec554ee2a4",
-  "sha256": "49554f5328c1a6db09537632821d52450cff13a194fd01fa291a73bd55aefde8"
+  "version": "1.8.4-beta.4",
+  "notes": "Opening the app from the taskbar or desktop icon no longer shows an empty window, and a maximised window stays maximised: the running app now opens its own window, the way 'Open' in the tray does.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.4-beta.4",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.4-beta.4/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.4-beta.4/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "78d06d0c24e2cd6ca5a55634b7b05ff30188d9400702eb248dbfba50c096bb01",
+  "sha256": "2ccc89cddf65bc836af1e17c0f3b5edecf82c15d241e7a334f9534aa8c730d42"
 }
