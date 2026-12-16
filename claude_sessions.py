@@ -6715,8 +6715,9 @@ function applyStaticT(){
     // icon in the markup suddenly stick to it.
     if(e.node){
       const kern = e.de.trim();
-      const uebersetzt = t(kern);
-      if(uebersetzt !== kern) e.node.nodeValue = e.de.replace(kern, uebersetzt);
+      // Always write: switching back to German has no table entry, and the
+      // English text would otherwise stay.
+      e.node.nodeValue = e.de.replace(kern, t(kern));
     }else if(e.el && e.de){
       e.el.setAttribute(e.attr, t(e.de));
     }
