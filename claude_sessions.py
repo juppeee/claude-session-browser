@@ -6194,6 +6194,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .overlay{position:fixed; inset:0; background:rgba(0,0,0,.5); display:none;
     align-items:center; justify-content:center; z-index:50}
   .overlay.show{display:flex}
+  .pop:focus{outline:none}
   .pop{background:var(--surface); border:1px solid var(--border); border-radius:var(--r-l);
     padding:20px 22px; width:440px; max-width:calc(100vw - 32px); box-shadow:0 20px 60px rgba(0,0,0,.5)}
   .pop h3{font-size:var(--text-l); margin-bottom:14px}
@@ -7761,6 +7762,51 @@ async function resetTitle(){
   toast(t('Standard-Titel wiederhergestellt'));
 }
 function closeOverlay(id){document.getElementById(id).classList.remove('show');}
+// Dialogs for keyboard and screen readers: on opening the focus moves into
+// the dialog (its input, else the dialog itself - not a button, so a stray
+// Enter can't answer a dialog that opened on its own), Tab stays inside, and
+// on closing it returns to where it was.
+let OVERLAY_VORHER = null;
+function overlayFocusables(o){
+  return [...o.querySelectorAll('input,select,textarea,button,[tabindex]:not([tabindex="-1"])')]
+    .filter(el=>!el.disabled && el.offsetParent !== null);
+}
+new MutationObserver(list=>{
+  list.forEach(m=>{
+    const o = m.target;
+    if(!o.classList || !o.classList.contains('overlay')) return;
+    const pop = o.querySelector('.pop');
+    if(pop && !pop.hasAttribute('role')){
+      pop.setAttribute('role','dialog'); pop.setAttribute('aria-modal','true');
+      pop.tabIndex = -1;
+      const h = pop.querySelector('h3');
+      if(h){ if(!h.id) h.id = o.id + '-title'; pop.setAttribute('aria-labelledby', h.id); }
+    }
+    const offen = o.classList.contains('show');
+    if(offen && !o.contains(document.activeElement)){
+      OVERLAY_VORHER = document.activeElement;
+      setTimeout(()=>{
+        if(o.contains(document.activeElement)) return;
+        const ziel = overlayFocusables(o).find(el=>el.matches('input[type=text],input:not([type]),textarea'))
+                  || pop;
+        if(ziel) ziel.focus({preventScroll:true});
+      }, 0);
+    } else if(!offen && OVERLAY_VORHER && !document.querySelector('.overlay.show')){
+      const z = OVERLAY_VORHER; OVERLAY_VORHER = null;
+      if(z && z.isConnected && z.focus) z.focus();
+    }
+  });
+}).observe(document.body, {subtree:true, attributes:true, attributeFilter:['class']});
+document.addEventListener('keydown', e=>{
+  if(e.key !== 'Tab') return;
+  const o = document.querySelector('.overlay.show');
+  if(!o) return;
+  const f = overlayFocusables(o);
+  if(!f.length){ e.preventDefault(); return; }
+  const i = f.indexOf(document.activeElement);
+  if(e.shiftKey && i <= 0){ e.preventDefault(); f[f.length-1].focus(); }
+  else if(!e.shiftKey && (i === -1 || i === f.length-1)){ e.preventDefault(); f[0].focus(); }
+});
 // A click on the dark area around a dialog closes it, like Esc - for the
 // same dialogs that only ask for input.
 const OVERLAYS_LEICHT = ['overlay-color','overlay-rename','overlay-buddy-win','overlay-update'];
