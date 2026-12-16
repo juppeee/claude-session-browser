@@ -5866,6 +5866,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .th:hover{color:var(--fg)}
   .th{position:relative}
+  .th:focus-visible{outline:2px solid var(--accent-icon); outline-offset:-2px; border-radius:var(--r-s)}
   /* Handle for dragging the column width, at the right edge of each header cell */
   .colgrip{position:absolute; top:0; right:0; width:9px; height:100%; cursor:col-resize; z-index:2}
   .colgrip::after{content:""; position:absolute; top:28%; bottom:28%; right:3px; width:2px;
@@ -7228,7 +7229,11 @@ function renderHead(){
     const grip = (c.key===f && i===cols.length-1) ? '' :
       '<span class="colgrip" onmousedown="colDragStart(event,\'' + c.key + '\')"'
       + ' ondblclick="colFit(event,\'' + c.key + '\')" onclick="event.stopPropagation()"></span>';
-    return `<div class="th ${c.num?'num':''}" onclick="sortBy('${c.key}')">${t(c.label)}${arr}${grip}</div>`;
+    // Sortable by keyboard too: a button with its sort state for screen readers.
+    const sortAttr = c.key===sortCol ? ` aria-sort="${sortRev?'descending':'ascending'}"` : '';
+    return `<div class="th ${c.num?'num':''}" role="button" tabindex="0"${sortAttr}`
+         + ` title="${esc(t('Nach „{spalte}“ sortieren', {spalte: t(c.label)}))}"`
+         + ` onclick="sortBy('${c.key}')">${t(c.label)}${arr}${grip}</div>`;
   }).join('');
 }
 
@@ -9166,9 +9171,14 @@ new MutationObserver(muts=>{
 document.querySelectorAll('.toggle').forEach(a11ySwitch);
 document.addEventListener('keydown', e=>{
   const el = e.target;
-  if(el && el.classList && (el.classList.contains('toggle') || el.classList.contains('tab'))
+  if(el && el.classList && (el.classList.contains('toggle') || el.classList.contains('tab')
+                             || el.classList.contains('th'))
      && (e.key === 'Enter' || e.key === ' ')){
-    e.preventDefault(); el.click();
+    e.preventDefault();
+    // Sorting redraws the header; keep the focus on the same column.
+    const th = el.classList.contains('th') ? [...el.parentNode.children].indexOf(el) : -1;
+    el.click();
+    if(th >= 0){ const neu = document.querySelectorAll('#thead .th')[th]; if(neu) neu.focus(); }
   }
   // Tab bar as one stop (WAI-ARIA tabs): arrows, Home and End switch and keep
   // the focus on the new tab.
