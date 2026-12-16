@@ -6945,7 +6945,15 @@ let STATE = null, sessions = [], selected = null;
 let sortCol = "when", sortRev = true;
 let api = window.pywebview ? window.pywebview.api : null;
 
-function lum(hex){const h=hex.replace('#','');const r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);return .299*r+.587*g+.114*b;}
+// Text colour on a coloured background: whichever of white and near-black
+// has the higher WCAG contrast (a plain brightness cut put white on light blue).
+function textOn(hex){
+  const h=(hex||'').replace('#','');
+  if(!/^[0-9a-f]{6}$/i.test(h)) return '#ffffff';
+  const l=x=>{x/=255; return x<=0.03928 ? x/12.92 : Math.pow((x+0.055)/1.055, 2.4);};
+  const L=0.2126*l(parseInt(h.substr(0,2),16))+0.7152*l(parseInt(h.substr(2,2),16))+0.0722*l(parseInt(h.substr(4,2),16));
+  return 1.05/(L+0.05) >= (L+0.05)/0.0565 ? '#ffffff' : '#10101a';
+}
 function esc(s){return (s||'').replace(/[&<>"'`]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[c]));}
 
 // Icons for the card headings. Deliberately inline and stroke-based: the app
@@ -7221,7 +7229,7 @@ function render(){
     tb.innerHTML=rows.map(s=>{
       const col=s.color;
       let style='', cls='row';
-      if(col){const tc=lum(col)>150?'#10101a':'#ffffff';
+      if(col){const tc=textOn(col);
         style=`style="background:${col};color:${tc}"`; cls+=' colored';}
       if(selected===s.id) cls+=' sel';
       const cells=visCols().map(c=>cellHtml(s,c.key)).join('');
