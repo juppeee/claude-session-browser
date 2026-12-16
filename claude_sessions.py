@@ -8590,10 +8590,15 @@ function battHtml(pct, laedt, kabel){
        +   blitz
        +   `<span class="pct">${pct} %${zusatz ? ' · ' + esc(zusatz) : ''}</span></span>`;
 }
-function setClawdStatus(el, r){
+// kurz: the page header only says the state; the details (seconds since the
+// last send, the error) are in the card below.
+function setClawdStatus(el, r, kurz){
   if(!el) return;
   const i = clawdInfo(r);
-  el.innerHTML = `<span class="dot ${i.dot}"></span>${esc(i.text)}` + battHtml(i.akku, i.laedt, i.kabel);
+  const text = kurz ? ({ok:t('Verbunden'), err: r && r.available ? t('Nicht verbunden') : t('Kein Bluetooth'),
+                        wait:t('Verbinde…')}[i.dot] || i.text) : i.text;
+  el.innerHTML = `<span class="dot ${i.dot}"></span>${esc(text)}` + battHtml(i.akku, i.laedt, i.kabel);
+  if(kurz) el.title = i.text;
 }
 // Own tab since 1.5.0 - the block was the largest on the settings page and
 // more a device view than a setting. While the link is off, only the switch
@@ -8669,7 +8674,7 @@ async function refreshClawd(){
   try{
     const r = await api.clawdmeter_state();
     setClawdStatus(el, r);
-    setClawdStatus(document.getElementById('clawd-head-status'), r);
+    setClawdStatus(document.getElementById('clawd-head-status'), r, true);
   }catch(e){}
 }
 async function toggleClawd(el){
@@ -8678,7 +8683,7 @@ async function toggleClawd(el){
   STATE.settings.clawdmeter = on;
   renderClawd();
   setClawdStatus(document.getElementById('clawd-status'), r);
-  setClawdStatus(document.getElementById('clawd-head-status'), r);
+  setClawdStatus(document.getElementById('clawd-head-status'), r, true);
   toast(on?t('Clawdmeter an ✓'):t('Clawdmeter aus'));
 }
 async function clawdReconnect(btn){
