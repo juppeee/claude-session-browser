@@ -6193,10 +6193,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     align-items:center; justify-content:center; z-index:50}
   .overlay.show{display:flex}
   .pop{background:var(--surface); border:1px solid var(--border); border-radius:var(--r-l);
-    padding:20px 22px; width:340px; box-shadow:0 20px 60px rgba(0,0,0,.5)}
+    padding:20px 22px; width:440px; max-width:calc(100vw - 32px); box-shadow:0 20px 60px rgba(0,0,0,.5)}
   .pop h3{font-size:var(--text-l); margin-bottom:14px}
   .pop .swatches{margin-bottom:16px}
-  .pop .actions2{display:flex; gap:9px; justify-content:flex-end}
+  /* German labels are longer: the row wraps instead of running out of the
+     dialog, and a reset button ("Keine", "Standard-Titel") sits on the left. */
+  .pop .actions2{display:flex; gap:9px; justify-content:flex-end; flex-wrap:wrap}
+  .pop .actions2 .btn.reset{margin-right:auto}
   .pop .actions2 .btn{white-space:nowrap}
   /* Body text of a dialog: muted, with room between paragraphs and before
      the buttons. Unstyled it ran in full white straight into the buttons. */
@@ -6551,7 +6554,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       </div>
     </div>
     <div class="actions2">
-      <button class="btn" onclick="setColor('')">Keine</button>
+      <button class="btn reset" onclick="setColor('')">Keine</button>
       <button class="btn" onclick="closeOverlay('overlay-color')">Abbrechen</button>
       <button class="btn accent" onclick="setColor(cpHex())">Übernehmen</button>
     </div>
@@ -6563,7 +6566,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <h3>Titel ändern</h3>
     <input class="modal-input" id="rename-input" placeholder="Neuer Titel">
     <div class="actions2">
-      <button class="btn" onclick="resetTitle()" title="Umbenennung rückgängig – zeigt wieder den automatisch erzeugten Titel">Standard-Titel</button>
+      <button class="btn reset" onclick="resetTitle()" title="Umbenennung rückgängig – zeigt wieder den automatisch erzeugten Titel">Standard-Titel</button>
       <button class="btn" onclick="closeOverlay('overlay-rename')">Abbrechen</button>
       <button class="btn accent" onclick="saveRename()">Speichern</button>
     </div>
