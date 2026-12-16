@@ -5668,7 +5668,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     --ring:rgba(255,255,255,.6); --ring-strong:#fff; --scheme:dark; --on-accent:#fff;
     /* Status text colours; the light palette swaps in darker ones. */
     --ok-text:#5fe0a6; --err-text:#ff8f8f; --warn-text:#ffb454;
-    --accent:#ec7456; --accent2:#f5926f; --select:#4a3327;
+    --accent:#ec7456; --accent2:#f5926f; --accent-text:#f5926f; --accent-icon:#ec7456; --select:#4a3327;
   }
   *{box-sizing:border-box; margin:0; padding:0}
   html,body{height:100%}
@@ -5693,7 +5693,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .titlewrap{display:flex; align-items:center; gap:13px}
   .hlogo{width:34px; height:34px; flex:none}
   /* Header icon: the same for all tabs, filled by kopfSymbole() */
-  .kopfsymbol{display:inline-flex; align-items:center; justify-content:center; color:var(--accent)}
+  .kopfsymbol{display:inline-flex; align-items:center; justify-content:center; color:var(--accent-icon)}
   /* Recurring small things as a class - inline, the same number otherwise
      spreads over half the page and drifts apart. */
   .num-input{width:74px; text-align:right}
@@ -5735,17 +5735,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* A second topic inside one card, quieter than a card of its own. */
   .cardsub{margin:16px 0 2px; padding-top:12px; border-top:1px solid var(--border);
     color:var(--muted); font-size:var(--text-s)}
-  .toggle:focus-visible, .iconbtn:focus-visible, .btn:focus-visible, .tab:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .toggle:focus-visible, .iconbtn:focus-visible, .btn:focus-visible, .tab:focus-visible{outline:2px solid var(--accent-icon); outline-offset:2px}
   .tabdot{display:inline-block; width:7px; height:7px; border-radius:50%;
-    background:var(--accent); margin-left:7px; vertical-align:middle}
+    background:var(--accent-icon); margin-left:7px; vertical-align:middle}
   .tab.active::after{
     content:""; position:absolute; left:14px; right:14px; bottom:-1px; height:2.5px;
-    background:var(--accent); border-radius:3px;
+    background:var(--accent-icon); border-radius:3px;
   }
 
   .updatebar{display:none; align-items:center; gap:11px; margin:4px 18px 0; padding:10px 14px;
     background:color-mix(in srgb, var(--accent) 13%, transparent);
-    border:1px solid var(--accent); border-radius:var(--r-m); color:var(--accent2)}
+    border:1px solid var(--accent); border-radius:var(--r-m); color:var(--accent-text)}
   .updatebar.show{display:flex}
   .updatebar .utext{font-weight:700; color:var(--fg)}
   .updatebar .unotes{color:var(--muted); font-size:var(--text-m); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
@@ -5785,7 +5785,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   #upd-pop.ready .bar-shine{display:none}
   @keyframes shine{from{background-position:-45% 0}to{background-position:145% 0}}
   .inst-state{font-weight:700; font-size:var(--text-l); margin-top:6px}
-  #upd-pop.ready .inst-state{color:var(--accent2)}
+  #upd-pop.ready .inst-state{color:var(--accent-text)}
   .inst-pct{color:var(--muted); font-size:var(--text-m); font-variant-numeric:tabular-nums; margin-top:3px}
   #upd-pop.ready .inst-pct{opacity:0}
 
@@ -5973,7 +5973,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .card h2 .ci{
     flex:0 0 auto; width:28px; height:28px; border-radius:var(--r-m);
     display:grid; place-items:center;
-    background:var(--bg); border:1px solid var(--border); color:var(--accent);
+    background:var(--bg); border:1px solid var(--border); color:var(--accent-icon);
   }
   .card h2 .ci svg{width:16px; height:16px; display:block}
   /* Section band: breaks the chain of cards into named groups. */
@@ -6195,7 +6195,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .pop .actions2 .btn{white-space:nowrap}
   /* Body text of a dialog: muted, with room between paragraphs and before
      the buttons. Unstyled it ran in full white straight into the buttons. */
-  .pop .sub{color:var(--muted); font-size:13.5px; line-height:1.55; margin-bottom:10px}
+  .pop .sub{color:var(--muted); font-size:var(--text-m); line-height:1.55; margin-bottom:10px}
   .pop .sub + .actions2, .pop .sub[hidden] + .actions2{margin-top:18px}
   .modal-input{width:100%; background:var(--bg); border:1px solid var(--border); color:var(--fg);
     border-radius:var(--r-m); padding:11px 13px; font-family:inherit; font-size:var(--text-m); outline:none; margin-bottom:16px}
@@ -6233,7 +6233,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* Store: plugin cards with their actions on the right. */
   .store-intro{display:flex; gap:12px; align-items:baseline; flex-wrap:wrap;
     color:var(--muted); margin:0 2px 14px}
-  .linkbtn{background:none; border:none; padding:0; color:var(--accent2);
+  .linkbtn{background:none; border:none; padding:0; color:var(--accent-text);
     font:inherit; cursor:pointer}
   .linkbtn:hover{text-decoration:underline}
   .store-row{display:flex; gap:18px; align-items:flex-start}
@@ -7015,8 +7015,10 @@ function applyBg(base){const S=document.documentElement.style;
     S.setProperty('--scheme', 'light');
     S.setProperty('--ok-text', '#17804f'); S.setProperty('--err-text', '#c4303d');
     S.setProperty('--warn-text', '#a8610a');
+    LIGHT_UI=true; updateAccentText();
     return;
   }
+  LIGHT_UI=false; updateAccentText();
   ['--fg','--muted','--ring','--ring-strong','--scheme','--ok-text','--err-text','--warn-text']
     .forEach(v=>S.removeProperty(v));
   S.setProperty('--bg',      shade(base,0.30));
@@ -7039,7 +7041,26 @@ function applyAccent(c){document.documentElement.style.setProperty('--accent',c)
   // light variant
   const h=c.replace('#','');let r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);
   r=Math.min(255,r+25);g=Math.min(255,g+25);b=Math.min(255,b+25);
-  document.documentElement.style.setProperty('--accent2',`rgb(${r},${g},${b})`);}
+  document.documentElement.style.setProperty('--accent2',`rgb(${r},${g},${b})`);
+  updateAccentText();}
+
+// Text in the accent colour (links, update bar). On a light background most
+// accents are too pale to read, so darken them until they reach 4.5:1
+// (icons: 3:1).
+let LIGHT_UI=false;
+function updateAccentText(){const S=document.documentElement.style;
+  if(!LIGHT_UI){ S.setProperty('--accent-text','var(--accent2)');
+    S.setProperty('--accent-icon','var(--accent)'); return; }
+  const rgb=v=>{const h=(v||'').trim().replace('#','');
+    return /^[0-9a-f]{6}$/i.test(h) ? [0,2,4].map(i=>parseInt(h.substr(i,2),16)) : null;};
+  const lum=c=>{const l=x=>{x/=255; return x<=0.03928 ? x/12.92 : Math.pow((x+0.055)/1.055, 2.4);};
+    return 0.2126*l(c[0])+0.7152*l(c[1])+0.0722*l(c[2]);};
+  let c=rgb(S.getPropertyValue('--accent')) || [236,116,86];
+  const bg=rgb(S.getPropertyValue('--bg')) || [240,235,229], bgL=lum(bg);
+  const darken=(c,ratio)=>{for(let i=0; i<20 && (bgL+0.05)/(lum(c)+0.05) < ratio; i++)
+    c=c.map(x=>Math.round(x*0.9)); return `rgb(${c[0]},${c[1]},${c[2]})`;};
+  S.setProperty('--accent-text', darken(c,4.5));
+  S.setProperty('--accent-icon', darken(c,3));}
 
 let BOOTED=false;
 async function boot(){
