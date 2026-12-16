@@ -6032,6 +6032,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .badge{padding:4px 11px; border-radius:var(--r-pill); font-size:var(--text-s); font-weight:600}
   .badge.ok{background:rgba(62,207,142,.16); color:var(--ok-text)}
   .badge.no{background:rgba(229,75,88,.16); color:var(--err-text)}
+  .badge:not(.ok):not(.no):not(:empty){background:var(--surface2); color:var(--fg)}
   .row2{display:flex; align-items:center; justify-content:space-between; gap:14px; padding:9px 0}
   .row2 + .row2{border-top:1px solid var(--border)}
   /* A setting row under a button row (Updates card) gets the same divider. */
@@ -9007,10 +9008,14 @@ async function manualCheck(btn){
   btn.disabled=true; const s=document.getElementById('upd-status');
   s.className='badge'; s.textContent=t('Prüfe…');
   let u=null; try{ u=await api.check_update(); }catch(_){}
-  if(u && u.available){ showUpdateBar(u); s.className='badge no';
+  // A failed check said "up to date" before - without internet that was
+  // simply not true.
+  if(u && u.available){ showUpdateBar(u); s.className='badge';
     s.textContent=t('v{v} verfügbar', {v: u.latest});
     openUpdateDialog(); }
-  else { s.className='badge ok'; s.textContent=t('Aktuell ✓'); }
+  else if(!u || u.error){ s.className='badge no'; s.textContent=t('Prüfen fehlgeschlagen – keine Verbindung?');
+    if(u && u.error) s.title=u.error; }
+  else { s.className='badge ok'; s.textContent=t('Aktuell ✓'); s.removeAttribute('title'); }
   btn.disabled=false;
 }
 
