@@ -734,6 +734,8 @@ TRANSLATIONS = {
         "Ziehen": "Drag",
         "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
         "Akku des Clawdmeter: {pct} %": "Clawdmeter battery: {pct}%",
+        "{n} Tag": "{n} day",
+        "{n} Tage": "{n} days",
         "Akku des Clawdmeter: {pct} % – {zustand}": "Clawdmeter battery: {pct}% – {zustand}",
         "lädt": "charging",
         "am Kabel": "on the cable",

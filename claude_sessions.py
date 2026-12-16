@@ -6030,9 +6030,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .limitbox{display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));
     gap:10px; margin:0}
   .lcard{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-m);
-    padding:8px 11px 9px}
+    padding:11px 13px 10px}
   .lcard .top{display:flex; align-items:baseline; gap:8px}
-  .lcard .num{font-size:var(--text-l); font-weight:700; color:var(--fg); line-height:1;
+  .lcard .num{font-size:var(--text-xl); font-weight:700; color:var(--fg); line-height:1;
     font-variant-numeric:tabular-nums}
   .lcard .tag{margin-left:auto; font-size:var(--text-s); color:var(--muted);
     background:var(--surface2); border-radius:var(--r-pill); padding:2px 8px}
@@ -6042,7 +6042,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     transition:width .4s ease}
   .lcard.mid .bar i{background:#ffb454}
   .lcard.hot .bar i{background:#ff6b6b}
-  .lcard .sub{font-size:var(--text-s); color:var(--muted); font-variant-numeric:tabular-nums}
+  .lcard .sub{font-size:var(--text-s); color:var(--muted); font-variant-numeric:tabular-nums; margin:0}
   .lcard.hot{border-color:rgba(255,107,107,.38)}
   .lcard.full .sub{color:var(--err-text)}
   .limitbox .lempty{grid-column:1/-1; padding:10px 13px; border-radius:var(--r-m);
@@ -8249,7 +8249,10 @@ function fmtDauer(sek){
   const tage = Math.floor(sek/86400), h = Math.floor(sek/3600), m = Math.floor((sek%3600)/60);
   // From one day on, count in days - "101 h 58 min" has to be converted before
   // you know whether that's a lot.
-  if(tage > 0) return tage + ' d ' + (h - tage*24) + ' h';
+  if(tage > 0){
+    const rest = h - tage*24;
+    return t(tage === 1 ? '{n} Tag' : '{n} Tage', {n: tage}) + (rest ? ' ' + rest + ' h' : '');
+  }
   if(h > 0) return h + ' h ' + String(m).padStart(2,'0') + ' min';
   if(m > 0) return m + ' min ' + String(sek%60).padStart(2,'0') + ' s';
   return sek + ' s';
@@ -8270,8 +8273,12 @@ function fmtUhr(sec){
 function limitCard(pct, resetAt, tag, voll){
   const rest = resetAt ? (resetAt*1000 - Date.now())/1000 : 0;
   const stufe = voll || pct >= 90 ? 'hot' : (pct >= 60 ? 'mid' : '');
-  // Under a day the clock time is added: "in 1 h 29 min (15:30)".
-  const dauer = resetAt ? fmtDauer(rest) + (rest < 86400 ? ' (' + fmtUhr(resetAt) + ')' : '') : '';
+  // The moment is added: the clock time under a day ("in 1 h 29 min (15:30)"),
+  // weekday and time beyond ("in 3 days (Sat 10:20)").
+  const wann = !resetAt ? '' : (rest < 86400 ? fmtUhr(resetAt)
+    : new Date(resetAt*1000).toLocaleString(I18N.lang === 'en' ? 'en-GB' : 'de-DE',
+        {weekday:'short', hour:'2-digit', minute:'2-digit'}));
+  const dauer = resetAt ? fmtDauer(rest) + ' (' + wann + ')' : '';
   const sub = voll
     ? (resetAt ? t('voll – zurückgesetzt in {dauer}', {dauer}) : t('voll'))
     : (resetAt ? t('zurückgesetzt in {dauer}', {dauer})
