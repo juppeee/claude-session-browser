@@ -6505,7 +6505,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     <div class="ob-step" data-step="1" hidden>
       <h2>Clawd auf deinem Desktop</h2>
-      <p>Ein kleiner Clawd zeigt auf dem Desktop, was Claude gerade macht – schreiben, nachdenken, auf dich warten. Einschalten kannst du ihn jederzeit im Tab „Buddy".</p>
+      <p>Ein kleiner Clawd zeigt auf dem Desktop, was Claude gerade macht – schreiben, nachdenken, auf dich warten. Einschalten kannst du ihn jederzeit im Tab „Buddy“.</p>
       <!-- Offered right here, where it is explained, instead of sending
            people to another tab later. -->
       <div class="ob-line">
@@ -7822,14 +7822,14 @@ async function renderBuddy(){
     <div class="ba-sub ${b.enabled?'':'off'}">
     <div class="card">
       <h2>${ic('clock')}Wann sichtbar</h2>
-      <div class="sub">Der Buddy kann immer da sein oder nur wenn ein bestimmtes Programm gerade im Vordergrund ist – z.B. nur wenn Claude Code im Terminal läuft.</div>
+      <div class="sub">Der Buddy kann immer da sein oder nur wenn ein bestimmtes Programm gerade im Vordergrund ist – z. B. nur wenn Claude Code im Terminal läuft.</div>
       <div class="ba-vis">
         <label class="ba-radio"><input type="radio" name="ba-vis" ${vis==='when_claude'?'checked':''} onchange="buddySet('visibility','when_claude')"> <span>Nur wenn Claude Code läuft <em class="ba-dim">(erkennt Terminal + <code>claude.exe</code>)</em></span></label>
         <label class="ba-radio"><input type="radio" name="ba-vis" ${vis==='always'?'checked':''} onchange="buddySet('visibility','always')"> <span>Immer sichtbar</span></label>
         <label class="ba-radio"><input type="radio" name="ba-vis" ${vis==='when_window'?'checked':''} onchange="buddySet('visibility','when_window')"> <span>Nur wenn dieses Fenster vorne ist:</span></label>
       </div>
       <div class="ba-window ${vis==='when_window'?'':'disabled'}">
-        <input type="text" id="ba-target" placeholder="z.B. „claude" oder Titel-Ausschnitt" value="${esc(target)}"
+        <input type="text" id="ba-target" placeholder="z. B. „claude“ oder ein Teil des Fenstertitels" value="${esc(target)}"
                onchange="buddySet('target_window', this.value)">
         <button class="btn" onclick="buddyPickWindow()">Aus offenen Fenstern wählen…</button>
       </div>
@@ -7838,7 +7838,7 @@ async function renderBuddy(){
 
     <div class="card">
       <h2>${ic('wand')}Aussehen &amp; Position</h2>
-      <div class="sub">Größe und Deckkraft ändern sich sofort. Für die Position wähle eine Ecke oder Kante – oder ziehe den Buddy per „Platzieren" frei hin (Bewegung rastet aufs Raster und schnappt am Bildschirmrand).</div>
+      <div class="sub">Größe und Deckkraft ändern sich sofort. Für die Position wähle eine Ecke oder Kante – oder ziehe den Buddy per „Platzieren“ frei hin (Bewegung rastet aufs Raster und schnappt am Bildschirmrand).</div>
 
       <div class="ba-slider">
         <label>Größe <span class="ba-val" id="ba-size-val">${size*20} px</span></label>
@@ -8050,7 +8050,7 @@ function renderSettings(){
       <h2>${ic('globe')}${t('Sprache')}</h2>
       <div class="row2">
         <div><div class="lbl">${t('Sprache der Oberfläche')}</div>
-          <div class="desc">${t('„Automatisch" richtet sich nach Windows: deutsche Oberfläche auf deutschen Systemen, sonst Englisch.')}</div></div>
+          <div class="desc">${t('„Automatisch“ richtet sich nach Windows: deutsche Oberfläche auf deutschen Systemen, sonst Englisch.')}</div></div>
         <select class="sel-input" onchange="setLanguage(this.value)">
           <option value="auto" ${(st.language||'auto')==='auto'?'selected':''}>${t('Automatisch')}</option>
           <option value="de" ${st.language==='de'?'selected':''}>Deutsch</option>
@@ -8637,7 +8637,7 @@ async function toggleHome(el){const on=!el.classList.contains('on');
 async function unhideIdx(i){const f=(STATE.settings.hidden_folders||[])[i]; if(f===undefined)return;
   ingest(await api.remove_hidden_folder(f)); render(); renderSettings();}
 async function hideCurrent(){const s=getSel();
-  if(!s||!s.cwd){toast(t('Erst im Tab „Sessions" eine Session auswählen.'));return;}
+  if(!s||!s.cwd){toast(t('Erst im Tab „Sessions“ eine Session auswählen.'));return;}
   const ordner=s.cwd;
   ingest(await api.add_hidden_folder(ordner)); render(); renderSettings();
   // Hiding a folder takes all its sessions out of the list at once; one

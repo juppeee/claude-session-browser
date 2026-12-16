@@ -252,7 +252,7 @@ TRANSLATIONS = {
             "Buddy only shows up when the selected window is in the foreground.",
         "Der Buddy ist aus. Schalte ihn oben ein, dann kannst du festlegen, wann und wo er erscheint.":
             "Buddy is off. Turn him on above to choose when and where he shows up.",
-        "Der Buddy kann immer da sein oder nur wenn ein bestimmtes Programm gerade im Vordergrund ist – z.B. nur wenn Claude Code im Terminal läuft.":
+        "Der Buddy kann immer da sein oder nur wenn ein bestimmtes Programm gerade im Vordergrund ist – z. B. nur wenn Claude Code im Terminal läuft.":
             "Buddy can always be around, or only show up when a specific program is in the foreground – for example, only while Claude Code is running in the terminal.",
         "Details ansehen":
             "View details",
@@ -282,7 +282,7 @@ TRANSLATIONS = {
             "English",
         "Enter":
             "Enter",
-        "Erst im Tab „Sessions\" eine Session auswählen.":
+        "Erst im Tab „Sessions“ eine Session auswählen.":
             "First select a session in the \"Sessions\" tab.",
         "Erste Frage":
             "First question",
@@ -318,7 +318,7 @@ TRANSLATIONS = {
             "Base tone of the interface – surfaces, rows, and borders are derived from it.",
         "Größe":
             "Size",
-        "Größe und Deckkraft ändern sich sofort. Für die Position wähle eine Ecke oder Kante – oder ziehe den Buddy per „Platzieren\" frei hin (Bewegung rastet aufs Raster und schnappt am Bildschirmrand).":
+        "Größe und Deckkraft ändern sich sofort. Für die Position wähle eine Ecke oder Kante – oder ziehe den Buddy per „Platzieren“ frei hin (Bewegung rastet aufs Raster und schnappt am Bildschirmrand).":
             "Size and opacity change instantly. For position, pick a corner or edge – or drag Buddy freely with \"Place\" (movement snaps to the grid and to the screen edge).",
         "Heimatordner ausblenden":
             "Hide home folder",
@@ -443,7 +443,7 @@ TRANSLATIONS = {
         "Hier findest du alle deine Claude-Code-Sessions. Doppelklick auf eine, und du bist wieder drin.":
             "All your Claude Code sessions in one place. Double-click one and you're back in.",
         "Clawd auf deinem Desktop": "Clawd on your desktop",
-        "Ein kleiner Clawd zeigt auf dem Desktop, was Claude gerade macht – schreiben, nachdenken, auf dich warten. Einschalten kannst du ihn jederzeit im Tab „Buddy\".":
+        "Ein kleiner Clawd zeigt auf dem Desktop, was Claude gerade macht – schreiben, nachdenken, auf dich warten. Einschalten kannst du ihn jederzeit im Tab „Buddy“.":
             "A small Clawd on your desktop shows what Claude is doing – writing, thinking, waiting for you. Turn him on any time in the Buddy tab.",
         "Ein kurzer Rundgang – deine Einstellungen bleiben, wie sie sind.":
             "A short tour – your settings stay as they are.",
@@ -732,7 +732,7 @@ TRANSLATIONS = {
         "Sprite-Daten fehlen – bitte neu installieren.":
             "Sprite data is missing – please reinstall.",
         "Ziehen": "Drag",
-        "z.B. „claude": "e.g. \"claude",
+        "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
         "Akku des Clawdmeter: {pct} %": "Clawdmeter battery: {pct}%",
         "Akku des Clawdmeter: {pct} % – {zustand}": "Clawdmeter battery: {pct}% – {zustand}",
         "lädt": "charging",
@@ -844,7 +844,7 @@ TRANSLATIONS = {
         "Sprache": "Language",
         "Sprache der Oberfläche": "Interface language",
         "Automatisch": "Automatic",
-        "„Automatisch\" richtet sich nach Windows: deutsche Oberfläche auf "
+        "„Automatisch“ richtet sich nach Windows: deutsche Oberfläche auf "
         "deutschen Systemen, sonst Englisch.":
             "\"Automatic\" follows Windows: German on German systems, "
             "English everywhere else.",
