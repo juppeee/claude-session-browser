@@ -793,9 +793,9 @@ def limit_near_text(pct, reset_at, weekly=False, now=None):
     now = time.time() if now is None else now
     rest = max(0, int(reset_at - now))
     if weekly:
-        return t("{pct}% deines Wochenlimits verbraucht. "
+        return t("{pct} % deines Wochenlimits verbraucht. "
                  "Zurückgesetzt in {dauer}.", pct=pct, dauer=_dauer_text(rest))
-    return t("{pct}% deines 5-Stunden-Limits verbraucht. "
+    return t("{pct} % deines 5-Stunden-Limits verbraucht. "
              "Zurückgesetzt um {when} – in {dauer}.",
              pct=pct, when=time.strftime("%H:%M", time.localtime(reset_at)),
              dauer=_dauer_text(rest))
@@ -4693,7 +4693,7 @@ class Api:
             if tray and tray.icon:
                 try:
                     tray.icon.notify(
-                        t("Clawdmeter hat nur noch {pct}% Akku", pct=pct),
+                        t("Clawdmeter hat nur noch {pct} % Akku", pct=pct),
                         "Clawd")
                 except Exception:
                     pass
@@ -7004,6 +7004,8 @@ let api = window.pywebview ? window.pywebview.api : null;
 
 // Text colour on a coloured background: whichever of white and near-black
 // has the higher WCAG contrast (a plain brightness cut put white on light blue).
+// "73 %" in German, "73%" in English (no-break space: never split).
+function pctText(n){ return n + (I18N.lang === 'en' ? '%' : '\u00a0%'); }
 function rangeFill(el){
   const p = (el.value - el.min) / (el.max - el.min) * 100;
   el.style.setProperty('--p', p + '%');
@@ -8024,7 +8026,7 @@ async function renderBuddy(){
         <input type="range" min="2" max="10" step="1" value="${size}" style="--p:${(size-2)/8*100}%" oninput="rangeFill(this); buddyLive('size', +this.value)" onchange="buddySet('size', +this.value)">
       </div>
       <div class="ba-slider">
-        <label>Deckkraft <span class="ba-val" id="ba-op-val">${opacity} %</span></label>
+        <label>Deckkraft <span class="ba-val" id="ba-op-val">${pctText(opacity)}</span></label>
         <input type="range" min="20" max="100" step="5" value="${opacity}" style="--p:${(opacity-20)/80*100}%" oninput="rangeFill(this); buddyLive('opacity', +this.value)" onchange="buddySet('opacity', +this.value)">
       </div>
 
@@ -8129,7 +8131,7 @@ async function buddySetToggle(key){
 }
 function buddyLive(key, value){
   const v = document.getElementById(key==='size'?'ba-size-val':'ba-op-val');
-  if(v) v.textContent = (key==='size') ? (value*20)+' px' : value+' %';
+  if(v) v.textContent = (key==='size') ? (value*20)+' px' : pctText(value);
 }
 async function buddyPlace(){
   await api.buddy_place();
@@ -8458,7 +8460,7 @@ function limitCard(pct, resetAt, tag, voll){
     : (resetAt ? t('zurückgesetzt in {dauer}', {dauer})
                : t('Reset-Zeit noch unbekannt'));
   return `<div class="lcard ${stufe}${voll?' full':''}">`
-    + `<div class="top"><span class="num">${pct}%</span>`
+    + `<div class="top"><span class="num">${pctText(pct)}</span>`
     +   `<span class="tag">${esc(tag)}</span></div>`
     + `<div class="bar"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></div>`
     + `<div class="sub">${esc(sub)}</div></div>`;
@@ -8631,8 +8633,8 @@ function battHtml(pct, laedt, kabel){
   // Charging and cable come from newer firmware only (null = not reported).
   const stufe = laedt ? 'chg' : (pct <= 15 ? 'low' : (pct <= 40 ? 'mid' : 'ok'));
   const zusatz = laedt ? t('lädt') : (kabel ? t('am Kabel') : '');
-  const titel = zusatz ? t('Akku des Clawdmeter: {pct} % – {zustand}', {pct: pct, zustand: zusatz})
-                       : t('Akku des Clawdmeter: {pct} %', {pct: pct});
+  const titel = zusatz ? t('Akku des Clawdmeter: {pct} – {zustand}', {pct: pctText(pct), zustand: zusatz})
+                       : t('Akku des Clawdmeter: {pct}', {pct: pctText(pct)});
   // Never fill all the way down to 0, otherwise the battery looks broken
   // rather than empty.
   const breite = Math.max(2, Math.round(pct * 0.18));   // 18px interior
@@ -8641,7 +8643,7 @@ function battHtml(pct, laedt, kabel){
   return `<span class="batt ${stufe}" title="${esc(titel)}">`
        +   `<span class="cell"><span class="fill" style="width:${breite}px"></span></span>`
        +   blitz
-       +   `<span class="pct">${pct} %${zusatz ? ' · ' + esc(zusatz) : ''}</span></span>`;
+       +   `<span class="pct">${pctText(pct)}${zusatz ? ' · ' + esc(zusatz) : ''}</span></span>`;
 }
 // kurz: the page header only says the state; the details (seconds since the
 // last send, the error) are in the card below.
@@ -9018,7 +9020,7 @@ function buildConfetti(){
 function setProgress(p){
   p=Math.max(0,Math.min(100, p|0));
   document.getElementById('bar-fill').style.width=p+'%';
-  document.getElementById('inst-pct').textContent=p+'%';
+  document.getElementById('inst-pct').textContent=pctText(p);
 }
 function startInstallUI(){
   const pop=document.getElementById('upd-pop');

@@ -27,7 +27,7 @@ class LimitTextTests(unittest.TestCase):
 
     def test_weekly(self):
         text = cs.limit_near_text(90, 1000 + 4 * 86400, weekly=True, now=1000)
-        self.assertEqual(text, "90% deines Wochenlimits verbraucht. Zurückgesetzt in 4 Tagen.")
+        self.assertEqual(text, "90\u00a0% deines Wochenlimits verbraucht. Zurückgesetzt in 4 Tagen.")
 
 
 if __name__ == "__main__":

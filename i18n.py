@@ -142,12 +142,12 @@ TRANSLATIONS = {
             "Your Claude limit is back – carry on!",
         "Dein Claude-Limit ist zurückgesetzt": "Your Claude limit has reset",
         "Du kannst weitermachen": "You're good to go",
-        "Clawdmeter hat nur noch {pct}% Akku":
+        "Clawdmeter hat nur noch {pct} % Akku":
             "Clawdmeter is down to {pct}% battery",
-        "{pct}% deines Wochenlimits verbraucht. "
+        "{pct} % deines Wochenlimits verbraucht. "
         "Zurückgesetzt in {dauer}.":
             "{pct}% of your weekly limit used. Resets in {dauer}.",
-        "{pct}% deines 5-Stunden-Limits verbraucht. "
+        "{pct} % deines 5-Stunden-Limits verbraucht. "
         "Zurückgesetzt um {when} – in {dauer}.":
             "{pct}% of your 5-hour limit used. "
             "Resets at {when} – in {dauer}.",
@@ -717,7 +717,7 @@ TRANSLATIONS = {
             "Sprite data is missing – please reinstall.",
         "Ziehen": "Drag",
         "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
-        "Akku des Clawdmeter: {pct} %": "Clawdmeter battery: {pct}%",
+        "Akku des Clawdmeter: {pct}": "Clawdmeter battery: {pct}",
         "{n} Tag": "{n} day",
         "Nach „{spalte}“ sortieren": "Sort by “{spalte}”",
         "Katalog wird geladen…": "Loading the catalog…",
@@ -737,7 +737,7 @@ TRANSLATIONS = {
             "Pick a color – you can change it later in the settings.",
         "Gesucht wird in Titel, Ordner und erster Frage. Bei mehreren Wörtern muss jedes vorkommen.": "Searches title, folder and first question. With several words, each one has to appear.",
         "{n} Tagen": "{n} days",
-        "Akku des Clawdmeter: {pct} % – {zustand}": "Clawdmeter battery: {pct}% – {zustand}",
+        "Akku des Clawdmeter: {pct} – {zustand}": "Clawdmeter battery: {pct} – {zustand}",
         "lädt": "charging",
         "am Kabel": "on the cable",
 
