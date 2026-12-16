@@ -248,8 +248,6 @@ TRANSLATIONS = {
             "Buddy only shows up when the selected window is in the foreground.",
         "Der Buddy ist aus. Schalte ihn oben ein, dann kannst du festlegen, wann und wo er erscheint.":
             "Buddy is off. Turn him on above to choose when and where he shows up.",
-        "Der Buddy kann immer da sein oder nur wenn ein bestimmtes Programm gerade im Vordergrund ist – z. B. nur wenn Claude Code im Terminal läuft.":
-            "Buddy can always be around, or only show up when a specific program is in the foreground – for example, only while Claude Code is running in the terminal.",
         "Details ansehen":
             "View details",
         "Deutsch":
@@ -360,8 +358,6 @@ TRANSLATIONS = {
             "Normally Buddy picks the animation automatically based on what's happening in your sessions. Click an animation to preview it briefly on the real Buddy.",
         "Nur wenn Claude Code läuft":
             "Only while Claude Code is running",
-        "Nur wenn dieses Fenster vorne ist:":
-            "Only when this window is in front:",
         "Ordner":
             "Folder",
         "Passt zu jedem Fenster, dessen Titel den eingegebenen Text enthält (Groß-/Kleinschreibung egal).":
@@ -724,6 +720,8 @@ TRANSLATIONS = {
         "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
         "Akku des Clawdmeter: {pct} %": "Clawdmeter battery: {pct}%",
         "{n} Tag": "{n} day",
+        "Wann der Buddy auf dem Desktop erscheint.": "When the buddy shows up on your desktop.",
+        "Nur wenn ein bestimmtes Fenster vorne ist": "Only while a certain window is in front",
         "Party-Modus": "Party mode",
         "Der Buddy tanzt nur noch, statt zu zeigen, was Claude gerade macht.":
             "The buddy only dances instead of showing what Claude is doing.",

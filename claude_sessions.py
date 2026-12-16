@@ -6276,8 +6276,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ba-radio input{accent-color:var(--accent); width:16px; height:16px}
   .ba-radio .ba-dim{color:var(--muted); font-style:normal; font-size:var(--text-s)}
   .ba-radio .ba-dim code{background:var(--bg); padding:1px 6px; border-radius:var(--r-s); border:1px solid var(--border); font-family:Consolas,monospace}
+  .ba-window-box{margin-left:26px}
   .ba-window{display:flex; gap:9px; margin-top:6px; transition:opacity var(--dur-fast)}
-  .ba-window.disabled{opacity:.4; pointer-events:none}
   .ba-window input{flex:1; background:var(--bg); border:1px solid var(--border); color:var(--fg);
     border-radius:var(--r-m); padding:9px 12px; font-family:inherit; font-size:var(--text-m); outline:none}
   .ba-window input:focus{border-color:var(--accent)}
@@ -7924,18 +7924,22 @@ async function renderBuddy(){
     <div class="ba-sub ${b.enabled?'':'off'}">
     <div class="card">
       <h2>${ic('clock')}Wann sichtbar</h2>
-      <div class="sub">Der Buddy kann immer da sein oder nur wenn ein bestimmtes Programm gerade im Vordergrund ist – z. B. nur wenn Claude Code im Terminal läuft.</div>
+      <div class="sub">Wann der Buddy auf dem Desktop erscheint.</div>
       <div class="ba-vis">
         <label class="ba-radio"><input type="radio" name="ba-vis" ${vis==='when_claude'?'checked':''} onchange="buddySet('visibility','when_claude')"> <span>Nur wenn Claude Code läuft <em class="ba-dim">(erkennt Terminal + <code>claude.exe</code>)</em></span></label>
         <label class="ba-radio"><input type="radio" name="ba-vis" ${vis==='always'?'checked':''} onchange="buddySet('visibility','always')"> <span>Immer sichtbar</span></label>
-        <label class="ba-radio"><input type="radio" name="ba-vis" ${vis==='when_window'?'checked':''} onchange="buddySet('visibility','when_window')"> <span>Nur wenn dieses Fenster vorne ist:</span></label>
+        <label class="ba-radio"><input type="radio" name="ba-vis" ${vis==='when_window'?'checked':''} onchange="buddySet('visibility','when_window')"> <span>Nur wenn ein bestimmtes Fenster vorne ist</span></label>
       </div>
-      <div class="ba-window ${vis==='when_window'?'':'disabled'}">
+      <!-- Only shown for the option it belongs to; greyed out it read like a
+           broken field. -->
+      <div class="ba-window-box" ${vis==='when_window'?'':'hidden'}>
+      <div class="ba-window">
         <input type="text" id="ba-target" placeholder="z. B. „claude“ oder ein Teil des Fenstertitels" value="${esc(target)}"
                onchange="buddySet('target_window', this.value)">
         <button class="btn" onclick="buddyPickWindow()">Aus offenen Fenstern wählen…</button>
       </div>
       <div class="ba-hint">Passt zu jedem Fenster, dessen Titel den eingegebenen Text enthält (Groß-/Kleinschreibung egal).</div>
+      </div>
     </div>
 
     <div class="card">
