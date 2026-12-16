@@ -6296,7 +6296,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     display:block; margin:0 auto; border-radius:var(--r-s); background:#14100e}
   .ba-name{font-size:var(--text-s); color:color-mix(in srgb, var(--fg) 78%, transparent); margin-top:6px; letter-spacing:.02em}
   .ba-actions{display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:14px}
-  .ba-party{display:flex; align-items:center; gap:10px; font-size:var(--text-m); color:var(--muted)}
+  .ba-party-row{margin-top:14px; border-top:1px solid var(--border); padding-top:12px}
   .ba-wlist{overflow:auto; max-height:50vh; border:1px solid var(--border); border-radius:var(--r-m);
     background:var(--bg); margin-bottom:12px}
   .ba-wlist-row{padding:9px 12px; cursor:pointer; border-bottom:1px solid var(--border);
@@ -6311,8 +6311,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     transition:all var(--dur-fast)}
   .ba-monitor-tab:hover{border-color:var(--accent); color:var(--fg)}
   .ba-monitor-tab.active{background:var(--accent); color:var(--on-accent); border-color:transparent}
-  .ba-anchor-grid{display:grid; grid-template-columns:repeat(3, 26px);
-    grid-template-rows:repeat(3, 22px); gap:3px}
+  .ba-anchor-grid{display:grid; grid-template-columns:repeat(3, 36px);
+    grid-template-rows:repeat(3, 28px); gap:4px}
   .ba-anchor{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-s);
     cursor:pointer; padding:0; position:relative; transition:all var(--dur-fast)}
   .ba-anchor::after{content:""; position:absolute; width:8px; height:8px; border-radius:2px;
@@ -6330,13 +6330,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ba-anchor:nth-child(9)::after{left:auto; right:16%; top:auto; bottom:16%; transform:none}
   .ba-frame-row{display:flex; align-items:center; gap:20px; margin:14px 0 6px; flex-wrap:wrap}
   .ba-frame-styles{display:flex; align-items:center; gap:8px}
-  .ba-frame-lbl{font-size:var(--text-m); color:var(--fg); margin-right:4px}
+  .ba-frame-lbl{font-size:var(--text-m); color:var(--muted); min-width:100px}
   .ba-style{background:var(--bg); border:1px solid var(--border); color:var(--fg); border-radius:var(--r-s);
     padding:6px 12px; font-family:inherit; font-size:var(--text-m); cursor:pointer; transition:all var(--dur-fast)}
   .ba-style:hover{border-color:var(--accent)}
   .ba-style.active{background:var(--accent); color:var(--on-accent); border-color:transparent}
   .ba-frame-colors{display:flex; gap:6px; transition:opacity var(--dur-fast)}
-  .ba-frame-colors.dim{opacity:.35; pointer-events:none}
+  .ba-frame-colors[hidden]{display:none}
   .ba-fc{width:22px; height:22px; border-radius:var(--r-s); cursor:pointer; border:2px solid transparent;
     transition:transform var(--dur-fast) ease, box-shadow var(--dur-fast) ease}
   .ba-fc:hover{transform:scale(1.2);
@@ -7963,7 +7963,7 @@ async function renderBuddy(){
             return `<button class="ba-style ${active}" onclick="buddySet('frame_style','${v}')">${l}</button>`;
           }).join('')}
         </div>
-        <div class="ba-frame-colors ${(!b.frame_style || b.frame_style==='off')?'dim':''}">
+        <div class="ba-frame-colors" ${(!b.frame_style || b.frame_style==='off')?'hidden':''}>
           ${['#ec7456','#6c6cff','#3ecf8e','#4aa3ff','#ffb454','#ff6b6b','#c08cff','#34d6c8','#ffffff']
              .map(c=>`<div class="ba-fc ${b.frame_color===c?'active':''}" role="button" title="Rahmenfarbe" aria-label="Rahmenfarbe" style="background:${c}" onclick="buddySet('frame_color','${c}')"></div>`).join('')}
         </div>
@@ -7998,11 +7998,10 @@ async function renderBuddy(){
       <h2>${ic('play')}Animationen ausprobieren</h2>
       <div class="sub">Normalerweise wählt der Buddy die Animation automatisch nach dem, was in deinen Sessions passiert. Klick eine Animation an, um sie kurz auf dem echten Buddy vorzuspielen.</div>
       <div class="ba-grid">${previewList}</div>
-      <div class="ba-actions">
-        <div class="ba-party">
-          <span>Party-Modus (nur Tanz)</span>
-          <div class="toggle ${b.party?'on':''}" onclick="buddySetToggle('party')"></div>
-        </div>
+      <div class="row2 ba-party-row">
+        <div><div class="lbl">Party-Modus</div>
+          <div class="desc">Der Buddy tanzt nur noch, statt zu zeigen, was Claude gerade macht.</div></div>
+        <div class="toggle ${b.party?'on':''}" onclick="buddySetToggle('party')"></div>
       </div>
     </div>
   `;
@@ -9093,7 +9092,7 @@ function a11ySwitch(el){
   if(!el.hasAttribute('role')){
     el.setAttribute('role', 'switch');
     el.tabIndex = 0;
-    const row = el.closest('.row2, .ba-party, .ob-line');
+    const row = el.closest('.row2, .ob-line');
     const lbl = row && row.querySelector('.lbl, .ob-lbl, span');
     if(lbl && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', lbl.textContent.trim());
   }

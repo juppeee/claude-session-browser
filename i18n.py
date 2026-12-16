@@ -364,8 +364,6 @@ TRANSLATIONS = {
             "Only when this window is in front:",
         "Ordner":
             "Folder",
-        "Party-Modus (nur Tanz)":
-            "Party mode (dance only)",
         "Passt zu jedem Fenster, dessen Titel den eingegebenen Text enthält (Groß-/Kleinschreibung egal).":
             "Matches any window whose title contains the text you enter (case doesn't matter).",
         "Pfad/Name der Claude-CLI (Standard: claude).":
@@ -726,6 +724,9 @@ TRANSLATIONS = {
         "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
         "Akku des Clawdmeter: {pct} %": "Clawdmeter battery: {pct}%",
         "{n} Tag": "{n} day",
+        "Party-Modus": "Party mode",
+        "Der Buddy tanzt nur noch, statt zu zeigen, was Claude gerade macht.":
+            "The buddy only dances instead of showing what Claude is doing.",
         "Versteckt Sessions, die direkt in deinem Benutzerordner laufen statt in einem Projektordner. Standardmäßig aus – schalte es nur ein, wenn dich diese Sessions stören.":
             "Hides sessions that run directly in your user folder instead of a project folder. Off by default – only turn it on if these sessions bother you.",
         "Such dir eine Farbe aus – ändern kannst du sie später in den Einstellungen.":
