@@ -6394,7 +6394,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="head">
       <h1 class="titlewrap"><svg class="hlogo" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
         <g class="l-spin"><use href="#rays"/></g></svg><span>Sessions</span></h1>
-      <div class="count" id="count"></div>
+      <div class="count" id="count" aria-live="polite"></div>
     </div>
     <div class="searchbar">
       <label class="search">
@@ -6410,7 +6410,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="main">
       <div class="table">
         <div class="thead" id="thead"></div>
-        <div class="tbody" id="tbody"></div>
+        <div class="tbody" id="tbody" role="listbox" aria-label="Sessions"></div>
       </div>
 
       <aside class="side">
@@ -6494,7 +6494,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="shortcutbar" id="shortcutbar"></div>
 </div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ctxmenu" id="ctxmenu" role="menu"></div>
 
 <!-- Onboarding (only at first start) -->
@@ -7223,8 +7223,8 @@ function render(){
       const cells=visCols().map(c=>cellHtml(s,c.key)).join('');
       // data-raw: the rows hold session titles and paths. A title that happens
       // to read like an interface text must not be translated along.
-      return `<div class="${cls}" ${style} data-id="${s.id}" data-raw
-        onclick="selectRow('${s.id}', event)" ondblclick="doResumeRow('${s.id}')">${cells}</div>`;
+      return `<div class="${cls}" ${style} data-id="${s.id}" data-raw role="option"
+        aria-selected="${selected===s.id}" onclick="selectRow('${s.id}', event)" ondblclick="doResumeRow('${s.id}')">${cells}</div>`;
     }).join('');
   }
   const total=sessions.length, q=document.getElementById('search').value.trim();
