@@ -6306,7 +6306,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ba-slider{display:flex; flex-direction:column; gap:6px; margin:12px 0}
   .ba-slider label{font-size:var(--text-m); color:var(--muted); display:flex; justify-content:space-between}
   .ba-slider .ba-val{color:var(--fg); font-family:Consolas,monospace}
-  .ba-slider input[type=range]{width:100%; accent-color:var(--accent)}
+  /* Drawn by hand: the native slider got a near-black track on light
+     backgrounds. --p is the filled part, kept up to date by rangeFill(). */
+  .ba-slider input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:6px;
+    border-radius:var(--r-pill); margin:6px 0; cursor:pointer;
+    background:linear-gradient(to right, var(--accent) var(--p,50%), var(--surface2) var(--p,50%))}
+  .ba-slider input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:18px; height:18px;
+    border-radius:50%; background:var(--accent); border:3px solid var(--surface);
+    box-shadow:0 0 0 1px var(--border)}
+  .ba-slider input[type=range]:focus-visible{outline:2px solid var(--accent-icon); outline-offset:4px}
   .ba-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(94px, 1fr)); gap:10px;
     margin-top:8px}
   .ba-cell{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-m);
@@ -6325,7 +6333,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ba-wlist-row:last-child{border-bottom:none}
   .ba-wlist-row:hover{background:var(--surface2)}
   .ba-anchor-row{margin:14px 0 8px; display:flex; align-items:center; gap:16px; flex-wrap:wrap}
-  .ba-anchor-lbl{font-size:var(--text-m); color:var(--muted); min-width:100px}
+  .ba-anchor-lbl{font-size:var(--text-m); color:var(--muted); min-width:140px}
+  .ba-monitor-tabs:empty{display:none}
   .ba-monitor-tabs{display:flex; gap:6px; flex-wrap:wrap}
   .ba-monitor-tab{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-s);
     padding:6px 10px; font-size:var(--text-s); color:var(--muted); cursor:pointer; font-family:inherit;
@@ -6351,7 +6360,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ba-anchor:nth-child(9)::after{left:auto; right:16%; top:auto; bottom:16%; transform:none}
   .ba-frame-row{display:flex; align-items:center; gap:20px; margin:14px 0 6px; flex-wrap:wrap}
   .ba-frame-styles{display:flex; align-items:center; gap:8px}
-  .ba-frame-lbl{font-size:var(--text-m); color:var(--muted); min-width:100px}
+  .ba-frame-lbl{font-size:var(--text-m); color:var(--muted); min-width:140px; margin-right:8px}
   .ba-style{background:var(--bg); border:1px solid var(--border); color:var(--fg); border-radius:var(--r-s);
     padding:6px 12px; font-family:inherit; font-size:var(--text-m); cursor:pointer; transition:all var(--dur-fast)}
   .ba-style:hover{border-color:var(--accent)}
@@ -6968,6 +6977,10 @@ let api = window.pywebview ? window.pywebview.api : null;
 
 // Text colour on a coloured background: whichever of white and near-black
 // has the higher WCAG contrast (a plain brightness cut put white on light blue).
+function rangeFill(el){
+  const p = (el.value - el.min) / (el.max - el.min) * 100;
+  el.style.setProperty('--p', p + '%');
+}
 function textOn(hex){
   const h=(hex||'').replace('#','');
   if(!/^[0-9a-f]{6}$/i.test(h)) return '#ffffff';
@@ -7977,11 +7990,11 @@ async function renderBuddy(){
 
       <div class="ba-slider">
         <label>Größe <span class="ba-val" id="ba-size-val">${size*20} px</span></label>
-        <input type="range" min="2" max="10" step="1" value="${size}" oninput="buddyLive('size', +this.value)" onchange="buddySet('size', +this.value)">
+        <input type="range" min="2" max="10" step="1" value="${size}" style="--p:${(size-2)/8*100}%" oninput="rangeFill(this); buddyLive('size', +this.value)" onchange="buddySet('size', +this.value)">
       </div>
       <div class="ba-slider">
         <label>Deckkraft <span class="ba-val" id="ba-op-val">${opacity} %</span></label>
-        <input type="range" min="20" max="100" step="5" value="${opacity}" oninput="buddyLive('opacity', +this.value)" onchange="buddySet('opacity', +this.value)">
+        <input type="range" min="20" max="100" step="5" value="${opacity}" style="--p:${(opacity-20)/80*100}%" oninput="rangeFill(this); buddyLive('opacity', +this.value)" onchange="buddySet('opacity', +this.value)">
       </div>
 
       <div class="ba-frame-row">
