@@ -7468,7 +7468,7 @@ registerView({
 // ---- Store ----------------------------------------------------------------
 // Shows the catalogue and what of it is installed. Installing only from the
 // catalogue: the checksum is there, and nothing goes without it.
-let STORE = {plugins: [], error: '', safe_mode: false};
+let STORE = {plugins: [], error: '', safe_mode: false, loading: true};
 // What a permission means for the user, in their words instead of the
 // manifest's ("native" told nobody anything).
 const PLUGIN_RECHTE = {
@@ -7520,14 +7520,17 @@ function renderStore(){
   const meldung = STORE.safe_mode
     ? `<div class="card"><div class="warnnote">${ic('warn')}<span>${esc(t('Plugins sind aus: die App wurde mit gedrückter Shift-Taste gestartet.'))}</span></div></div>`
     : (STORE.error ? `<div class="card"><div class="warnnote">${ic('warn')}<span>${esc(t('Der Katalog ist nicht erreichbar: {grund}', {grund: STORE.error}))}</span></div></div>` : '');
+  // Before the first answer the list is empty because it is still loading,
+  // not because the catalogue is empty.
   const liste = (STORE.plugins||[]).map(storeKarte).join('')
-    || `<div class="card"><div class="sub">${esc(t('Noch keine Plugins im Katalog.'))}</div></div>`;
+    || `<div class="card"><div class="sub">${esc(STORE.loading ? t('Katalog wird geladen…') : t('Noch keine Plugins im Katalog.'))}</div></div>`;
   box.innerHTML = kopf + meldung + liste;
   const zahl = (STORE.plugins||[]).filter(p=>p.installed).length;
   document.getElementById('store-count').textContent = zahl ? t('{n} installiert', {n: zahl}) : '';
 }
 async function storeLaden(erzwingen){
   try{ STORE = await api.plugin_store(!!erzwingen) || STORE; }catch(e){}
+  STORE.loading = false;
   noteStoreUpdates(STORE);
   renderStore();
 }

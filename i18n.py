@@ -719,6 +719,7 @@ TRANSLATIONS = {
         "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
         "Akku des Clawdmeter: {pct} %": "Clawdmeter battery: {pct}%",
         "{n} Tag": "{n} day",
+        "Katalog wird geladen…": "Loading the catalog…",
         "Prüfen fehlgeschlagen – keine Verbindung?": "Check failed – no connection?",
         "Nicht verbunden": "Not connected",
         "Kein Bluetooth": "No Bluetooth",
