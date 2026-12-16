@@ -3904,7 +3904,7 @@ def _manifest_lesen(ordner, kennung, version):
     if not os.path.isfile(os.path.join(ordner, ui)):
         return None, t("Die Datei {datei} fehlt", datei=ui)
     if backend and "native" not in rechte:
-        return None, t("Python-Teil ohne die Berechtigung \"native\"")
+        return None, t("Python-Teil ohne die Berechtigung „native“")
     if backend and not os.path.isfile(os.path.join(ordner, backend)):
         return None, t("Die Datei {datei} fehlt", datei=backend)
 
@@ -4227,7 +4227,7 @@ class PluginManager:
         import hashlib
         digest = hashlib.sha256(roh).hexdigest()
         if digest.lower() != str(v["sha256"]).lower():
-            return {"ok": False, "error": t("Prüfsumme passt nicht - nichts installiert")}
+            return {"ok": False, "error": t("Prüfsumme passt nicht – nichts installiert")}
 
         shutil.rmtree(teil, ignore_errors=True)
         try:

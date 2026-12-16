@@ -585,14 +585,14 @@ TRANSLATIONS = {
         "Unzulässiger Dateiname im Manifest":
             "Invalid file name in the manifest",
         "Die Datei {datei} fehlt": "The file {datei} is missing",
-        "Python-Teil ohne die Berechtigung \"native\"":
+        "Python-Teil ohne die Berechtigung „native“":
             "Python part without the \"native\" permission",
         "Plugin nicht geladen": "Plugin is not loaded",
         "Steht nicht im Katalog": "Not in the catalog",
         "Keine passende Version für diese App":
             "No version that fits this app",
-        "Prüfsumme passt nicht - nichts installiert":
-            "Checksum does not match - nothing installed",
+        "Prüfsumme passt nicht – nichts installiert":
+            "Checksum does not match – nothing installed",
         "Store": "Store",
         "Mini-Werkzeuge für den Session Browser. Nur geprüfte Plugins aus unserem Katalog.":
             "Mini-tools for the Session Browser. Only reviewed plugins from our catalog.",
