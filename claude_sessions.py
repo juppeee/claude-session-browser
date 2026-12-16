@@ -793,15 +793,24 @@ def limit_near_text(pct, reset_at, weekly=False, now=None):
     now = time.time() if now is None else now
     rest = max(0, int(reset_at - now))
     if weekly:
-        tage, std = rest // 86400, (rest % 86400) // 3600
-        dauer = (f"{tage} d {std} h" if tage
-                 else f"{std} h {(rest % 3600) // 60:02d} min")
         return t("{pct}% deines Wochenlimits verbraucht. "
-                 "Zurückgesetzt in {dauer}.", pct=pct, dauer=dauer)
+                 "Zurückgesetzt in {dauer}.", pct=pct, dauer=_dauer_text(rest))
     return t("{pct}% deines 5-Stunden-Limits verbraucht. "
-             "Zurückgesetzt um {when} – in {mins} Minuten.",
+             "Zurückgesetzt um {when} – in {dauer}.",
              pct=pct, when=time.strftime("%H:%M", time.localtime(reset_at)),
-             mins=rest // 60)
+             dauer=_dauer_text(rest))
+
+
+def _dauer_text(rest):
+    """A remaining time as the limit tiles write it: "3 days 5 h",
+    "2 h 15 min", "40 min"."""
+    tage, std, mins = rest // 86400, (rest % 86400) // 3600, (rest % 3600) // 60
+    if tage:
+        text = t("{n} Tag", n=tage) if tage == 1 else t("{n} Tagen", n=tage)
+        return text + (f" {std} h" if std else "")
+    if std:
+        return f"{std} h {mins:02d} min"
+    return f"{mins} min"
 
 
 def _parse_reset_epoch(text):
@@ -8416,7 +8425,7 @@ function fmtDauer(sek){
   // you know whether that's a lot.
   if(tage > 0){
     const rest = h - tage*24;
-    return t(tage === 1 ? '{n} Tag' : '{n} Tage', {n: tage}) + (rest ? ' ' + rest + ' h' : '');
+    return t(tage === 1 ? '{n} Tag' : '{n} Tagen', {n: tage}) + (rest ? ' ' + rest + ' h' : '');
   }
   if(h > 0) return h + ' h ' + String(m).padStart(2,'0') + ' min';
   if(m > 0) return m + ' min ' + String(sek%60).padStart(2,'0') + ' s';

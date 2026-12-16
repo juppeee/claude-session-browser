@@ -148,9 +148,9 @@ TRANSLATIONS = {
         "Zurückgesetzt in {dauer}.":
             "{pct}% of your weekly limit used. Resets in {dauer}.",
         "{pct}% deines 5-Stunden-Limits verbraucht. "
-        "Zurückgesetzt um {when} – in {mins} Minuten.":
+        "Zurückgesetzt um {when} – in {dauer}.":
             "{pct}% of your 5-hour limit used. "
-            "Resets at {when} – in {mins} minutes.",
+            "Resets at {when} – in {dauer}.",
 
         # ---- Update ------------------------------------------------------
         "Update läuft bereits.": "An update is already running.",
@@ -736,7 +736,7 @@ TRANSLATIONS = {
         "Such dir eine Farbe aus – ändern kannst du sie später in den Einstellungen.":
             "Pick a color – you can change it later in the settings.",
         "Gesucht wird in Titel, Ordner und erster Frage. Bei mehreren Wörtern muss jedes vorkommen.": "Searches title, folder and first question. With several words, each one has to appear.",
-        "{n} Tage": "{n} days",
+        "{n} Tagen": "{n} days",
         "Akku des Clawdmeter: {pct} % – {zustand}": "Clawdmeter battery: {pct}% – {zustand}",
         "lädt": "charging",
         "am Kabel": "on the cable",
