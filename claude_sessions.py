@@ -1433,6 +1433,15 @@ def _safe_workdir(cwd, project=""):
     return dec if dec and os.path.isdir(dec) else HOME
 
 
+def _update_notes(data):
+    """Short update note in the interface language. version.json may carry
+    "notes_de" next to "notes"; older apps ignore it, and without it the
+    English note is shown as before."""
+    if i18n.current() == "de" and data.get("notes_de"):
+        return str(data["notes_de"])
+    return str(data.get("notes", ""))
+
+
 def resume_session(session_id, cwd, settings, project=""):
     # Validate the session id strictly - it goes into a terminal command line.
     # One odd character (& | " `) would otherwise be command injection.
@@ -5238,7 +5247,7 @@ class Api:
                     and _vtuple(latest) != _vtuple(VERSION)):
                 avail = back = True
             return {"available": avail, "latest": latest, "current": VERSION,
-                    "url": data.get("url", ""), "notes": data.get("notes", ""),
+                    "url": data.get("url", ""), "notes": _update_notes(data),
                     "frozen": frozen, "error": "", "test": test, "back": back}
         except Exception as e:
             # Return explicit error info so the UI can tell "network error"
