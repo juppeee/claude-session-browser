@@ -719,6 +719,8 @@ TRANSLATIONS = {
         "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
         "Akku des Clawdmeter: {pct}": "Clawdmeter battery: {pct}",
         "{n} Tag": "{n} day",
+        "„{spalte}“ nach oben": "Move “{spalte}” up",
+        "„{spalte}“ nach unten": "Move “{spalte}” down",
         "Nach „{spalte}“ sortieren": "Sort by “{spalte}”",
         "Katalog wird geladen…": "Loading the catalog…",
         "Prüfen fehlgeschlagen – keine Verbindung?": "Check failed – no connection?",

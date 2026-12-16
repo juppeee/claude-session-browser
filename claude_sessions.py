@@ -8256,8 +8256,8 @@ function renderSettings(){
         <div class="row2">
           <div class="lbl">${ALL_COLS[c.key].label}</div>
           <div class="inline-row">
-            <button class="btn mini colmove" title="${t('Nach oben')}" aria-label="${t('Nach oben')}" onclick="moveCol(${i},-1)" ${i===0?'disabled':''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 15l6-6 6 6"/></svg></button>
-            <button class="btn mini colmove" title="${t('Nach unten')}" aria-label="${t('Nach unten')}" onclick="moveCol(${i},1)" ${i===arr.length-1?'disabled':''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
+            <button class="btn mini colmove" title="${t('Nach oben')}" aria-label="${esc(t('„{spalte}“ nach oben', {spalte: t(ALL_COLS[c.key].label)}))}" onclick="moveCol(${i},-1)" ${i===0?'disabled':''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 15l6-6 6 6"/></svg></button>
+            <button class="btn mini colmove" title="${t('Nach unten')}" aria-label="${esc(t('„{spalte}“ nach unten', {spalte: t(ALL_COLS[c.key].label)}))}" onclick="moveCol(${i},1)" ${i===arr.length-1?'disabled':''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
             <div class="toggle ${c.on?'on':''}" onclick="toggleCol('${c.key}')"></div>
           </div>
         </div>`).join('')}
@@ -8969,8 +8969,13 @@ async function persistCols(arr){ ingest(await api.update_setting('columns',arr))
 function toggleCol(key){ const cols=normCols(); const col=cols.find(c=>c.key===key);
   if(col.on && cols.filter(c=>c.on).length<=1) return;  // keep at least one column visible
   col.on=!col.on; persistCols(cols); }
-function moveCol(i,dir){ const cols=normCols(); const j=i+dir; if(j<0||j>=cols.length) return;
-  const tmp=cols[i]; cols[i]=cols[j]; cols[j]=tmp; persistCols(cols); }
+async function moveCol(i,dir){ const cols=normCols(); const j=i+dir; if(j<0||j>=cols.length) return;
+  const tmp=cols[i]; cols[i]=cols[j]; cols[j]=tmp; await persistCols(cols);
+  // The settings are redrawn: keep the focus on the moved column's button so
+  // it can be moved again by keyboard.
+  const btns=document.querySelectorAll('.colmove'), b=btns[j*2 + (dir<0?0:1)];
+  if(b && !b.disabled) b.focus({preventScroll:true});
+  else if(btns[j*2 + (dir<0?1:0)]) btns[j*2 + (dir<0?1:0)].focus({preventScroll:true}); }
 
 /* ---- Update ---- */
 let UPD=null;
