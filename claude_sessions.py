@@ -8510,8 +8510,11 @@ function fmtDauer(sek){
 function fmtWann(sec){
   if(!sec) return '';
   const d = new Date(sec*1000);
-  return d.toLocaleString(I18N.lang === 'en' ? 'en-GB' : 'de-DE',
-    {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+  // The year only when it isn't this one - otherwise last year's sessions
+  // read as if they were from this year.
+  const opt = {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'};
+  if(d.getFullYear() !== new Date().getFullYear()) opt.year = 'numeric';
+  return d.toLocaleString(I18N.lang === 'en' ? 'en-GB' : 'de-DE', opt);
 }
 function fmtUhr(sec){
   return new Date(sec*1000).toLocaleTimeString(I18N.lang === 'en' ? 'en-GB' : 'de-DE',
