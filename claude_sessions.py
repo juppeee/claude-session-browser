@@ -9227,6 +9227,24 @@ document.addEventListener('keydown', e=>{
     if(neu) neu.focus();
   }
 });
+// Settings, Buddy and Clawdmeter redraw their page after a change. Used by
+// keyboard, the focus then fell back to the start of the page. Remember what
+// was pressed and put the focus back on the same control once redrawn.
+document.addEventListener('keydown', e=>{
+  if(e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target, box = el && el.closest && el.closest('#settings, #buddy-panel, #clawd-panel, #store-panel');
+  if(!box || !el.matches('button, .toggle, [role=button], input[type=radio]')) return;
+  const sig = n => (n.getAttribute('aria-label') || n.textContent || '').trim();
+  const merk = sig(el), alle = [...box.querySelectorAll('button, .toggle, [role=button], input[type=radio]')];
+  const nr = alle.filter(n=>sig(n)===merk).indexOf(el);
+  [60, 300, 800].forEach(ms=>setTimeout(()=>{
+    const ae = document.activeElement;
+    if(ae && ae !== document.body && ae.isConnected) return;
+    const neu = [...box.querySelectorAll('button, .toggle, [role=button], input[type=radio]')]
+      .filter(n=>sig(n)===merk)[nr];
+    if(neu) neu.focus({preventScroll:true});
+  }, ms));
+});
 document.addEventListener('pointermove',e=>{ if(CPdrag) cpPick(e); });
 document.addEventListener('pointerup',()=>{ CPdrag=false; });
 document.addEventListener('pointercancel',()=>{ CPdrag=false; });
