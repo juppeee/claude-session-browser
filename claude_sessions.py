@@ -7221,7 +7221,15 @@ async function boot(){
     BOOTED=false; bootTries=(bootTries||0)+1;
     const c=document.getElementById('count');
     if(bootTries<5){ if(c)c.textContent=t('Lädt erneut…'); setTimeout(()=>{ if(!BOOTED) boot(); }, 700); }
-    else if(c){ c.textContent=t('Fehler beim Laden: {grund}', {grund: e}); }
+    else {
+      // Gave up: say so where the sessions would be, with a way to try again
+      // (the list would otherwise keep saying "loading").
+      if(c) c.textContent='';
+      const tb=document.getElementById('tbody');
+      if(tb) tb.innerHTML=`<div class="empty"><div><div class="big">${esc(t('Die Sessions konnten nicht geladen werden'))}</div>`
+        + `<span title="${esc(String(e))}">${esc(t('Meist hilft es, die App neu zu starten.'))}</span>`
+        + `<div class="field" style="justify-content:center; margin-top:14px"><button class="btn" onclick="bootTries=0; boot()">${esc(t('Erneut versuchen'))}</button></div></div></div>`;
+    }
   }
 }
 let bootTries=0;
@@ -7595,7 +7603,8 @@ function renderStore(){
     </div>`;
   const meldung = STORE.safe_mode
     ? `<div class="card"><div class="warnnote">${ic('warn')}<span>${esc(t('Plugins sind aus: die App wurde mit gedrückter Shift-Taste gestartet.'))}</span></div></div>`
-    : (STORE.error ? `<div class="card"><div class="warnnote">${ic('warn')}<span>${esc(t('Der Katalog ist nicht erreichbar: {grund}', {grund: STORE.error}))}</span></div></div>` : '');
+    // Say what to do; the technical reason stays in the tooltip.
+    : (STORE.error ? `<div class="card"><div class="warnnote" title="${esc(STORE.error)}">${ic('warn')}<span>${esc(t('Der Katalog ist gerade nicht erreichbar. Prüfe die Internetverbindung und lade ihn neu.'))}</span></div></div>` : '');
   // Before the first answer the list is empty because it is still loading,
   // not because the catalogue is empty.
   const liste = (STORE.plugins||[]).map(storeKarte).join('')

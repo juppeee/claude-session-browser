@@ -478,7 +478,6 @@ TRANSLATIONS = {
         " ({nr}. Versuch)": " (attempt {nr})",
         "5 Stunden": "5 hours",
         "Aktuell ✓": "Up to date ✓",
-        "Fehler beim Laden: {grund}": "Couldn't load: {grund}",
         "Lädt erneut…": "Trying again…",
         "Nicht verbunden: {grund}": "Not connected: {grund}",
         "Die Auslastung kommt über die Statuszeile von Claude Code. Die ist noch nicht eingerichtet.":
@@ -597,8 +596,8 @@ TRANSLATIONS = {
         "eigenen Code auf deinem PC ausführen": "run its own code on your PC",
         "Von Hand abgelegt": "Dropped in by hand",
         "Nicht geladen: {grund}": "Not loaded: {grund}",
-        "Der Katalog ist nicht erreichbar: {grund}":
-            "The catalog cannot be reached: {grund}",
+        "Der Katalog ist gerade nicht erreichbar. Prüfe die Internetverbindung und lade ihn neu.":
+            "The catalog can't be reached right now. Check your internet connection and reload it.",
         "Noch keine Plugins im Katalog.": "No plugins in the catalog yet.",
         "Plugins sind aus: die App wurde mit gedrückter Shift-Taste gestartet.":
             "Plugins are off: the app was started with Shift held down.",
@@ -719,6 +718,9 @@ TRANSLATIONS = {
         "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
         "Akku des Clawdmeter: {pct}": "Clawdmeter battery: {pct}",
         "{n} Tag": "{n} day",
+        "Erneut versuchen": "Try again",
+        "Meist hilft es, die App neu zu starten.": "Restarting the app usually helps.",
+        "Die Sessions konnten nicht geladen werden": "The sessions couldn't be loaded",
         "Sprache und Text": "Language and text",
         "Sehr groß": "Extra large",
         "Groß": "Large",
