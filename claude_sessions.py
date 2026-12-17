@@ -7249,6 +7249,26 @@ window.addEventListener('focus', async ()=>{
 
 function ingest(st){STATE=st; sessions=st.sessions||[];}
 
+// The list used to change only on "Reload" or when the window came back. A
+// quiet look every 15 s while the list is on screen; drawn again only when
+// something changed, and never under an open menu, dialog or rename.
+function sessionsSig(list){
+  return (list||[]).map(x=>x.id+':'+x.mtime+':'+x.when+':'+x.display_title+':'+x.color).join('|');
+}
+setInterval(async ()=>{
+  if(!BOOTED || document.hidden || FOCUS_REFRESH.busy || activeViewId()!=='sessions') return;
+  if(document.querySelector('.overlay.show') || document.getElementById('ctxmenu').classList.contains('show')) return;
+  let st=null;
+  try{ st=await api.refresh(); }catch(e){ return; }
+  if(!st || sessionsSig(st.sessions)===sessionsSig(sessions)) return;
+  if(document.querySelector('.overlay.show') || document.getElementById('ctxmenu').classList.contains('show')) return;
+  const fokusInListe = document.activeElement && document.activeElement.id==='tbody';
+  const scroll = document.getElementById('tbody').scrollTop;
+  ingest(st); render(); updateDetail();
+  document.getElementById('tbody').scrollTop = scroll;
+  if(fokusInListe) document.getElementById('tbody').focus({preventScroll:true});
+}, 15000);
+
 let _toastT=null;
 // A toast may carry one action ("Undo"): then it stays a little longer and
 // takes clicks; without one it lets clicks through as before.
