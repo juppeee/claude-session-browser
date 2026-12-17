@@ -6470,7 +6470,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="main">
       <div class="table">
         <div class="thead" id="thead"></div>
-        <div class="tbody" id="tbody" role="listbox" aria-label="Sessions" tabindex="0"></div>
+        <div class="tbody" id="tbody" role="listbox" aria-label="Sessions" tabindex="0"><div class="empty"><div>Sessions werden geladen…</div></div></div>
       </div>
 
       <aside class="side">
