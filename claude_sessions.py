@@ -5448,7 +5448,7 @@ class Api:
         try:
             data = getattr(self, "_update_info", None) or self._remote_info()
         except Exception:
-            return {"ok": False, "error": t("Kein Internet / Repo nicht erreichbar.")}
+            return {"ok": False, "error": t("Keine Verbindung zum Update-Server. Prüfe die Internetverbindung.")}
         page = data.get("url") or \
             "https://github.com/juppeee/claude-session-browser/releases/latest"
         installer_url = data.get("installer_url") or ""
@@ -9101,6 +9101,9 @@ async function doInstall(){
   }
   startInstallUI();
   let r=null; try{ r=await api.install_update(); }catch(_){}
+  if(r && r.opened){   // no installer for this version: the download page opened instead
+    closeOverlay('overlay-update'); toast(t('Download-Seite im Browser geöffnet')); return;
+  }
   if(r && !r.ok){   // error -> back to the info view
     const pop=document.getElementById('upd-pop');
     pop.classList.remove('installing','ready');

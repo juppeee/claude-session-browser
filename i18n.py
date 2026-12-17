@@ -168,8 +168,8 @@ TRANSLATIONS = {
         "Integritäts-Prüfung fehlgeschlagen "
         "(SHA-256 stimmt nicht). Update abgebrochen.":
             "Integrity check failed (SHA-256 mismatch). Update canceled.",
-        "Kein Internet / Repo nicht erreichbar.":
-            "No connection, or the repository is unreachable.",
+        "Keine Verbindung zum Update-Server. Prüfe die Internetverbindung.":
+            "Can't reach the update server. Check your internet connection.",
         "Download unvollständig – bitte erneut versuchen.":
             "The download is incomplete – please try again.",
 
@@ -718,6 +718,7 @@ TRANSLATIONS = {
         "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
         "Akku des Clawdmeter: {pct}": "Clawdmeter battery: {pct}",
         "{n} Tag": "{n} day",
+        "Download-Seite im Browser geöffnet": "Download page opened in your browser",
         "Erneut versuchen": "Try again",
         "Meist hilft es, die App neu zu starten.": "Restarting the app usually helps.",
         "Die Sessions konnten nicht geladen werden": "The sessions couldn't be loaded",
