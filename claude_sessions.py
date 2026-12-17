@@ -7005,8 +7005,9 @@ function cellHtml(s,key){
     // Full text on hover: titles and folders are cut off in a narrow column.
     case 'title':   return `<div class="cell title" title="${esc(s.display_title)}">${marked(s.display_title)}</div>`;
     case 'project': return `<div class="cell dim" title="${esc(s.cwd||s.project)}">${marked(s.cwd||s.project)}</div>`;
-    case 'msgs':    return `<div class="cell"><span class="ic">${SVG_MSG}${s.total_msgs} <span class="dim">(${s.user_msgs}/${s.assistant_msgs})</span></span></div>`;
-    case 'when':    return `<div class="cell"><span class="ic">${SVG_CAL}${esc(s.when)}</span></div>`;
+    // "45 (14/31)" alone didn't say what the two numbers in brackets are.
+    case 'msgs':    return `<div class="cell" title="${esc(t('{du} von dir · {claude} von Claude', {du: s.user_msgs, claude: s.assistant_msgs}))}"><span class="ic">${SVG_MSG}${s.total_msgs} <span class="dim">(${s.user_msgs}/${s.assistant_msgs})</span></span></div>`;
+    case 'when':    return `<div class="cell" title="${esc(fmtWann(s.mtime))}"><span class="ic">${SVG_CAL}${esc(s.when)}</span></div>`;
     case 'id':      return `<div class="cell dim mono">${esc(s.id)}</div>`;
     case 'first':   return `<div class="cell dim" title="${esc(s.first_user||'')}">${s.first_user ? marked(s.first_user) : '—'}</div>`;
   }
