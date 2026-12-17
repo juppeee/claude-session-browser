@@ -1490,7 +1490,7 @@ def resume_session(session_id, cwd, settings, project=""):
                 return {"ok": True}
             except FileNotFoundError:
                 if term == "wt":
-                    return {"ok": False, "error": t("Windows Terminal (wt) nicht gefunden.")}
+                    return {"ok": False, "error": t("Windows Terminal ist nicht installiert. Stell unter Einstellungen → Verbindungen „Eingabeaufforderung“ ein.")}
         # Fallback: cmd.exe directly. `start` is a cmd built-in; without /D it
         # opens in the current directory, which is the workdir.
         subprocess.Popen(
@@ -8384,11 +8384,11 @@ function renderSettings(){
         <select class="sel-input" onchange="api.update_setting('terminal',this.value)">
           <option value="auto" ${st.terminal==='auto'?'selected':''}>Automatisch</option>
           <option value="wt" ${st.terminal==='wt'?'selected':''}>Windows Terminal</option>
-          <option value="cmd" ${st.terminal==='cmd'?'selected':''}>Eingabeaufforderung (cmd)</option>
+          <option value="cmd" ${st.terminal==='cmd'?'selected':''}>Eingabeaufforderung</option>
         </select>
       </div>
       <div class="row2">
-        <div><div class="lbl">Claude-Befehl</div><div class="desc">Pfad/Name der Claude-CLI (Standard: claude).</div></div>
+        <div><div class="lbl">Claude-Befehl</div><div class="desc">Womit Claude Code gestartet wird. Normalerweise einfach „claude“.</div></div>
         <input type="text" class="cmd-input" value="${esc(st.claude_cmd||'claude')}"
           onchange="api.update_setting('claude_cmd',this.value)">
       </div>
@@ -8448,8 +8448,8 @@ function renderSettings(){
         <button class="btn" onclick="api.open_url('https://github.com/HermannBjorgvin/Clawdmeter')">Öffnen</button>
       </div>
       <div class="row2">
-        <div><div class="lbl">Clawdmeter-Firmware, Fork</div>
-          <div class="desc">Hermanns Firmware sucht sich die Animation nach Verbrauchsgeschwindigkeit aus. Damit das Gerät zeigt, was Claude gerade macht, muss dieser Fork darauf laufen – Branch csb-buddy-eigen.</div></div>
+        <div><div class="lbl">Clawdmeter-Firmware für diese App</div>
+          <div class="desc">Hermanns Firmware wählt die Animation nach dem Verbrauch. Damit das Gerät zeigt, was Claude gerade macht, braucht es diese angepasste Fassung (Zweig „csb-buddy-eigen“).</div></div>
         <button class="btn" onclick="api.open_url('https://github.com/juppeee/Clawdmeter/tree/csb-buddy-eigen')">Öffnen</button>
       </div>
     </div>

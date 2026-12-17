@@ -132,8 +132,8 @@ TRANSLATIONS = {
         # ---- Starting a session ------------------------------------------
         "Ungültige Session-ID.": "Invalid session ID.",
         "Unsicherer claude_cmd-Wert.": "Unsafe value for claude_cmd.",
-        "Windows Terminal (wt) nicht gefunden.":
-            "Windows Terminal (wt) not found.",
+        "Windows Terminal ist nicht installiert. Stell unter Einstellungen → Verbindungen „Eingabeaufforderung“ ein.":
+            "Windows Terminal isn't installed. Choose “Command Prompt” under Settings → Connections.",
 
         # ---- Tray and notifications ------------------------------------
         "Öffnen": "Open",
@@ -234,10 +234,10 @@ TRANSLATIONS = {
             "Clawdmeter off",
         "Das Gerät und seine Firmware stammen von Hermann Björgvin. Für Verbrauch und Akku reicht seine Firmware – der Session Browser bringt nur die Anbindung für Windows mit.":
             "The device and its firmware come from Hermann Björgvin. For usage and battery his firmware is all you need — the Session Browser only adds the Windows connection.",
-        "Clawdmeter-Firmware, Fork":
-            "Clawdmeter firmware, fork",
-        "Hermanns Firmware sucht sich die Animation nach Verbrauchsgeschwindigkeit aus. Damit das Gerät zeigt, was Claude gerade macht, muss dieser Fork darauf laufen – Branch csb-buddy-eigen.":
-            "Hermann's firmware picks its animation from how fast your quota is burning. For the device to show what Claude is doing, it needs this fork on it — branch csb-buddy-eigen.",
+        "Clawdmeter-Firmware für diese App":
+            "Clawdmeter firmware for this app",
+        "Hermanns Firmware wählt die Animation nach dem Verbrauch. Damit das Gerät zeigt, was Claude gerade macht, braucht es diese angepasste Fassung (Zweig „csb-buddy-eigen“).":
+            "Hermann's firmware picks the animation by usage. For the device to show what Claude is doing, it needs this adapted version (branch “csb-buddy-eigen”).",
         "Das Gerät zeigt dieselbe Animation wie dein Clawd-Buddy auf dem Desktop – statt selbst eine nach Auslastung zu wählen. Braucht einen eingeschalteten Buddy.":
             "The device shows the same animation as your Clawd Buddy on the desktop — instead of picking one based on usage itself. Needs Buddy to be turned on.",
         "Deckkraft":
@@ -268,8 +268,7 @@ TRANSLATIONS = {
             "Browse…",
         "Ein kleiner animierter Clawd sitzt auf deinem Desktop, immer im Vordergrund. Zieh ihn mit der Maus, wohin du magst. Rechts- oder Doppelklick schickt ihn kurz weg; beim nächsten neuen Claude-Terminal kommt er von selbst zurück.":
             "A small animated Clawd sits on your desktop, always on top. Drag him wherever you like. Right-click or double-click sends him away for a while; he comes back on his own with the next new Claude terminal.",
-        "Eingabeaufforderung (cmd)":
-            "Command Prompt (cmd)",
+        "Eingabeaufforderung": "Command Prompt",
         "Einstellungen":
             "Settings",
         "English":
@@ -362,8 +361,8 @@ TRANSLATIONS = {
             "Folder",
         "Passt zu jedem Fenster, dessen Titel den eingegebenen Text enthält (Groß-/Kleinschreibung egal).":
             "Matches any window whose title contains the text you enter (case doesn't matter).",
-        "Pfad/Name der Claude-CLI (Standard: claude).":
-            "Path/name of the Claude CLI (default: claude).",
+        "Womit Claude Code gestartet wird. Normalerweise einfach „claude“.":
+            "How Claude Code is started. Usually just “claude”.",
         "Quelltext, Fehler melden, Änderungen nachlesen.":
             "Source code, report bugs, check out what's changed.",
         "Rahmen":
