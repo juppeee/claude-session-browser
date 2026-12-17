@@ -513,6 +513,7 @@ DEFAULT_SETTINGS = {
     "accent": "#ec7456",         # accent colour of the interface (coral, matching the logo)
     "bg_base": "#4a3a30",        # base tone -> the background palette is derived from it (warm)
     "language": "auto",          # auto (= Windows language) | de | en
+    "text_scale": 100,           # text size of the whole interface in percent (100 | 115 | 130)
     "terminal": "auto",          # auto | wt | cmd
     "claude_cmd": "claude",      # command/path of the Claude CLI
     "columns": [                 # visible columns + order
@@ -5701,7 +5702,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     background:var(--bg); overflow:hidden; user-select:none;
     font-size:var(--text-m); color-scheme:var(--scheme);   /* native controls (dropdown etc.) follow the palette */
   }
-  .app{display:flex; flex-direction:column; height:100vh}
+  .app{display:flex; flex-direction:column; height:100%}
 
   /* ---- Titelleiste ---- */
   .titlebar{
@@ -5929,6 +5930,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .main:not(.show-side) .side{display:none}
   .main.show-side .side{animation:slidein .22s ease}
   @keyframes slidein{from{opacity:0; transform:translateX(22px)} to{opacity:1; transform:none}}
+  /* Very narrow (small window with large text; a container query, because
+     the text size zooms the page and media queries don't see that): the
+     table gets the full width and the panel becomes a bar below it - the main action and the
+     three small ones in one row; the details are in the row's tooltip and
+     the right-click menu. */
+  #view-sessions{container-type:inline-size}
+  @container (max-width:760px){
+    .main.show-side{flex-direction:column; gap:10px}
+    .main.show-side .side{width:auto; animation:none}
+    .main.show-side .table{flex:1 1 0; min-height:120px}
+    .main .side .detail{display:none}
+    .main .side .actions{flex-direction:row; align-items:stretch}
+    .main .side .actions .btn{width:auto; flex:1; height:auto}
+    .main .side .iconrow{flex:none}
+    .main .side .iconbtn{padding:6px 12px}
+  }
 
   /* ---- Detail + actions (right panel) ---- */
   /* This used to be a single monospace field with pre-wrap: the ID wrapped
@@ -6898,7 +6915,7 @@ function colDragStart(ev, key){
   const tg=colTarget(key); if(!tg) return;
   const th=document.querySelectorAll('#thead .th')[tg.idx]; if(!th) return;
   const tip=document.createElement('div'); tip.className='colw-tip'; document.body.appendChild(tip);
-  COLDRAG={...tg, x0:ev.clientX, w0:Math.round(th.getBoundingClientRect().width),
+  COLDRAG={...tg, x0:ev.clientX/zoomF(), w0:Math.round(th.getBoundingClientRect().width/zoomF()),
            w:0, moved:false, tip, grip:ev.currentTarget};
   COLDRAG.grip.classList.add('active');
   document.body.classList.add('col-resizing');
@@ -6907,14 +6924,14 @@ function colDragStart(ev, key){
 }
 function colDragMove(ev){
   const d=COLDRAG; if(!d) return;
-  const dx=ev.clientX-d.x0;
+  const dx=ev.clientX/zoomF()-d.x0;
   if(!d.moved && Math.abs(dx)<2) return;
   d.moved=true;
   d.w=Math.max(COL_MIN[d.key]||60, Math.round(d.w0 + d.sign*dx));
   COLW_TEMP={[d.key]: d.w};
   applyCols();
   d.tip.textContent=d.w+' px';
-  d.tip.style.left=(ev.clientX+14)+'px'; d.tip.style.top=(ev.clientY+16)+'px';
+  d.tip.style.left=(ev.clientX/zoomF()+14)+'px'; d.tip.style.top=(ev.clientY/zoomF()+16)+'px';
 }
 function colDragEnd(){
   const d=COLDRAG; COLDRAG=null;
@@ -6936,7 +6953,7 @@ function contentWidth(el, stopBefore){
   r.selectNodeContents(el);
   if(stopBefore) r.setEndBefore(stopBefore);
   const cs=getComputedStyle(el);
-  return r.getBoundingClientRect().width
+  return r.getBoundingClientRect().width/zoomF()
        + parseFloat(cs.paddingLeft||0) + parseFloat(cs.paddingRight||0);
 }
 function colFit(ev, key){
@@ -7006,6 +7023,18 @@ let api = window.pywebview ? window.pywebview.api : null;
 // has the higher WCAG contrast (a plain brightness cut put white on light blue).
 // "73 %" in German, "73%" in English (no-break space: never split).
 function pctText(n){ return n + (I18N.lang === 'en' ? '%' : '\u00a0%'); }
+// Text size: the whole page is zoomed, so spacing grows with the text. The
+// narrow session layout reacts to it through a container query.
+function zoomF(){ return parseFloat(document.documentElement.style.zoom) || 1; }
+function applyTextScale(v){
+  v = [100,115,130].includes(+v) ? +v : 100;
+  document.documentElement.style.zoom = v === 100 ? '' : String(v/100);
+}
+async function setTextScale(v){
+  applyTextScale(v);
+  ingest(await api.update_setting('text_scale', v));
+  renderSettings();
+}
 function rangeFill(el){
   const p = (el.value - el.min) / (el.max - el.min) * 100;
   el.style.setProperty('--p', p + '%');
@@ -7160,6 +7189,7 @@ async function boot(){
     sortRev = STATE.settings.sort_rev !== false;
     applyAccent(STATE.settings.accent || "#ec7456");
     applyBg(STATE.settings.bg_base || "#4a3a30");
+    applyTextScale(STATE.settings.text_scale);
     ingest(STATE);
     // First collect, then translate - both before the first drawing, while the
     // table and panels are still empty.
@@ -7784,8 +7814,11 @@ function openRowMenuAt(id, x, y){
   ].map(i=> i ? `<button role="menuitem" tabindex="-1" data-act="${i[0]}">${esc(i[1])}${i[2]?`<kbd>${esc(i[2])}</kbd>`:''}</button>` : '<hr role="separator">').join('');
   m.classList.add('show');
   const w=m.offsetWidth, h=m.offsetHeight;
-  m.style.left=Math.max(8, Math.min(x, innerWidth-w-8))+'px';
-  m.style.top=Math.max(8, Math.min(y, innerHeight-h-8))+'px';
+  // Pointer and box coordinates are in screen pixels; with a larger text
+  // size the page is zoomed, so convert to the page's own pixels.
+  const z=zoomF(); x/=z; y/=z;
+  m.style.left=Math.max(8, Math.min(x, innerWidth/z-w-8))+'px';
+  m.style.top=Math.max(8, Math.min(y, innerHeight/z-h-8))+'px';
   m.querySelector('button').focus();
 }
 function closeRowMenu(){
@@ -8227,7 +8260,7 @@ function renderSettings(){
     <div class="secthead" id="sect-darstellung">${t('Darstellung')}</div>
 
     <div class="card">
-      <h2>${ic('globe')}${t('Sprache')}</h2>
+      <h2>${ic('globe')}${t('Sprache und Text')}</h2>
       <div class="row2">
         <div><div class="lbl">${t('Sprache der Oberfläche')}</div>
           <div class="desc">${t('„Automatisch“ richtet sich nach Windows: deutsche Oberfläche auf deutschen Systemen, sonst Englisch.')}</div></div>
@@ -8235,6 +8268,14 @@ function renderSettings(){
           <option value="auto" ${(st.language||'auto')==='auto'?'selected':''}>${t('Automatisch')}</option>
           <option value="de" ${st.language==='de'?'selected':''}>Deutsch</option>
           <option value="en" ${st.language==='en'?'selected':''}>English</option>
+        </select>
+      </div>
+      <div class="row2">
+        <div><div class="lbl">${t('Textgröße')}</div>
+          <div class="desc">${t('Vergrößert die ganze Oberfläche.')}</div></div>
+        <select class="sel-input" onchange="setTextScale(+this.value)">
+          ${[[100,t('Normal')],[115,t('Groß')],[130,t('Sehr groß')]].map(([v,l])=>
+            `<option value="${v}" ${(+st.text_scale||100)===v?'selected':''}>${l}</option>`).join('')}
         </select>
       </div>
     </div>

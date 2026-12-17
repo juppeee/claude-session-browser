@@ -719,6 +719,12 @@ TRANSLATIONS = {
         "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
         "Akku des Clawdmeter: {pct}": "Clawdmeter battery: {pct}",
         "{n} Tag": "{n} day",
+        "Sprache und Text": "Language and text",
+        "Sehr groß": "Extra large",
+        "Groß": "Large",
+        "Normal": "Normal",
+        "Vergrößert die ganze Oberfläche.": "Makes the whole interface larger.",
+        "Textgröße": "Text size",
         "Sessions werden geladen…": "Loading sessions…",
         "„{spalte}“ nach oben": "Move “{spalte}” up",
         "„{spalte}“ nach unten": "Move “{spalte}” down",
@@ -836,7 +842,6 @@ TRANSLATIONS = {
 
         # ---- Settings: language -----------------------------------------
         "Darstellung": "Appearance",
-        "Sprache": "Language",
         "Sprache der Oberfläche": "Interface language",
         "Automatisch": "Automatic",
         "„Automatisch“ richtet sich nach Windows: deutsche Oberfläche auf "
