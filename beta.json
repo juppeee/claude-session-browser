@@ -1,9 +1,9 @@
 {
-  "version": "1.8.4-beta.4",
-  "notes": "Opening the app from the taskbar or desktop icon no longer shows an empty window, and a maximised window stays maximised: the running app now opens its own window, the way 'Open' in the tray does.",
-  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.4-beta.4",
-  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.4-beta.4/ClaudeSessionBrowser.exe",
-  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.4-beta.4/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "78d06d0c24e2cd6ca5a55634b7b05ff30188d9400702eb248dbfba50c096bb01",
-  "sha256": "2ccc89cddf65bc836af1e17c0f3b5edecf82c15d241e7a334f9534aa8c730d42"
+  "version": "1.8.5-beta.1",
+  "notes": "The buddy plays \"limit\" only when your limit is really used up. A failed command could set it off, and it could stay until the app was restarted. With the status line set up, the buddy now goes by the usage Claude Code reports.",
+  "url": "https://github.com/juppeee/claude-session-browser/releases/tag/v1.8.5-beta.1",
+  "exe_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.5-beta.1/ClaudeSessionBrowser.exe",
+  "installer_url": "https://github.com/juppeee/claude-session-browser/releases/download/v1.8.5-beta.1/ClaudeSessionBrowser-Setup.exe",
+  "installer_sha256": "5147730435f4151e54b8ec8a14a7e290c50cef3bd8dded15f3dfe7206b546d18",
+  "sha256": "5c627bf0557a12b8b74cbde05a6140899fba330e02d4884156e68b869a686033"
 }
