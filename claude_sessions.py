@@ -804,19 +804,23 @@ def limit_near_text(pct, reset_at, weekly=False, now=None):
              mins=rest // 60)
 
 
-def _parse_reset_epoch(text):
+def _parse_reset_epoch(text, base=None):
     """From a text like 'resets 2pm (Europe/Berlin)' or 'resets in 3h 12m', try
     to build an absolute Unix timestamp for the reset. Returns the epoch
     (float), or 0.0 if nothing was recognised.
+
+    base: when the text was written. "resets 2pm" read at 2:10 pm means today,
+    not tomorrow - without it an old message moved on by a day.
     """
     if not text:
         return 0.0
+    base = base or time.time()
     m = _RESET_REL_RE.search(text)
     if m:
         h = int(m.group(1) or 0)
         mm = int(m.group(2) or 0)
         if h or mm:
-            return time.time() + h * 3600 + mm * 60
+            return base + h * 3600 + mm * 60
     m = _RESET_HHMM_RE.search(text)
     if m:
         try:
@@ -828,7 +832,7 @@ def _parse_reset_epoch(text):
                 hour += 12
             elif ampm == "am" and hour == 12:
                 hour = 0
-            now = datetime.datetime.now()
+            now = datetime.datetime.fromtimestamp(base)
             target = now.replace(hour=hour, minute=minute,
                                  second=0, microsecond=0)
             if target <= now:
@@ -884,45 +888,31 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         """
         if not isinstance(obj, dict):
             return None
-        # Check the structural error markers
+        # Only messages from Claude Code itself or the API count. A failed tool
+        # call is marked as an error too, but its output is arbitrary text: a
+        # build log with "generate" and "limit" in it, or an "author" next to
+        # an "error", made the buddy play "limit" at 14 % usage.
         typ = obj.get("type")
-        is_struct_error = typ in ("error", "tool_use_error", "system_error")
-        is_struct_error = is_struct_error or obj.get("isError") is True
-        is_struct_error = is_struct_error or obj.get("is_error") is True
-        is_struct_error = is_struct_error or obj.get("isApiError") is True
+        if typ == "user":
+            return None
         # Claude Code's real limit message looks like this:
         #   type="assistant", isApiErrorMessage=True, apiErrorStatus=429,
         #   error="rate_limit", text "You've hit your session limit · resets ..."
-        # The check used to look for isApiError - without "Message". Because of that
-        # one word the line never counted as an error, and the buddy had no idea
-        # about the limit.
-        is_struct_error = is_struct_error or obj.get("isApiErrorMessage") is True
         status_code = obj.get("apiErrorStatus")
-        if isinstance(status_code, int):
-            is_struct_error = True
         msg = obj.get("message")
-        if isinstance(msg, dict):
-            sr = msg.get("stop_reason")
-            if sr in ("error", "rate_limited", "overloaded", "authentication_error"):
-                is_struct_error = True
-            content = msg.get("content")
-            if isinstance(content, list):
-                for it in content:
-                    if isinstance(it, dict):
-                        if it.get("is_error") or it.get("isError"):
-                            is_struct_error = True
-                        if it.get("type") in ("tool_use_error", "error"):
-                            is_struct_error = True
-        # `error` comes as an object or as plain text ("rate_limit").
-        err = obj.get("error")
+        msg = msg if isinstance(msg, dict) else {}
+        err = obj.get("error")      # an object or plain text ("rate_limit")
         err_name = ""
         if isinstance(err, dict) and err.get("type"):
-            is_struct_error = True
             err_name = str(err.get("type")).lower()
-        elif isinstance(err, str) and err:
-            is_struct_error = True
+        elif isinstance(err, str):
             err_name = err.lower()
-        if not is_struct_error:
+        if not (typ in ("error", "system_error") or err_name
+                or obj.get("isApiErrorMessage") is True
+                or obj.get("isApiError") is True
+                or isinstance(status_code, int)
+                or msg.get("stop_reason") in ("error", "rate_limited", "overloaded",
+                                              "authentication_error")):
             return None
 
         # Unambiguous signals first - they don't depend on the wording and
@@ -936,13 +926,11 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
 
         # Now classify by text patterns
         lt = line_text.lower()
-        if "authentication" in lt or "auth" in lt and "error" in lt:
+        if re.search(r"authentication|oauth|unauthori[sz]ed|/login|invalid[_ ]api[_ ]key", lt):
             return "auth_required"
         if obj.get("apiErrorType") == "overloaded" or "overloaded" in lt:
             return "api_overloaded"
-        if _LIMIT_PATTERNS.search(line_text):
-            return "rate_limited"
-        if "rate" in lt and "limit" in lt:
+        if _LIMIT_PATTERNS.search(line_text) or re.search(r"rate[ _-]limit", lt):
             return "rate_limited"
         # Generic API error
         if obj.get("isApiError"):
@@ -971,6 +959,7 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
     is_limit = False
     limit_type = None
     reset_at = 0.0
+    limit_at = success_at = 0.0     # when: the message, the last real answer
     for i in range(len(parsed_lines) - 1, max(-1, len(parsed_lines) - 20), -1):
         obj = parsed_lines[i]
         line_text = raw_lines[i]
@@ -978,21 +967,26 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
         if err_type:
             is_limit = True
             limit_type = err_type
-            reset_at = _parse_reset_epoch(line_text)
+            limit_at = _zeitstempel(obj.get("timestamp")) or newest_mtime
+            reset_at = _parse_reset_epoch(line_text, limit_at)
             break
         # A successful assistant message lifts the limit
-        if isinstance(obj, dict) and obj.get("type") == "assistant":
+        if (isinstance(obj, dict) and obj.get("type") == "assistant"
+                and obj.get("isApiErrorMessage") is not True):
             msg = obj.get("message")
             if isinstance(msg, dict):
                 sr = msg.get("stop_reason")
                 if sr in ("end_turn", "stop_sequence", "tool_use"):
                     # Successful answer - no limit
+                    success_at = _zeitstempel(obj.get("timestamp")) or newest_mtime
                     break
 
     result = {
         "internal_state": "unknown_active",
         "is_limit": is_limit,
         "limit_type": limit_type,
+        "limit_at": limit_at,
+        "success_at": success_at,
         "reset_at": reset_at,
         "waiting": False,
         "awaiting_approval": False,
@@ -1169,6 +1163,77 @@ def _latest_jsonl_status(projects_dir, max_files=200, tail_kb=8):
                 result["internal_state"] = "unknown_active"
 
     return result
+
+
+# How long a sign-in error or an overloaded API shows on the buddy, unless
+# Claude answers before that.
+API_ERROR_SHOW_S = 300
+# A usage report is written after every answer. An answer this much newer than
+# the report means that nobody reports any more (status line removed).
+USAGE_LAG_S = 120
+# Below this the report overrules a limit message written before it. Not 100:
+# the last report before the block can say 97 % although the limit was hit.
+USAGE_CLEARLY_BELOW = 90
+
+
+def reported_usage():
+    """What Claude Code last reported through the status line, for the buddy:
+    {"pct", "until", "at"} of the fullest window, or None if there is no report
+    (status line not set up)."""
+    try:
+        from clawdmeter import usage_from_statusline
+        _payload, meta = usage_from_statusline()
+    except Exception:
+        return None
+    if not meta or not meta.get("at"):
+        return None
+    pct, until = max((int(meta.get("session_pct") or 0),
+                      float(meta.get("session_reset_at") or 0)),
+                     (int(meta.get("weekly_pct") or 0),
+                      float(meta.get("weekly_reset_at") or 0)))
+    return {"pct": pct, "until": until, "at": float(meta["at"])}
+
+
+def buddy_blocked(status, usage, held, now):
+    """Is Claude blocked right now? Returns (kind, until, at).
+
+    kind: "limit" (usage limit), "error" (sign-in or overloaded API) or "".
+    status: from _latest_jsonl_status. usage: from reported_usage, or None.
+    held: the last (until, at) of a limit message that may have scrolled out of
+    the part of the transcript that is read, or None.
+
+    The reported usage is asked first; the transcript is the source for people
+    who did not set up the status line, and for the moment between hitting the
+    limit and the next report. Every state here ends by itself.
+    """
+    success_at = float(status.get("success_at") or 0)
+    if usage and success_at > usage["at"] + USAGE_LAG_S:
+        usage = None
+    if usage and usage["pct"] >= 100:
+        # With extra usage Claude goes on working at 100 %: then show the work.
+        if status.get("internal_state") in (
+                "tool_running", "tool_pending_approval", "processing_tool_result",
+                "responding_text", "thinking", "user_sent_prompt"):
+            return "", 0.0, 0.0
+        return "limit", usage["until"], usage["at"]
+
+    kind = status.get("limit_type") if status.get("is_limit") else None
+    if kind == "rate_limited":
+        until, at = float(status.get("reset_at") or 0), float(status.get("limit_at") or 0)
+    elif kind:
+        at = float(status.get("limit_at") or 0)
+        if now - at < API_ERROR_SHOW_S:
+            return "error", at + API_ERROR_SHOW_S, at
+        return "", 0.0, 0.0
+    elif held and held[0] and success_at <= held[1]:
+        until, at = held
+    else:
+        return "", 0.0, 0.0
+    if until and until <= now:
+        return "", 0.0, 0.0
+    if usage and usage["at"] >= at and usage["pct"] < USAGE_CLEARLY_BELOW:
+        return "", 0.0, 0.0
+    return "limit", until, at
 
 
 def _latest_jsonl_hits_limit(projects_dir, max_files=200, tail_kb=6):
@@ -2926,8 +2991,9 @@ class BuddyController:
         state["last_status_check"] = 0.0
         state["last_known_mtime"] = 0.0
         state["is_limited"] = False
-        state["limit_type"] = None
-        state["limited_until"] = 0.0  # hysteresis: the limit stays until then
+        state["api_error"] = False    # sign-in error or overloaded API
+        state["limited_until"] = 0.0  # when the limit ends (0 = unknown)
+        state["limit_message"] = None  # (until, at) of the last limit message
         state["is_waiting"] = False
         state["is_awaiting_approval"] = False
         state["last_block_type"] = None
@@ -2977,46 +3043,34 @@ class BuddyController:
                     except Exception:
                         status = {"internal_state": "no_session", "is_limit": False}
 
-                    # Limit with hysteresis: stays until reset_at or 60 s
-                    new_limited = bool(status.get("is_limit"))
-                    new_limit_type = status.get("limit_type")
-                    reset_at = float(status.get("reset_at") or 0.0)
-
-                    if new_limited:
-                        state["is_limited"] = True
-                        state["limit_type"] = new_limit_type
-                        if reset_at > 0:
-                            state["limited_until"] = reset_at
-                        else:
-                            # No reset_at: 60 s hysteresis
-                            state["limited_until"] = now + 60
-                        # Remember the reset time - only for a real usage limit.
+                    was_limited, old_until = state["is_limited"], state["limited_until"]
+                    old_at = (state["limit_message"] or (0.0, 0.0))[1]
+                    kind, until, at = buddy_blocked(
+                        status, reported_usage(), state["limit_message"], now)
+                    state["is_limited"] = kind == "limit"
+                    state["api_error"] = kind == "error"
+                    state["limited_until"] = until if kind == "limit" else 0.0
+                    state["limit_message"] = (until, at) if kind == "limit" else None
+                    if kind == "limit" and until:
+                        # Remember the reset time for the "limit is back" card.
                         try:
                             prev = float(self.api.settings.get("limit_reset_at", 0) or 0)
-                            if (new_limit_type == "rate_limited" and reset_at > 0
-                                    and abs(prev - reset_at) > 30):
-                                self.api.settings["limit_reset_at"] = reset_at
+                            if abs(prev - until) > 30:
+                                self.api.settings["limit_reset_at"] = until
                                 save_json(SETTINGS_FILE, self.api.settings)
-                                self._schedule_reset_timer(reset_at)
+                                self._schedule_reset_timer(until)
                         except Exception:
                             pass
-                    elif state["is_limited"]:
-                        # Lift the limit only once the hysteresis has run out
-                        if now > state["limited_until"]:
-                            # New successful activity -> lift the limit
-                            int_state = status.get("internal_state", "")
-                            # "Limit is back" only after a real usage limit.
-                            # An overloaded API or a sign-in error also block
-                            # Claude for a moment, but no quota ran out.
-                            if (state.get("limit_type") == "rate_limited"
-                                    and (int_state in _WORKING_STATES
-                                         or int_state == "done")):
-                                try:
-                                    self._notify_limit_reset()
-                                except Exception:
-                                    pass
-                                state["is_limited"] = False
-                                state["limit_type"] = None
+                    elif was_limited and not kind and old_until <= now:
+                        # Over because its time came (or it had none) and Claude
+                        # is at work again - not because it was no limit at all.
+                        if ((old_until or float(status.get("success_at") or 0) > old_at)
+                                and (status.get("internal_state") in _WORKING_STATES
+                                     or status.get("internal_state") == "done")):
+                            try:
+                                self._notify_limit_reset()
+                            except Exception:
+                                pass
 
                     state["is_waiting"] = bool(status.get("waiting"))
                     state["is_awaiting_approval"] = bool(status.get("awaiting_approval"))
@@ -3045,6 +3099,8 @@ class BuddyController:
             # transcript looks like a standstill, and a failure is the more
             # important news than "working". It drops out by itself afterwards:
             # the report goes stale and the next pass no longer sees it.
+            if state["api_error"]:
+                return "error"
             hook_zustand = state.get("hook_zustand")
             if hook_zustand in ("error", "compact", "subagent") and age < 300:
                 return hook_zustand
@@ -4889,7 +4945,8 @@ class Api:
         else:
             try:
                 st = _latest_jsonl_status(self._projects_dir())
-                hit = bool(st.get("is_limit"))
+                # A sign-in error is no full limit.
+                hit = st.get("limit_type") == "rate_limited"
                 until = float(st.get("reset_at") or 0)
             except Exception:
                 pass
