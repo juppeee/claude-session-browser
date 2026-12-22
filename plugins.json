@@ -4,8 +4,10 @@
     {
       "id": "ssd-health",
       "name": "Drives",
+      "name_de": "Laufwerke",
       "author": "juppeee",
       "description": "Every disk with its type, bus, size and health, the drives that sit on it, and SMART details where Windows hands them out.",
+      "description_de": "Jede Platte mit Typ, Anschluss, Größe und Zustand, den Laufwerken darauf und SMART-Werten, wo Windows sie herausgibt.",
       "permissions": [
         "native"
       ],

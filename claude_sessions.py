@@ -513,6 +513,7 @@ DEFAULT_SETTINGS = {
     "accent": "#ec7456",         # accent colour of the interface (coral, matching the logo)
     "bg_base": "#4a3a30",        # base tone -> the background palette is derived from it (warm)
     "language": "auto",          # auto (= Windows language) | de | en
+    "text_scale": 100,           # text size of the whole interface in percent (100 | 115 | 130)
     "terminal": "auto",          # auto | wt | cmd
     "claude_cmd": "claude",      # command/path of the Claude CLI
     "columns": [                 # visible columns + order
@@ -793,15 +794,24 @@ def limit_near_text(pct, reset_at, weekly=False, now=None):
     now = time.time() if now is None else now
     rest = max(0, int(reset_at - now))
     if weekly:
-        tage, std = rest // 86400, (rest % 86400) // 3600
-        dauer = (f"{tage} d {std} h" if tage
-                 else f"{std} h {(rest % 3600) // 60:02d} min")
-        return t("{pct}% deines Wochenlimits verbraucht. "
-                 "Zurückgesetzt in {dauer}.", pct=pct, dauer=dauer)
-    return t("{pct}% deines 5-Stunden-Limits verbraucht. "
-             "Zurückgesetzt um {when} – in {mins} Minuten.",
+        return t("{pct} % deines Wochenlimits verbraucht. "
+                 "Zurückgesetzt in {dauer}.", pct=pct, dauer=_dauer_text(rest))
+    return t("{pct} % deines 5-Stunden-Limits verbraucht. "
+             "Zurückgesetzt um {when} – in {dauer}.",
              pct=pct, when=time.strftime("%H:%M", time.localtime(reset_at)),
-             mins=rest // 60)
+             dauer=_dauer_text(rest))
+
+
+def _dauer_text(rest):
+    """A remaining time as the limit tiles write it: "3 days 5 h",
+    "2 h 15 min", "40 min"."""
+    tage, std, mins = rest // 86400, (rest % 86400) // 3600, (rest % 3600) // 60
+    if tage:
+        text = t("{n} Tag", n=tage) if tage == 1 else t("{n} Tagen", n=tage)
+        return text + (f" {std} h" if std else "")
+    if std:
+        return f"{std} h {mins:02d} min"
+    return f"{mins} min"
 
 
 def _parse_reset_epoch(text):
@@ -1433,6 +1443,21 @@ def _safe_workdir(cwd, project=""):
     return dec if dec and os.path.isdir(dec) else HOME
 
 
+def _lokal(data, key):
+    """A text from a catalogue entry or plugin manifest in the interface
+    language: "<key>_de" in German if present, else "<key>"."""
+    if i18n.current() == "de" and data.get(key + "_de"):
+        return data[key + "_de"]
+    return data.get(key)
+
+
+def _update_notes(data):
+    """Short update note in the interface language. version.json may carry
+    "notes_de" next to "notes"; older apps ignore it, and without it the
+    English note is shown as before."""
+    return str(_lokal(data, "notes") or "")
+
+
 def resume_session(session_id, cwd, settings, project=""):
     # Validate the session id strictly - it goes into a terminal command line.
     # One odd character (& | " `) would otherwise be command injection.
@@ -1465,7 +1490,7 @@ def resume_session(session_id, cwd, settings, project=""):
                 return {"ok": True}
             except FileNotFoundError:
                 if term == "wt":
-                    return {"ok": False, "error": t("Windows Terminal (wt) nicht gefunden.")}
+                    return {"ok": False, "error": t("Windows Terminal ist nicht installiert. Stell unter Einstellungen → Verbindungen „Eingabeaufforderung“ ein.")}
         # Fallback: cmd.exe directly. `start` is a cmd built-in; without /D it
         # opens in the current directory, which is the workdir.
         subprocess.Popen(
@@ -2366,11 +2391,6 @@ class BuddyController:
             self.start()
             return
         self._q.put(("refresh", key))
-
-    def surprise(self):
-        """Trigger a short 'surprise' animation (e.g. the test button)."""
-        if self.is_alive():
-            self._q.put(("pulse", "surprise"))
 
     # Three places can report the reset (timer, limit check, session activity),
     # each on its own thread. So checking and marking have to be one step,
@@ -3919,15 +3939,15 @@ def _manifest_lesen(ordner, kennung, version):
     if not os.path.isfile(os.path.join(ordner, ui)):
         return None, t("Die Datei {datei} fehlt", datei=ui)
     if backend and "native" not in rechte:
-        return None, t("Python-Teil ohne die Berechtigung \"native\"")
+        return None, t("Python-Teil ohne die Berechtigung „native“")
     if backend and not os.path.isfile(os.path.join(ordner, backend)):
         return None, t("Die Datei {datei} fehlt", datei=backend)
 
     return {
         "id": kennung,
         "version": version,
-        "name": str(m.get("name") or kennung)[:60],
-        "description": str(m.get("description") or "")[:300],
+        "name": str(_lokal(m, "name") or kennung)[:60],
+        "description": str(_lokal(m, "description") or "")[:300],
         "author": str(m.get("author") or "")[:60],
         "permissions": list(rechte),
         "path": ordner,
@@ -4178,8 +4198,8 @@ class PluginManager:
             da = installiert.get(kennung)
             liste.append({
                 "id": kennung,
-                "name": str(eintrag.get("name") or kennung)[:60],
-                "description": str(eintrag.get("description") or "")[:300],
+                "name": str(_lokal(eintrag, "name") or kennung)[:60],
+                "description": str(_lokal(eintrag, "description") or "")[:300],
                 "author": str(eintrag.get("author") or "")[:60],
                 "permissions": [r for r in (eintrag.get("permissions") or [])
                                 if r in PLUGIN_PERMISSIONS],
@@ -4242,7 +4262,7 @@ class PluginManager:
         import hashlib
         digest = hashlib.sha256(roh).hexdigest()
         if digest.lower() != str(v["sha256"]).lower():
-            return {"ok": False, "error": t("Prüfsumme passt nicht - nichts installiert")}
+            return {"ok": False, "error": t("Prüfsumme passt nicht – nichts installiert")}
 
         shutil.rmtree(teil, ignore_errors=True)
         try:
@@ -4610,10 +4630,6 @@ class Api:
         """Current window list for the picker."""
         return _win_list_windows()
 
-    def buddy_surprise(self):
-        self.buddy.surprise()
-        return {"ok": True}
-
     # ---- Clawdmeter (BLE usage display) --------------------------------
 
     def _clawd_anim(self):
@@ -4688,7 +4704,7 @@ class Api:
             if tray and tray.icon:
                 try:
                     tray.icon.notify(
-                        t("Clawdmeter hat nur noch {pct}% Akku", pct=pct),
+                        t("Clawdmeter hat nur noch {pct} % Akku", pct=pct),
                         "Clawd")
                 except Exception:
                     pass
@@ -5061,14 +5077,13 @@ class Api:
         return {"ok": True}
 
     def buddy_preview_anim(self, name):
-        """Show a given animation on the buddy for a moment."""
+        """Show a given animation on the buddy for a moment.
+
+        Only with the buddy running. It used to switch a buddy that was off
+        on for good (saved in the settings) while the Buddy tab still showed
+        it as off."""
         if not self.buddy.is_alive():
-            # If the buddy is off: start it briefly, no harm done
-            bud = self.settings.setdefault("buddy", dict(DEFAULT_SETTINGS["buddy"]))
-            bud["enabled"] = True
-            save_json(SETTINGS_FILE, self.settings)
-            self.buddy.start()
-            time.sleep(0.3)
+            return {"ok": False, "off": True}
         self.buddy.preview_anim(name, 3.5)
         return {"ok": True}
 
@@ -5258,7 +5273,7 @@ class Api:
                     and _vtuple(latest) != _vtuple(VERSION)):
                 avail = back = True
             return {"available": avail, "latest": latest, "current": VERSION,
-                    "url": data.get("url", ""), "notes": data.get("notes", ""),
+                    "url": data.get("url", ""), "notes": _update_notes(data),
                     "frozen": frozen, "error": "", "test": test, "back": back}
         except Exception as e:
             # Return explicit error info so the UI can tell "network error"
@@ -5443,7 +5458,7 @@ class Api:
         try:
             data = getattr(self, "_update_info", None) or self._remote_info()
         except Exception:
-            return {"ok": False, "error": t("Kein Internet / Repo nicht erreichbar.")}
+            return {"ok": False, "error": t("Keine Verbindung zum Update-Server. Prüfe die Internetverbindung.")}
         page = data.get("url") or \
             "https://github.com/juppeee/claude-session-browser/releases/latest"
         installer_url = data.get("installer_url") or ""
@@ -5620,6 +5635,24 @@ class Api:
         except Exception:
             pass
 
+    def set_titlebar_dark(self, dark):
+        """Title bar in the app's palette, not only Windows' mode: with the
+        light background on a dark Windows (or the other way round) the bar
+        above the window did not match the window."""
+        hwnd = _own_window_hwnd()
+        if not hwnd:
+            return False
+        try:
+            val = ctypes.c_int(1 if dark else 0)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                ctypes.c_void_p(hwnd), 20, ctypes.byref(val), 4)   # DWMWA_USE_IMMERSIVE_DARK_MODE
+            # Make Windows draw the frame again now, not at the next activation.
+            ctypes.windll.user32.SetWindowPos(
+                hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
+            return True
+        except Exception:
+            return False
+
     def toggle_fullscreen(self):
         win = self._win()
         if win:
@@ -5660,18 +5693,26 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root{
+    /* Design tokens: one type scale, one set of radii, two durations.
+       Colours below are set again from the chosen base tone in JS. */
+    --text-s:11.5px; --text-m:13.5px; --text-l:15.5px; --text-xl:24px;
+    --r-s:6px; --r-m:10px; --r-l:14px; --r-pill:999px;
+    --dur-fast:.12s; --dur:.2s;
     --bg:#14100e; --surface:#1f1814; --surface2:#2b211b; --row:#191412;
     --row-alt:#1e1814; --border:#2d231d; --fg:#f3ece7; --muted:#9a8c83;
-    --accent:#ec7456; --accent2:#f5926f; --select:#4a3327;
+    --ring:rgba(255,255,255,.6); --ring-strong:#fff; --scheme:dark; --on-accent:#fff;
+    /* Status text colours; the light palette swaps in darker ones. */
+    --ok-text:#5fe0a6; --err-text:#ff8f8f; --warn-text:#ffb454;
+    --accent:#ec7456; --accent2:#f5926f; --accent-text:#f5926f; --accent-icon:#ec7456; --select:#4a3327;
   }
   *{box-sizing:border-box; margin:0; padding:0}
   html,body{height:100%}
   body{
     font-family:"Segoe UI",system-ui,sans-serif; color:var(--fg);
     background:var(--bg); overflow:hidden; user-select:none;
-    font-size:14px; color-scheme:dark;   /* native controls (dropdown etc.) dark */
+    font-size:var(--text-m); color-scheme:var(--scheme);   /* native controls (dropdown etc.) follow the palette */
   }
-  .app{display:flex; flex-direction:column; height:100vh}
+  .app{display:flex; flex-direction:column; height:100%; container:app / size}
 
   /* ---- Titelleiste ---- */
   .titlebar{
@@ -5684,10 +5725,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .l-pulse{transform-origin:512px 512px; animation:l-pulse 4s ease-in-out infinite}
   @keyframes l-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
   @keyframes l-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+  /* Windows "Animation effects" off: no spinning, pulsing or confetti. The
+     animations still end in their final state (a drawn check mark stays). */
+  @media (prefers-reduced-motion: reduce){
+    *, *::before, *::after{animation-duration:.01ms !important; animation-iteration-count:1 !important;
+      transition-duration:.01ms !important; scroll-behavior:auto !important}
+  }
   .titlewrap{display:flex; align-items:center; gap:13px}
   .hlogo{width:34px; height:34px; flex:none}
   /* Header icon: the same for all tabs, filled by kopfSymbole() */
-  .kopfsymbol{display:inline-flex; align-items:center; justify-content:center; color:var(--accent)}
+  .kopfsymbol{display:inline-flex; align-items:center; justify-content:center; color:var(--accent-icon)}
   /* Recurring small things as a class - inline, the same number otherwise
      spreads over half the page and drifts apart. */
   .num-input{width:74px; text-align:right}
@@ -5695,18 +5742,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .inline-row{display:flex; gap:6px; align-items:center}
   .btn.abstand{margin-top:12px}
   .btn.abstand-klein{margin-top:6px}
+  .card > .lbl{color:var(--fg); font-weight:600}
+  .lbl.abstand{margin-top:16px}
+  .field.abstand-oben{margin-top:14px}
+  /* Disabled move buttons (first/last column) fade out instead of looking
+     almost like the active ones. */
+  .btn.colmove:disabled{opacity:.25}
+  .sub.abstand-klein{margin-top:10px; margin-bottom:6px}
   details.mehr{margin-top:4px}
-  details.mehr>summary{cursor:pointer; font-size:12.5px; color:var(--muted); list-style:none}
+  details.mehr>summary{cursor:pointer; font-size:var(--text-m); color:var(--muted); list-style:none}
   details.mehr>summary::-webkit-details-marker{display:none}
-  details.mehr>summary::before{content:"▸ "; display:inline-block; transition:transform .12s}
-  details.mehr[open]>summary::before{content:"▾ "}
+  details.mehr>summary::before{content:"▸"; display:inline-block; width:1em; transition:transform var(--dur-fast)}
+  details.mehr[open]>summary::before{content:"▾"}
   details.mehr>summary:hover{color:var(--fg)}
-  .titlebar .tt{font-weight:600; font-size:13px; color:var(--muted); letter-spacing:.3px}
+  .titlebar .tt{font-weight:600; font-size:var(--text-m); color:var(--muted); letter-spacing:.3px}
   .drag{flex:1; height:100%}
   .winbtns{display:flex; gap:2px}
   .winbtn{
     width:42px; height:30px; border:none; background:transparent; color:var(--muted);
-    border-radius:8px; cursor:pointer; font-size:14px; display:grid; place-items:center;
+    border-radius:var(--r-m); cursor:pointer; font-size:var(--text-m); display:grid; place-items:center;
   }
   .winbtn:hover{background:var(--surface2); color:var(--fg)}
   .winbtn.close:hover{background:#e54b58; color:#fff}
@@ -5715,25 +5769,32 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .tabs{display:flex; gap:4px; padding:10px 18px 0; background:var(--bg); flex:none}
   .tab{
     padding:9px 18px; font-weight:600; color:var(--muted); cursor:pointer;
-    border-radius:9px 9px 0 0; position:relative; font-size:13.5px;
+    border-radius:var(--r-m) 9px 0 0; position:relative; font-size:var(--text-m);
   }
   .tab:hover{color:var(--fg)}
   .tab.active{color:var(--fg)}
+  /* A second topic inside one card, quieter than a card of its own. */
+  .cardsub{margin:16px 0 2px; padding-top:12px; border-top:1px solid var(--border);
+    color:var(--muted); font-size:var(--text-s)}
+  .tbody:focus-visible{outline:2px solid var(--accent-icon); outline-offset:-2px}
+  .toggle:focus-visible, .iconbtn:focus-visible, .btn:focus-visible, .tab:focus-visible{outline:2px solid var(--accent-icon); outline-offset:2px}
+  .tabdot{display:inline-block; width:7px; height:7px; border-radius:50%;
+    background:var(--accent-icon); margin-left:7px; vertical-align:middle}
   .tab.active::after{
     content:""; position:absolute; left:14px; right:14px; bottom:-1px; height:2.5px;
-    background:var(--accent); border-radius:3px;
+    background:var(--accent-icon); border-radius:3px;
   }
 
   .updatebar{display:none; align-items:center; gap:11px; margin:4px 18px 0; padding:10px 14px;
     background:color-mix(in srgb, var(--accent) 13%, transparent);
-    border:1px solid var(--accent); border-radius:11px; color:var(--accent2)}
+    border:1px solid var(--accent); border-radius:var(--r-m); color:var(--accent-text)}
   .updatebar.show{display:flex}
   .updatebar .utext{font-weight:700; color:var(--fg)}
-  .updatebar .unotes{color:var(--muted); font-size:12.5px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-  #upd-notes{color:var(--fg); font-size:13.5px; line-height:1.65; margin-bottom:12px;
+  .updatebar .unotes{color:var(--muted); font-size:var(--text-m); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  #upd-notes{color:var(--fg); font-size:var(--text-m); line-height:1.65; margin-bottom:12px;
     max-height:260px; overflow:auto; white-space:pre-wrap; background:var(--bg);
-    border:1px solid var(--border); border-radius:10px; padding:12px 14px}
-  .upd-keep{color:var(--muted); font-size:12px; margin-bottom:16px; display:flex; gap:7px; align-items:center}
+    border:1px solid var(--border); border-radius:var(--r-m); padding:12px 14px}
+  .upd-keep{color:var(--muted); font-size:var(--text-s); margin-bottom:16px; display:flex; gap:7px; align-items:center}
 
   /* ---- Update-Animation ---- */
   #upd-progress{display:none; text-align:center; padding:4px 4px 6px}
@@ -5749,25 +5810,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     stroke-linejoin:round; stroke-dasharray:40; stroke-dashoffset:40}
   #upd-pop.ready .inst-logo{opacity:0; transform:scale(.3)}
   #upd-pop.ready .inst-check{opacity:1; transform:scale(1);
-    transition:opacity .3s, transform .55s cubic-bezier(.2,1.5,.4,1)}
+    transition:opacity var(--dur), transform .55s cubic-bezier(.2,1.5,.4,1)}
   #upd-pop.ready .inst-check circle{animation:draw-c .5s ease forwards}
   #upd-pop.ready .inst-check path{animation:draw-p .4s .35s ease forwards}
   @keyframes draw-c{to{stroke-dashoffset:0}}
   @keyframes draw-p{to{stroke-dashoffset:0}}
 
-  .bar{height:12px; background:var(--bg); border:1px solid var(--border); border-radius:20px;
+  .bar{height:12px; background:var(--bg); border:1px solid var(--border); border-radius:var(--r-pill);
     overflow:hidden; margin:16px 0 9px; position:relative}
-  .bar-fill{height:100%; width:0%; border-radius:20px;
+  .bar-fill{height:100%; width:0%; border-radius:var(--r-pill);
     background:linear-gradient(90deg,var(--accent),var(--accent2));
-    box-shadow:0 0 14px var(--accent); transition:width .25s ease}
-  .bar-shine{position:absolute; inset:0; border-radius:20px;
+    box-shadow:0 0 14px var(--accent); transition:width var(--dur) ease}
+  .bar-shine{position:absolute; inset:0; border-radius:var(--r-pill);
     background:linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);
     background-size:40% 100%; background-repeat:no-repeat; animation:shine 1.1s linear infinite}
   #upd-pop.ready .bar-shine{display:none}
   @keyframes shine{from{background-position:-45% 0}to{background-position:145% 0}}
-  .inst-state{font-weight:700; font-size:15.5px; margin-top:6px}
-  #upd-pop.ready .inst-state{color:var(--accent2)}
-  .inst-pct{color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; margin-top:3px}
+  .inst-state{font-weight:700; font-size:var(--text-l); margin-top:6px}
+  #upd-pop.ready .inst-state{color:var(--accent-text)}
+  .inst-pct{color:var(--muted); font-size:var(--text-m); font-variant-numeric:tabular-nums; margin-top:3px}
   #upd-pop.ready .inst-pct{opacity:0}
 
   .confetti{position:absolute; inset:0; pointer-events:none; overflow:visible}
@@ -5780,100 +5841,123 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .view.active{display:flex}
 
   /* ---- Header ---- */
-  .head{display:flex; align-items:baseline; justify-content:space-between; margin:6px 2px 12px}
-  .head h1{font-size:26px; font-weight:700; letter-spacing:-.5px}
-  .head h1 .g{
-    background:linear-gradient(90deg,var(--accent),var(--accent2));
-    -webkit-background-clip:text; background-clip:text; color:transparent;
-  }
-  .count{color:var(--muted); font-size:13px}
+  .head{display:flex; align-items:center; justify-content:space-between; margin:6px 2px 12px}
+  .head h1{font-size:var(--text-xl); font-weight:700; letter-spacing:-.5px}
+  /* Every page title is the plain name of its tab ("Claude Sessions" and
+     "Your Claude Buddy" were two-toned, the others were not). */
+  .count{color:var(--muted); font-size:var(--text-m)}
 
   /* ---- Suchzeile ---- */
   .searchbar{display:flex; gap:10px; margin-bottom:12px}
   .search{
     flex:1; display:flex; align-items:center; gap:9px; background:var(--surface);
-    border:1px solid var(--border); border-radius:12px; padding:0 14px; height:42px;
-    transition:border-color .15s, box-shadow .15s;
+    border:1px solid var(--border); border-radius:var(--r-m); padding:0 14px; height:42px;
+    transition:border-color var(--dur-fast), box-shadow var(--dur-fast);
   }
   .search:focus-within{border-color:var(--accent);
     box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)}
   .search svg{flex:none; color:var(--muted)}
   .search input{
     flex:1; background:transparent; border:none; outline:none; color:var(--fg);
-    font-size:14px; font-family:inherit;
+    font-size:var(--text-m); font-family:inherit;
   }
   .btn{
     display:inline-flex; align-items:center; gap:8px; height:42px; padding:0 16px;
-    border:none; border-radius:11px; background:var(--surface); color:var(--fg);
-    font-family:inherit; font-size:13.5px; font-weight:600; cursor:pointer;
-    border:1px solid var(--border); transition:background .13s, transform .05s;
+    border:none; border-radius:var(--r-m); background:var(--surface); color:var(--fg);
+    font-family:inherit; font-size:var(--text-m); font-weight:600; cursor:pointer;
+    border:1px solid var(--border); transition:background var(--dur-fast), transform var(--dur-fast);
   }
   .btn:hover{background:var(--surface2)}
   .btn:active{transform:translateY(1px)}
   .btn[disabled]{opacity:.4; cursor:default; pointer-events:none}
-  .btn.accent{background:var(--accent); border-color:transparent; color:#fff}
+  .btn.accent{background:var(--accent); border-color:transparent; color:var(--on-accent)}
   .btn.accent:hover{background:var(--accent2)}
   .btn svg{flex:none}
-  .btn.mini{height:30px; padding:0 10px; font-size:12px; border-radius:8px}
-  .cell.mono{font-family:Consolas,monospace; font-size:12px}
+  .btn.mini{height:30px; padding:0 10px; font-size:var(--text-s); border-radius:var(--r-m)}
+  .cell.mono{font-family:Consolas,monospace; font-size:var(--text-s)}
 
   /* ---- Table ---- */
   .table{
     flex:1; min-height:140px; display:flex; flex-direction:column; background:var(--row);
-    border:1px solid var(--border); border-radius:14px; overflow:hidden;
+    border:1px solid var(--border); border-radius:var(--r-l); overflow:hidden;
   }
   .thead{
-    display:grid; grid-template-columns:var(--cols); gap:0; padding:0 6px;
+    /* Same inner width as the rows: list padding 5 + row padding 6 on both
+       sides, plus the 11 px scrollbar on the right. */
+    display:grid; grid-template-columns:var(--cols); gap:0; padding:0 22px 0 11px;
     background:var(--bg); border-bottom:1px solid var(--border); flex:none;
   }
   .th{
-    padding:13px 12px; font-size:11.5px; font-weight:700; color:var(--muted);
+    padding:13px 12px; font-size:var(--text-s); font-weight:700; color:var(--muted);
     text-transform:uppercase; letter-spacing:.6px; cursor:pointer; white-space:nowrap;
     display:flex; align-items:center; gap:5px; min-width:0; overflow:hidden;
   }
   .th:hover{color:var(--fg)}
   .th{position:relative}
+  .th:focus-visible{outline:2px solid var(--accent-icon); outline-offset:-2px; border-radius:var(--r-s)}
   /* Handle for dragging the column width, at the right edge of each header cell */
   .colgrip{position:absolute; top:0; right:0; width:9px; height:100%; cursor:col-resize; z-index:2}
   .colgrip::after{content:""; position:absolute; top:28%; bottom:28%; right:3px; width:2px;
-    border-radius:1px; background:var(--muted); opacity:0; transition:opacity .1s}
+    border-radius:1px; background:var(--muted); opacity:0; transition:opacity var(--dur-fast)}
   .th:hover .colgrip::after, .colgrip.active::after{opacity:.7}
-  .colw-tip{position:fixed; z-index:9999; padding:3px 8px; border-radius:6px; background:var(--bg);
-    border:1px solid var(--border); font-size:11.5px; color:var(--fg); pointer-events:none;
+  .colw-tip{position:fixed; z-index:9999; padding:3px 8px; border-radius:var(--r-s); background:var(--bg);
+    border:1px solid var(--border); font-size:var(--text-s); color:var(--fg); pointer-events:none;
     font-variant-numeric:tabular-nums}
   body.col-resizing, body.col-resizing *{cursor:col-resize !important; user-select:none}
   .th.num{justify-content:flex-start}
-  .th .arr{font-size:10px; opacity:.9}
-  .tbody{flex:1; overflow-y:auto; padding:5px}
+  .th .arr{font-size:var(--text-s); opacity:.9}
+  .tbody{flex:1; overflow-y:auto; scrollbar-gutter:stable; padding:5px}
   .row{
     display:grid; grid-template-columns:var(--cols); align-items:center;
-    padding:0 6px; border-radius:10px; cursor:default; position:relative;
-    transition:background .1s;
+    padding:0 6px; border-radius:var(--r-m); cursor:default; position:relative;
+    transition:background var(--dur-fast);
   }
   .row .cell{padding:11px 12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .row .title{font-weight:600}
-  .row .dim{color:var(--muted); font-size:13px}
+  .row .dim{color:var(--muted); font-size:var(--text-m)}
   .row .ic{display:inline-flex; align-items:center; gap:7px}
   .row .ic svg{flex:none; opacity:.65}
   .row:nth-child(even){background:var(--row-alt)}
   .row:hover{background:var(--surface)}
-  /* Selection: light ring + floating shadow -> stands out on any row colour */
+  /* Selection: light ring + a little lift -> stands out on any row colour.
+     The ring used to be near-white at 2 px with a deep shadow, the loudest
+     thing on the screen; now it marks the row without shouting. */
   .row.sel{background:var(--select); z-index:2;
-    box-shadow:inset 0 0 0 2px rgba(255,255,255,.92), 0 6px 20px rgba(0,0,0,.55)}
+    box-shadow:inset 0 0 0 1.5px var(--ring), 0 3px 12px rgba(0,0,0,.35)}
   .row.sel .title{font-weight:700}
+  .row mark{background:color-mix(in srgb, var(--accent) 38%, transparent); color:inherit;
+    border-radius:3px; padding:0 1px}
   .row.colored{margin:1px 0}
   .row.colored .dim{color:inherit; opacity:.85}
   .row.colored .ic svg{opacity:.8}
 
   .empty{flex:1; display:grid; place-items:center; color:var(--muted); text-align:center; padding:30px}
-  .empty .big{font-size:15px; color:var(--fg); margin-bottom:8px; font-weight:600}
+  .empty .big{font-size:var(--text-l); color:var(--fg); margin-bottom:8px; font-weight:600}
 
   /* ---- Main area: table on the left, panel on the right (only with a selection) ---- */
   .main{flex:1; display:flex; gap:14px; min-height:0}
   .side{width:320px; flex:none; display:flex; flex-direction:column; gap:12px; min-height:0}
+  /* In a small window the panel gives the titles some room back. */
+  @media (max-width:1000px){ .side{width:270px} }
   .main:not(.show-side) .side{display:none}
   .main.show-side .side{animation:slidein .22s ease}
   @keyframes slidein{from{opacity:0; transform:translateX(22px)} to{opacity:1; transform:none}}
+  /* Very narrow (small window with large text; a container query, because
+     the text size zooms the page and media queries don't see that): the
+     table gets the full width and the panel becomes a bar below it - the main action and the
+     three small ones in one row; the details are in the row's tooltip and
+     the right-click menu. */
+  #view-sessions{container-type:inline-size}
+  @container (max-width:760px){
+    .main.show-side{flex-direction:column; gap:10px}
+    .main.show-side .side{width:auto; animation:none}
+    .main.show-side .table{flex:1 1 0; min-height:80px}
+    .main .side .detail{display:none}
+    .main .side .actions{flex-direction:row; align-items:stretch}
+    .main .side .actions .btn{width:auto; flex:1; height:auto}
+    .main .side .iconrow{flex:none}
+    .main .side .iconbtn{padding:6px 12px}
+  }
 
   /* ---- Detail + actions (right panel) ---- */
   /* This used to be a single monospace field with pre-wrap: the ID wrapped
@@ -5881,42 +5965,49 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
      everything had the same weight. Now real rows with labels, body text in
      the normal face and the ID small at the bottom - it is rarely interesting
      but took the most space. */
+  /* As tall as its content, with the actions right below it: stretched to
+     the full height, two thirds of the panel were empty and the buttons sat
+     far away at the bottom. */
   .detail{
-    flex:1; min-height:90px; background:var(--surface); border:1px solid var(--border);
-    border-radius:12px; padding:14px 15px 12px; font-size:12.5px;
+    flex:0 1 auto; min-height:90px; background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--r-m); padding:14px 15px 12px; font-size:var(--text-m);
     color:var(--muted); overflow:auto; line-height:1.5; user-select:text;
     display:flex; flex-direction:column; gap:11px;
   }
   .detail .dt-empty{margin:auto; text-align:center; padding:0 10px}
-  .dt-head{color:var(--fg); font-size:14px; font-weight:700; line-height:1.35;
+  .dt-head{color:var(--fg); font-size:var(--text-m); font-weight:700; line-height:1.35;
     word-break:break-word}
   .dt-rows{display:grid; grid-template-columns:auto minmax(0,1fr); gap:5px 12px}
-  .dt-rows .k{color:var(--muted); font-size:11.5px; letter-spacing:.02em;
+  .dt-rows .k{color:var(--muted); font-size:var(--text-s); letter-spacing:.02em;
     padding-top:1px}
-  .dt-rows .v{color:var(--fg); overflow:hidden; text-overflow:ellipsis;
-    white-space:nowrap}
-  .dt-rows .v.path{font-family:Consolas,monospace; font-size:12px}
+  /* Values wrap in the narrow panel; only the shortened ID stays on one line. */
+  .dt-rows .v{color:var(--fg); overflow-wrap:anywhere}
+  .dt-rows .v.id{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  /* The folder may take a second line: cut off, the part that tells
+     projects apart (the end) was the part missing. */
+  .dt-rows .v.path{font-family:Consolas,monospace; font-size:var(--text-s);
+    white-space:normal; overflow-wrap:anywhere}
   /* The line clamp sits on the inner element, not on the flex child:
      -webkit-box as a direct flex child stretches, and then the border line
      runs through half the panel. */
   .dt-quote{border-left:2px solid var(--border); padding-left:10px; flex:none}
-  .dt-quote .k{display:block; color:var(--muted); font-size:11.5px; margin-bottom:3px}
+  .dt-quote .k{display:block; color:var(--muted); font-size:var(--text-s); margin-bottom:3px}
   .dt-quote .t{
     color:var(--fg); line-height:1.55; display:-webkit-box; -webkit-line-clamp:6;
     -webkit-box-orient:vertical; overflow:hidden;
   }
   /* ID as a normal row, shortened. A copy button of its own would be
      duplicate: the "ID" button is right below in the action row. */
-  .dt-rows .v.id{font-family:Consolas,monospace; font-size:11.5px; color:var(--muted)}
+  .dt-rows .v.id{font-family:Consolas,monospace; font-size:var(--text-s); color:var(--muted)}
   .actions{display:flex; flex-direction:column; gap:9px; flex:none}
   .actions .btn{width:100%; justify-content:center}
-  .actions .hint{color:var(--muted); font-size:12px; text-align:center; margin-top:2px}
+  .actions .hint{color:var(--muted); font-size:var(--text-s); text-align:center; margin-top:2px}
   /* Secondary actions side by side instead of stacked. */
   .iconrow{display:flex; gap:6px}
   .iconbtn{flex:1; display:flex; flex-direction:column; align-items:center; gap:4px;
     background:var(--surface2); border:1px solid var(--border); color:var(--fg);
-    border-radius:10px; padding:9px 4px 7px; cursor:pointer; font-family:inherit;
-    font-size:11px; letter-spacing:.02em; transition:border-color .12s, background .12s}
+    border-radius:var(--r-m); padding:9px 4px 7px; cursor:pointer; font-family:inherit;
+    font-size:var(--text-s); letter-spacing:.02em; transition:border-color var(--dur-fast), background var(--dur-fast)}
   .iconbtn svg{width:17px; height:17px}
   .iconbtn:hover:not(:disabled){border-color:var(--accent); background:var(--bg)}
   .iconbtn:disabled{opacity:.4; cursor:default}
@@ -5925,31 +6016,38 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
      content. It sits outside the views so it doesn't jump when switching. */
   .shortcutbar{display:flex; gap:16px; flex-wrap:wrap; align-items:center;
     padding:8px 18px 10px; border-top:1px solid var(--border);
-    color:var(--muted); font-size:11.5px}
+    color:var(--muted); font-size:var(--text-s)}
+  /* Smallest window with large text: the shortcuts make room, otherwise they
+     covered the button that opens the session. */
+  @container app (max-height:400px){ .shortcutbar{display:none} }
   .shortcutbar b{color:var(--fg); font-weight:600}
   .shortcutbar kbd{background:var(--surface2); border:1px solid var(--border);
-    border-bottom-width:2px; border-radius:5px; padding:1px 5px; margin-right:5px;
-    font-family:Consolas,monospace; font-size:10.5px; color:var(--fg)}
+    border-bottom-width:2px; border-radius:var(--r-s); padding:1px 5px; margin-right:5px;
+    font-family:Consolas,monospace; font-size:var(--text-s); color:var(--fg)}
 
   /* ---- Settings ---- */
   .settings{overflow-y:auto; flex:1; padding-right:6px}
+  /* On wide screens the cards stretched to 1900 px and a switch sat a metre
+     away from its label: the pages other than the session list keep a
+     readable width and sit in the middle. */
+  .view:not(#view-sessions){width:100%; max-width:1100px; margin-inline:auto}
   .card{
-    background:var(--surface); border:1px solid var(--border); border-radius:14px;
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--r-l);
     padding:18px 20px; margin-bottom:14px;
   }
-  .card h2{font-size:15px; margin-bottom:4px; display:flex; align-items:center; gap:10px}
+  .card h2{font-size:var(--text-l); margin-bottom:4px; display:flex; align-items:center; gap:10px}
   /* Icon chip in the card heading. Gives each card a silhouette of its own -
      before, there were twelve identical boxes one below the other and you had
      to read every heading to find your way. */
   .card h2 .ci{
-    flex:0 0 auto; width:28px; height:28px; border-radius:9px;
+    flex:0 0 auto; width:28px; height:28px; border-radius:var(--r-m);
     display:grid; place-items:center;
-    background:var(--bg); border:1px solid var(--border); color:var(--accent);
+    background:var(--bg); border:1px solid var(--border); color:var(--accent-icon);
   }
   .card h2 .ci svg{width:16px; height:16px; display:block}
   /* Section band: breaks the chain of cards into named groups. */
   .secthead{
-    font-size:11.5px; font-weight:700; letter-spacing:.09em; text-transform:uppercase;
+    font-size:var(--text-s); font-weight:700; letter-spacing:.09em; text-transform:uppercase;
     color:var(--muted); margin:22px 2px 10px; display:flex; align-items:center; gap:10px;
   }
   .secthead:first-child{margin-top:2px}
@@ -5960,32 +6058,36 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .jumpbar{display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px; padding-bottom:11px;
     border-bottom:1px solid var(--border)}
   .jumpbar button{background:transparent; border:1px solid transparent; color:var(--muted);
-    font-family:inherit; font-size:12px; font-weight:600; letter-spacing:.03em;
-    padding:5px 11px; border-radius:8px; cursor:pointer; transition:color .12s, background .12s}
+    font-family:inherit; font-size:var(--text-s); font-weight:600; letter-spacing:.03em;
+    padding:5px 11px; border-radius:var(--r-m); cursor:pointer; transition:color var(--dur-fast), background var(--dur-fast)}
   .jumpbar button:hover{color:var(--fg); background:var(--surface2)}
   .jumpbar button.active{color:var(--fg); background:var(--surface2);
     border-color:color-mix(in srgb, var(--accent) 45%, transparent)}
   .secthead::after{content:""; flex:1; height:1px; background:var(--border)}
-  .card .sub{color:var(--muted); font-size:13px; margin-bottom:14px}
+  .card .sub{color:var(--muted); font-size:var(--text-m); margin-bottom:14px}
   /* all input fields in cards dark (no white default field) */
   .card input[type=text], .card input[type=number]{
     background:var(--bg); border:1px solid var(--border); color:var(--fg);
-    border-radius:9px; padding:9px 12px; font-family:inherit; font-size:13.5px; outline:none}
+    border-radius:var(--r-m); padding:9px 12px; font-family:inherit; font-size:var(--text-m); outline:none}
   .card input[type=text]:focus, .card input[type=number]:focus{border-color:var(--accent)}
   .field{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
   .field input[type=text]{
     flex:1; min-width:240px; background:var(--bg); border:1px solid var(--border);
-    color:var(--fg); border-radius:10px; padding:11px 13px; font-family:inherit; font-size:13.5px;
+    color:var(--fg); border-radius:var(--r-m); padding:11px 13px; font-family:inherit; font-size:var(--text-m);
     outline:none;
   }
   .field input[type=text]:focus{border-color:var(--accent)}
-  .badge{padding:4px 11px; border-radius:20px; font-size:12px; font-weight:600}
-  .badge.ok{background:rgba(62,207,142,.16); color:#5fe0a6}
-  .badge.no{background:rgba(229,75,88,.16); color:#ff8088}
+  .badge{padding:4px 11px; border-radius:var(--r-pill); font-size:var(--text-s); font-weight:600}
+  .badge.ok{background:rgba(62,207,142,.16); color:var(--ok-text)}
+  .badge.no{background:rgba(229,75,88,.16); color:var(--err-text)}
+  .badge:not(.ok):not(.no):not(:empty){background:var(--surface2); color:var(--fg)}
   .row2{display:flex; align-items:center; justify-content:space-between; gap:14px; padding:9px 0}
   .row2 + .row2{border-top:1px solid var(--border)}
+  /* A setting row under a button row (Updates card) gets the same divider. */
+  .field + .row2{margin-top:12px; border-top:1px solid var(--border); padding-top:12px}
+  .card h2 + .lbl{margin-top:12px}
   .row2 .lbl{font-weight:600}
-  .row2 .desc{color:var(--muted); font-size:12.5px; margin-top:2px}
+  .row2 .desc{color:var(--muted); font-size:var(--text-m); margin-top:2px}
   /* Consequence notes. Descriptions may be in muted grey, but a sentence
      about a consequence that can't be undone gets lost in it - that one gets
      colour and a sign in front. */
@@ -5996,38 +6098,49 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
      across the full width was almost only empty space. */
   .limitbox{display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));
     gap:10px; margin:0}
-  .lcard{background:var(--bg); border:1px solid var(--border); border-radius:9px;
-    padding:8px 11px 9px}
+  .lcard{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-m);
+    padding:11px 13px 10px}
   .lcard .top{display:flex; align-items:baseline; gap:8px}
-  .lcard .num{font-size:17px; font-weight:700; color:var(--fg); line-height:1;
+  .lcard .num{font-size:var(--text-xl); font-weight:700; color:var(--fg); line-height:1;
     font-variant-numeric:tabular-nums}
-  .lcard .tag{margin-left:auto; font-size:10.5px; color:var(--muted);
-    background:var(--surface2); border-radius:999px; padding:2px 8px}
+  .lcard .tag{margin-left:auto; font-size:var(--text-s); color:var(--muted);
+    background:var(--surface2); border-radius:var(--r-pill); padding:2px 8px}
   .lcard .bar{height:5px; border-radius:3px; background:var(--surface2);
     margin:7px 0 5px; overflow:hidden}
   .lcard .bar i{display:block; height:100%; border-radius:3px; background:#3ecf8e;
     transition:width .4s ease}
   .lcard.mid .bar i{background:#ffb454}
   .lcard.hot .bar i{background:#ff6b6b}
-  .lcard .sub{font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums}
+  .lcard .sub{font-size:var(--text-s); color:var(--muted); font-variant-numeric:tabular-nums; margin:0}
   .lcard.hot{border-color:rgba(255,107,107,.38)}
-  .lcard.full .sub{color:#ff9a9a}
-  .limitbox .lempty{grid-column:1/-1; padding:10px 13px; border-radius:10px;
-    background:var(--bg); border:1px solid var(--border); font-size:12.5px}
+  .lcard.full .sub{color:var(--err-text)}
+  .limitbox .lempty{grid-column:1/-1; padding:10px 13px; border-radius:var(--r-m);
+    background:var(--bg); border:1px solid var(--border); font-size:var(--text-m)}
   .warnnote{display:flex; align-items:flex-start; gap:7px; margin-top:6px;
-    color:#ffc98a; font-size:12.5px; line-height:1.45}
-  .warnnote .ci{flex:none; margin-top:1px; color:#ffb454}
+    color:#ffc98a; font-size:var(--text-m); line-height:1.45}
+  .warnnote .ci{flex:none; margin-top:1px; color:var(--warn-text)}
   .warnnote .ci svg{width:14px; height:14px}
-  .btn.danger{border-color:rgba(255,107,107,.42); color:#ff9a9a}
-  .btn.danger:hover{background:rgba(255,107,107,.14); border-color:#ff6b6b; color:#ffbdbd}
+  .btn.danger{border-color:rgba(255,107,107,.42); color:var(--err-text)}
+  .btn.danger:hover{background:rgba(255,107,107,.14); border-color:#ff6b6b; color:var(--err-text)}
 
   /* Toggle */
-  .toggle{width:46px; height:26px; border-radius:20px; background:var(--surface2);
-    position:relative; cursor:pointer; flex:none; transition:background .15s; border:1px solid var(--border)}
+  .toggle{width:46px; height:26px; border-radius:var(--r-pill); background:var(--surface2);
+    position:relative; cursor:pointer; flex:none; transition:background var(--dur-fast); border:1px solid var(--border)}
   .toggle.on{background:var(--accent); border-color:transparent}
   .toggle::after{content:""; position:absolute; top:2px; left:2px; width:20px; height:20px;
-    border-radius:50%; background:#fff; transition:left .15s}
+    border-radius:50%; background:#fff; transition:left var(--dur-fast)}
   .toggle.on::after{left:22px}
+  /* Windows contrast themes replace all colours: switches, the selected row,
+     status dots and colour tiles would vanish without these. */
+  @media (forced-colors: active){
+    .toggle{border:1px solid CanvasText}
+    .toggle::after{background:CanvasText; forced-color-adjust:none}
+    .toggle.on{background:Highlight; forced-color-adjust:none}
+    .toggle.on::after{background:HighlightText}
+    .row.sel{outline:2px solid Highlight; outline-offset:-2px}
+    .dot, .sw, .ob-sw, .ba-fc, .lcard .bar i, .batt .fill{forced-color-adjust:none}
+    .tab.active::after, .ob-dots i.on{background:Highlight; forced-color-adjust:none}
+  }
 
   /* Status dot in front of a state line. Size and spacing are matched to the
      .desc line so it sits on the middle of the text. */
@@ -6043,8 +6156,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* Charge level as a small battery instead of appended text. The colour
      carries the message, the number only confirms it. */
   .batt{display:inline-flex; align-items:center; gap:6px; margin-left:9px;
-    padding:2px 8px 2px 6px; border-radius:999px; background:var(--bg);
-    border:1px solid var(--border); font-size:11px; line-height:1;
+    padding:2px 8px 2px 6px; border-radius:var(--r-pill); background:var(--bg);
+    border:1px solid var(--border); font-size:var(--text-s); line-height:1;
     font-variant-numeric:tabular-nums; vertical-align:middle}
   .batt .cell{position:relative; width:20px; height:10px; border:1.5px solid currentColor;
     border-radius:3px; flex:none}
@@ -6053,10 +6166,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .batt .fill{position:absolute; left:1px; top:1px; bottom:1px; min-width:1px;
     border-radius:1px; background:currentColor}
   .batt .pct{color:var(--fg)}
-  .batt.ok{color:#3ecf8e}
-  .batt.mid{color:#ffb454}
-  .batt.low{color:#ff6b6b}
-  .batt.chg{color:#3ecf8e}
+  .batt.ok{color:var(--ok-text)}
+  .batt.mid{color:var(--warn-text)}
+  .batt.low{color:var(--err-text)}
+  .batt.chg{color:var(--ok-text)}
   .batt .bolt{width:12px; height:12px; fill:currentColor; margin-left:-2px}
   .batt.low .cell{animation:battpulse 1.6s ease-in-out infinite}
   @keyframes battpulse{0%,100%{opacity:1} 50%{opacity:.45}}
@@ -6066,31 +6179,33 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* The tiles looked like decoration. Scaling by 10% alone isn't noticeable
      at 30 px - only ring + shadow show that you can click. The ring is
      outside (box-shadow) so the colour area itself stays unchanged and can
-     still be judged. */
-  .sw{width:30px; height:30px; border-radius:9px; cursor:pointer; border:2px solid transparent;
-    transition:transform .13s ease, box-shadow .13s ease}
+     still be judged. A faint outline keeps dark tiles visible on dark cards. */
+  .sw{width:30px; height:30px; border-radius:var(--r-m); cursor:pointer; border:2px solid transparent;
+    outline:1px solid color-mix(in srgb, var(--fg) 16%, transparent); outline-offset:-1px;
+    transition:transform var(--dur-fast) ease, box-shadow var(--dur-fast) ease}
   .sw:hover{transform:scale(1.18);
-    box-shadow:0 0 0 2px rgba(255,255,255,.45), 0 5px 16px rgba(0,0,0,.5)}
+    box-shadow:0 0 0 2px var(--ring), 0 5px 16px rgba(0,0,0,.35)}
   .sw:active{transform:scale(1.04); transition-duration:.05s}
-  .sw.active{border-color:#fff}
-  .sw.active:hover{box-shadow:0 0 0 3px rgba(255,255,255,.3), 0 5px 16px rgba(0,0,0,.5)}
+  .sw.active{border-color:var(--ring-strong)}
+  .sw.active:hover{box-shadow:0 0 0 3px var(--ring), 0 5px 16px rgba(0,0,0,.35)}
 
   select.sel-input{
     background:var(--bg); border:1px solid var(--border); color:var(--fg);
-    border-radius:10px; padding:10px 12px; font-family:inherit; font-size:13.5px; outline:none; cursor:pointer;
+    border-radius:var(--r-m); padding:10px 12px; font-family:inherit; font-size:var(--text-m); outline:none; cursor:pointer;
   }
   .hiddenlist{list-style:none; margin-top:8px}
   .hiddenlist li{display:flex; align-items:center; gap:10px; padding:9px 12px;
-    background:var(--bg); border:1px solid var(--border); border-radius:10px; margin-bottom:7px;
-    font-family:Consolas,monospace; font-size:12.5px}
-  .hiddenlist li .x{margin-left:auto; cursor:pointer; color:var(--muted); padding:2px 8px; border-radius:7px}
-  .hiddenlist li .x:hover{background:#e54b58; color:#fff}
+    background:var(--bg); border:1px solid var(--border); border-radius:var(--r-m); margin-bottom:7px;
+    font-family:Consolas,monospace; font-size:var(--text-m)}
+  /* "Show again" instead of a red cross: nothing is deleted. */
+  .hiddenlist li .pfad{min-width:0; overflow-wrap:anywhere}
+  .hiddenlist li .btn{margin-left:auto; flex:none}
   .hiddenlist .none{color:var(--muted); font-family:inherit; justify-content:center}
 
   /* Scrollbar */
   ::-webkit-scrollbar{width:11px; height:11px}
-  ::-webkit-scrollbar-track{background:transparent}
-  ::-webkit-scrollbar-thumb{background:var(--surface2); border-radius:8px; border:3px solid var(--bg)}
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--surface2); border-radius:var(--r-m); border:3px solid var(--bg)}
   ::-webkit-scrollbar-thumb:hover{background:#2c3450}
 
   /* Onboarding */
@@ -6099,26 +6214,28 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .onboard.show{display:grid; animation:obfade .3s ease}
   @keyframes obfade{from{opacity:0}to{opacity:1}}
   .ob-card{width:460px; max-width:88vw; background:var(--surface); border:1px solid var(--border);
-    border-radius:20px; padding:30px 32px 24px; text-align:center;
+    border-radius:var(--r-l); padding:30px 32px 24px; text-align:center;
     box-shadow:0 30px 80px rgba(0,0,0,.6)}
   .ob-logo{width:72px; height:72px; margin-bottom:14px}
-  .ob-step h2{font-size:23px; font-weight:700; margin-bottom:10px}
-  .ob-step p{color:var(--muted); font-size:14px; line-height:1.6; margin-bottom:6px}
-  .ob-swatches{display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin-top:20px}
-  .ob-sw{width:42px; height:42px; border-radius:12px; cursor:pointer; border:3px solid transparent;
-    transition:transform .1s}
+  .ob-step h2{font-size:var(--text-xl); font-weight:700; margin-bottom:10px}
+  .ob-step p{color:var(--muted); font-size:var(--text-m); line-height:1.6; margin-bottom:6px}
+  /* Ten colours as two even rows of five. */
+  .ob-swatches{display:grid; grid-template-columns:repeat(5, 42px); gap:12px; justify-content:center; margin-top:12px}
+  .ob-hint{margin-top:18px; color:var(--muted); font-size:var(--text-s)}
+  .ob-sw{width:42px; height:42px; border-radius:var(--r-m); cursor:pointer; border:3px solid transparent;
+    transition:transform var(--dur-fast)}
   .ob-sw:hover{transform:scale(1.12)}
-  .ob-sw.active{border-color:#fff; transform:scale(1.12)}
+  .ob-sw.active{border-color:var(--ring-strong); transform:scale(1.12)}
   .ob-line{display:flex; align-items:center; justify-content:space-between; gap:14px;
     text-align:left; background:var(--bg); border:1px solid var(--border);
-    border-radius:12px; padding:14px 16px; margin-top:18px}
+    border-radius:var(--r-m); padding:14px 16px; margin-top:18px}
   .ob-lbl{font-weight:600}
-  .ob-desc{color:var(--muted); font-size:12.5px; margin-top:2px}
-  .ob-folder{margin-top:14px; color:var(--muted); font-size:12.5px; text-align:left;
-    background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:12px 16px;
+  .ob-desc{color:var(--muted); font-size:var(--text-m); margin-top:2px}
+  .ob-folder{margin-top:14px; color:var(--muted); font-size:var(--text-m); text-align:left;
+    background:var(--bg); border:1px solid var(--border); border-radius:var(--r-m); padding:12px 16px;
     word-break:break-all}
   .ob-list{text-align:left; background:var(--bg); border:1px solid var(--border);
-    border-radius:12px; padding:12px 14px; margin-top:14px; font-size:13px; max-height:260px;
+    border-radius:var(--r-m); padding:12px 14px; margin-top:14px; font-size:var(--text-m); max-height:260px;
     overflow-y:auto}
   .ob-list .row{display:grid; grid-template-columns:110px 1fr; gap:10px; padding:7px 4px;
     border-bottom:1px dashed var(--border)}
@@ -6126,52 +6243,75 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ob-list .k{color:var(--fg); font-weight:600}
   .ob-list .v{color:var(--muted); line-height:1.45}
   .ob-list kbd{display:inline-block; background:var(--surface2); border:1px solid var(--border);
-    border-radius:5px; padding:1px 6px; font-size:11px; font-family:inherit; color:var(--fg)}
+    border-radius:var(--r-s); padding:1px 6px; font-size:var(--text-s); font-family:inherit; color:var(--fg)}
   .ob-dots{display:flex; gap:8px; justify-content:center; margin:24px 0 18px}
-  .ob-dots i{width:8px; height:8px; border-radius:50%; background:var(--surface2); transition:all .2s}
-  .ob-dots i.on{background:var(--accent); width:22px; border-radius:5px}
+  .ob-dots i{width:8px; height:8px; border-radius:50%; background:var(--surface2); transition:all var(--dur)}
+  .ob-dots i.on{background:var(--accent); width:22px; border-radius:var(--r-s)}
   .ob-nav{display:flex; gap:10px; justify-content:space-between}
   .ob-nav .btn{flex:1; justify-content:center}
 
   /* Toast (instead of a native alert box) */
-  .toast{position:fixed; left:50%; bottom:26px; transform:translate(-50%,20px);
+  /* Above the shortcut bar, which is on every tab. */
+  .toast{position:fixed; left:50%; bottom:52px; transform:translate(-50%,20px);
     background:var(--surface2); color:var(--fg); border:1px solid var(--border);
-    border-radius:11px; padding:11px 18px; font-size:13.5px; font-weight:600;
+    border-radius:var(--r-m); padding:11px 18px; font-size:var(--text-m); font-weight:600;
     box-shadow:0 8px 30px rgba(0,0,0,.5); opacity:0; pointer-events:none;
-    transition:opacity .2s, transform .2s; z-index:80; max-width:80%}
+    transition:opacity var(--dur), transform var(--dur); z-index:80; max-width:80%}
   .toast.show{opacity:1; transform:translate(-50%,0)}
+  .toast.has-action{display:flex; align-items:center; gap:14px}
+  .toast.has-action.show{pointer-events:auto}
+  /* Right-click menu on a session row. */
+  .ctxmenu{position:fixed; z-index:90; min-width:200px; padding:5px;
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--r-m);
+    box-shadow:0 10px 30px rgba(0,0,0,.45); display:none}
+  .ctxmenu.show{display:block}
+  .ctxmenu button{display:flex; justify-content:space-between; gap:18px; width:100%;
+    background:none; border:none; color:var(--fg); font:inherit; font-size:var(--text-m);
+    padding:8px 11px; border-radius:var(--r-s); cursor:pointer; text-align:left}
+  .ctxmenu button:hover, .ctxmenu button:focus-visible{background:var(--surface2); outline:none}
+  .ctxmenu button kbd{color:var(--muted); font-family:inherit; font-size:var(--text-s)}
+  .ctxmenu hr{border:none; border-top:1px solid var(--border); margin:4px 2px}
 
   /* Popover (colour) */
   .overlay{position:fixed; inset:0; background:rgba(0,0,0,.5); display:none;
     align-items:center; justify-content:center; z-index:50}
   .overlay.show{display:flex}
-  .pop{background:var(--surface); border:1px solid var(--border); border-radius:16px;
-    padding:20px 22px; width:340px; box-shadow:0 20px 60px rgba(0,0,0,.5)}
-  .pop h3{font-size:15px; margin-bottom:14px}
+  .pop:focus{outline:none}
+  .pop{background:var(--surface); border:1px solid var(--border); border-radius:var(--r-l);
+    padding:20px 22px; width:440px; max-width:calc(100vw - 32px); box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .pop h3{font-size:var(--text-l); margin-bottom:14px}
   .pop .swatches{margin-bottom:16px}
-  .pop .actions2{display:flex; gap:9px; justify-content:flex-end}
+  /* German labels are longer: the row wraps instead of running out of the
+     dialog, and a reset button ("Keine", "Standard-Titel") sits on the left. */
+  .pop .actions2{display:flex; gap:9px; justify-content:flex-end; flex-wrap:wrap}
+  .pop .actions2 .btn.reset{margin-right:auto}
+  .pop .actions2 .btn{white-space:nowrap}
+  /* Body text of a dialog: muted, with room between paragraphs and before
+     the buttons. Unstyled it ran in full white straight into the buttons. */
+  .pop .sub{color:var(--muted); font-size:var(--text-m); line-height:1.55; margin-bottom:10px}
+  .pop .sub + .actions2, .pop .sub[hidden] + .actions2{margin-top:18px}
   .modal-input{width:100%; background:var(--bg); border:1px solid var(--border); color:var(--fg);
-    border-radius:10px; padding:11px 13px; font-family:inherit; font-size:14px; outline:none; margin-bottom:16px}
+    border-radius:var(--r-m); padding:11px 13px; font-family:inherit; font-size:var(--text-m); outline:none; margin-bottom:16px}
   .modal-input:focus{border-color:var(--accent)}
 
   /* custom colour picker */
   .cpick{margin:14px 0 16px}
-  .cp-sv{position:relative; width:100%; height:132px; border-radius:11px; overflow:hidden;
+  .cp-sv{position:relative; width:100%; height:132px; border-radius:var(--r-m); overflow:hidden;
     cursor:crosshair; touch-action:none}
   .cp-sv-white,.cp-sv-black{position:absolute; inset:0; pointer-events:none}
   .cp-sv-white{background:linear-gradient(90deg,#fff,rgba(255,255,255,0))}
   .cp-sv-black{background:linear-gradient(0deg,#000,rgba(0,0,0,0))}
   .cp-sv-dot{position:absolute; width:15px; height:15px; border-radius:50%; border:2px solid #fff;
     box-shadow:0 0 0 1.5px rgba(0,0,0,.45); transform:translate(-50%,-50%); pointer-events:none}
-  .cp-hue{-webkit-appearance:none; appearance:none; width:100%; height:14px; border-radius:8px;
+  .cp-hue{-webkit-appearance:none; appearance:none; width:100%; height:14px; border-radius:var(--r-m);
     margin:14px 0 0; outline:none; cursor:pointer;
     background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
   .cp-hue::-webkit-slider-thumb{-webkit-appearance:none; width:18px; height:18px; border-radius:50%;
     background:#fff; border:2px solid rgba(0,0,0,.35); cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.5)}
   .cp-foot{display:flex; align-items:center; gap:10px; margin-top:13px}
-  .cp-prev{width:36px; height:36px; border-radius:9px; border:1px solid var(--border); flex:none}
+  .cp-prev{width:36px; height:36px; border-radius:var(--r-m); border:1px solid var(--border); flex:none}
   .cp-hex{flex:1; background:var(--bg); border:1px solid var(--border); color:var(--fg);
-    border-radius:9px; padding:9px 12px; font-family:Consolas,monospace; font-size:14px; outline:none}
+    border-radius:var(--r-m); padding:9px 12px; font-family:Consolas,monospace; font-size:var(--text-m); outline:none}
   .cp-hex:focus{border-color:var(--accent)}
 
   /* ---- Buddy-Tab ---- */
@@ -6183,65 +6323,89 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .buddy-hp{width:40px; height:40px; image-rendering:pixelated}
   .ba-headline{display:flex; align-items:flex-start; gap:22px; justify-content:space-between}
   .ba-headline > div:first-child{flex:1}
-  /* Everything below the main switch. If the buddy is off it stays visible
-     (you should see what to expect), but clearly toned down and not usable -
-     otherwise you'd turn knobs that do nothing. */
-  .ba-sub{transition:opacity .18s ease}
-  .ba-sub.off{opacity:.38; filter:grayscale(.75); pointer-events:none}
+  .ba-headline .sub{margin-bottom:0}
+  /* Store: plugin cards with their actions on the right. */
+  .store-intro{display:flex; gap:12px; align-items:baseline; flex-wrap:wrap;
+    color:var(--muted); margin:0 2px 14px}
+  .linkbtn{background:none; border:none; padding:0; color:var(--accent-text);
+    font:inherit; cursor:pointer}
+  .linkbtn:hover{text-decoration:underline}
+  .store-row{display:flex; gap:18px; align-items:flex-start}
+  .store-text{flex:1; min-width:0}
+  .store-text .sub{margin-bottom:8px}
+  .store-text .desc{color:var(--muted); font-size:12.5px; margin-top:2px}
+  .store-act{display:flex; gap:10px; align-items:center; flex:none}
+
+  /* When and where the buddy shows. With the buddy off these settings do
+     nothing, so they are left out: dimmed they were unreadable (below WCAG
+     AA) and still took the whole page. The animations stay as a gallery;
+     playing one on the desktop needs the buddy on. */
+  .ba-sub.off{display:none}
   .ba-off-hint{display:none; align-items:center; gap:10px; margin:0 0 14px;
-    padding:11px 14px; border-radius:10px;
+    padding:11px 14px; border-radius:var(--r-m);
     background:color-mix(in srgb, var(--accent) 10%, transparent);
     border:1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-    color:var(--text); font-size:13px}
+    color:var(--fg); font-size:var(--text-m)}
   .ba-off-hint.show{display:flex}
+  .ba-off-hint .ci{flex:none; display:grid; color:var(--accent-icon)}
+  .ba-off-hint .ci svg{width:17px; height:17px; display:block}
   .ba-toggle{display:flex; flex-direction:column; align-items:center; gap:6px}
-  .ba-toggle-lbl{font-size:12px; color:var(--muted); letter-spacing:.02em}
+  .ba-toggle-lbl{font-size:var(--text-s); color:var(--muted); letter-spacing:.02em}
   .ba-vis{display:flex; flex-direction:column; gap:10px; margin-bottom:12px}
-  .ba-radio{display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none; font-size:14px}
+  .ba-radio{display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none; font-size:var(--text-m)}
   .ba-radio input{accent-color:var(--accent); width:16px; height:16px}
-  .ba-radio .ba-dim{color:var(--muted); font-style:normal; font-size:12px}
-  .ba-radio .ba-dim code{background:var(--bg); padding:1px 6px; border-radius:4px; border:1px solid var(--border); font-family:Consolas,monospace}
-  .ba-window{display:flex; gap:9px; margin-top:6px; transition:opacity .15s}
-  .ba-window.disabled{opacity:.4; pointer-events:none}
+  .ba-radio .ba-dim{color:var(--muted); font-style:normal; font-size:var(--text-s)}
+  .ba-radio .ba-dim code{background:var(--bg); padding:1px 6px; border-radius:var(--r-s); border:1px solid var(--border); font-family:Consolas,monospace}
+  .ba-window-box{margin-left:26px}
+  .ba-window{display:flex; gap:9px; margin-top:6px; transition:opacity var(--dur-fast)}
   .ba-window input{flex:1; background:var(--bg); border:1px solid var(--border); color:var(--fg);
-    border-radius:9px; padding:9px 12px; font-family:inherit; font-size:13.5px; outline:none}
+    border-radius:var(--r-m); padding:9px 12px; font-family:inherit; font-size:var(--text-m); outline:none}
   .ba-window input:focus{border-color:var(--accent)}
-  .ba-hint{color:var(--muted); font-size:12px; margin-top:8px}
+  .ba-hint{color:var(--muted); font-size:var(--text-s); margin-top:8px}
   .ba-slider{display:flex; flex-direction:column; gap:6px; margin:12px 0}
-  .ba-slider label{font-size:13px; color:var(--muted); display:flex; justify-content:space-between}
+  .ba-slider label{font-size:var(--text-m); color:var(--muted); display:flex; justify-content:space-between}
   .ba-slider .ba-val{color:var(--fg); font-family:Consolas,monospace}
-  .ba-slider input[type=range]{width:100%; accent-color:var(--accent)}
+  /* Drawn by hand: the native slider got a near-black track on light
+     backgrounds. --p is the filled part, kept up to date by rangeFill(). */
+  .ba-slider input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:6px;
+    border-radius:var(--r-pill); margin:6px 0; cursor:pointer;
+    background:linear-gradient(to right, var(--accent) var(--p,50%), var(--surface2) var(--p,50%))}
+  .ba-slider input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:18px; height:18px;
+    border-radius:50%; background:var(--accent); border:3px solid var(--surface);
+    box-shadow:0 0 0 1px var(--border)}
+  .ba-slider input[type=range]:focus-visible{outline:2px solid var(--accent-icon); outline-offset:4px}
   .ba-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(94px, 1fr)); gap:10px;
     margin-top:8px}
-  .ba-cell{background:var(--bg); border:1px solid var(--border); border-radius:10px;
-    padding:8px; text-align:center; cursor:pointer; transition:transform .08s, border-color .12s}
+  .ba-cell{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-m);
+    padding:8px; text-align:center; cursor:pointer; transition:transform var(--dur-fast), border-color var(--dur-fast)}
   .ba-cell:hover{transform:translateY(-1px); border-color:var(--accent)}
   .ba-cell.active{border-color:var(--accent); box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent)}
   .ba-cell img{width:80px; height:80px; image-rendering:pixelated; image-rendering:crisp-edges;
-    display:block; margin:0 auto; border-radius:6px; background:#14100e}
-  .ba-name{font-size:11px; color:var(--muted); margin-top:6px; text-transform:lowercase; letter-spacing:.02em}
+    display:block; margin:0 auto; border-radius:var(--r-s); background:#14100e}
+  .ba-name{font-size:var(--text-s); color:color-mix(in srgb, var(--fg) 78%, transparent); margin-top:6px; letter-spacing:.02em}
   .ba-actions{display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:14px}
-  .ba-party{display:flex; align-items:center; gap:10px; font-size:13.5px; color:var(--muted)}
-  .ba-wlist{overflow:auto; max-height:50vh; border:1px solid var(--border); border-radius:10px;
+  .ba-party-row{margin-top:14px; border-top:1px solid var(--border); padding-top:12px}
+  .ba-wlist{overflow:auto; max-height:50vh; border:1px solid var(--border); border-radius:var(--r-m);
     background:var(--bg); margin-bottom:12px}
   .ba-wlist-row{padding:9px 12px; cursor:pointer; border-bottom:1px solid var(--border);
-    font-size:13.5px; color:var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+    font-size:var(--text-m); color:var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .ba-wlist-row:last-child{border-bottom:none}
   .ba-wlist-row:hover{background:var(--surface2)}
   .ba-anchor-row{margin:14px 0 8px; display:flex; align-items:center; gap:16px; flex-wrap:wrap}
-  .ba-anchor-lbl{font-size:13px; color:var(--muted); min-width:100px}
+  .ba-anchor-lbl{font-size:var(--text-m); color:var(--muted); min-width:140px}
+  .ba-monitor-tabs:empty{display:none}
   .ba-monitor-tabs{display:flex; gap:6px; flex-wrap:wrap}
-  .ba-monitor-tab{background:var(--bg); border:1px solid var(--border); border-radius:7px;
-    padding:6px 10px; font-size:12px; color:var(--muted); cursor:pointer; font-family:inherit;
-    transition:all .1s}
+  .ba-monitor-tab{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-s);
+    padding:6px 10px; font-size:var(--text-s); color:var(--muted); cursor:pointer; font-family:inherit;
+    transition:all var(--dur-fast)}
   .ba-monitor-tab:hover{border-color:var(--accent); color:var(--fg)}
-  .ba-monitor-tab.active{background:var(--accent); color:#fff; border-color:transparent}
-  .ba-anchor-grid{display:grid; grid-template-columns:repeat(3, 26px);
-    grid-template-rows:repeat(3, 22px); gap:3px}
-  .ba-anchor{background:var(--bg); border:1px solid var(--border); border-radius:6px;
-    cursor:pointer; padding:0; position:relative; transition:all .1s}
+  .ba-monitor-tab.active{background:var(--accent); color:var(--on-accent); border-color:transparent}
+  .ba-anchor-grid{display:grid; grid-template-columns:repeat(3, 36px);
+    grid-template-rows:repeat(3, 28px); gap:4px}
+  .ba-anchor{background:var(--bg); border:1px solid var(--border); border-radius:var(--r-s);
+    cursor:pointer; padding:0; position:relative; transition:all var(--dur-fast)}
   .ba-anchor::after{content:""; position:absolute; width:8px; height:8px; border-radius:2px;
-    background:var(--muted); top:50%; left:50%; transform:translate(-50%,-50%); transition:background .1s}
+    background:var(--muted); top:50%; left:50%; transform:translate(-50%,-50%); transition:background var(--dur-fast)}
   .ba-anchor:hover{border-color:var(--accent)}
   .ba-anchor:hover::after{background:var(--accent)}
   .ba-anchor:nth-child(1)::after{left:16%; top:16%; transform:none}
@@ -6253,29 +6417,27 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ba-anchor:nth-child(7)::after{left:16%; top:auto; bottom:16%; transform:none}
   .ba-anchor:nth-child(8)::after{left:50%; top:auto; bottom:16%; transform:translate(-50%,0)}
   .ba-anchor:nth-child(9)::after{left:auto; right:16%; top:auto; bottom:16%; transform:none}
-  .ba-pos-hint{color:var(--muted); font-size:12.5px}
-  .ba-pos-hint code{background:var(--bg); padding:2px 8px; border-radius:5px; border:1px solid var(--border); color:var(--fg)}
   .ba-frame-row{display:flex; align-items:center; gap:20px; margin:14px 0 6px; flex-wrap:wrap}
   .ba-frame-styles{display:flex; align-items:center; gap:8px}
-  .ba-frame-lbl{font-size:13.5px; color:var(--fg); margin-right:4px}
-  .ba-style{background:var(--bg); border:1px solid var(--border); color:var(--fg); border-radius:7px;
-    padding:6px 12px; font-family:inherit; font-size:13px; cursor:pointer; transition:all .1s}
+  .ba-frame-lbl{font-size:var(--text-m); color:var(--muted); min-width:140px; margin-right:8px}
+  .ba-style{background:var(--bg); border:1px solid var(--border); color:var(--fg); border-radius:var(--r-s);
+    padding:6px 12px; font-family:inherit; font-size:var(--text-m); cursor:pointer; transition:all var(--dur-fast)}
   .ba-style:hover{border-color:var(--accent)}
-  .ba-style.active{background:var(--accent); color:#fff; border-color:transparent}
-  .ba-frame-colors{display:flex; gap:6px; transition:opacity .15s}
-  .ba-frame-colors.dim{opacity:.35; pointer-events:none}
-  .ba-fc{width:22px; height:22px; border-radius:6px; cursor:pointer; border:2px solid transparent;
-    transition:transform .13s ease, box-shadow .13s ease}
+  .ba-style.active{background:var(--accent); color:var(--on-accent); border-color:transparent}
+  .ba-frame-colors{display:flex; gap:6px; transition:opacity var(--dur-fast)}
+  .ba-frame-colors[hidden]{display:none}
+  .ba-fc{width:22px; height:22px; border-radius:var(--r-s); cursor:pointer; border:2px solid transparent;
+    transition:transform var(--dur-fast) ease, box-shadow var(--dur-fast) ease}
   .ba-fc:hover{transform:scale(1.2);
     box-shadow:0 0 0 2px rgba(255,255,255,.45), 0 4px 12px rgba(0,0,0,.5)}
   .ba-fc:active{transform:scale(1.05); transition-duration:.05s}
   .ba-fc:hover{transform:scale(1.15)}
-  .ba-fc.active{border-color:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.4)}
-  .ba-frame-label{margin:6px 0 6px; transition:opacity .15s}
+  .ba-fc.active{border-color:var(--ring-strong); box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+  .ba-frame-label{margin:6px 0 6px; transition:opacity var(--dur-fast)}
   .ba-frame-label.hidden{display:none}
-  .ba-frame-label label{font-size:13px; color:var(--muted); display:flex; align-items:center; gap:10px}
+  .ba-frame-label label{font-size:var(--text-m); color:var(--muted); display:flex; align-items:center; gap:10px}
   .ba-frame-label input{background:var(--bg); border:1px solid var(--border); color:var(--fg);
-    border-radius:8px; padding:6px 10px; font-family:Consolas,monospace; font-size:13px;
+    border-radius:var(--r-m); padding:6px 10px; font-family:Consolas,monospace; font-size:var(--text-m);
     letter-spacing:.05em; outline:none; width:160px; text-transform:uppercase}
   .ba-frame-label input:focus{border-color:var(--accent)}
 </style>
@@ -6308,7 +6470,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   </svg>
 
   <!-- Tabs - content comes from VIEWS, see registerView() -->
-  <div class="tabs" id="tabs"></div>
+  <div class="tabs" id="tabs" role="tablist"></div>
 
   <!-- Update notice (only visible when an update is available) -->
   <div class="updatebar" id="updatebar">
@@ -6323,24 +6485,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="view active" id="view-sessions">
     <div class="head">
       <h1 class="titlewrap"><svg class="hlogo" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-        <g class="l-spin"><use href="#rays"/></g></svg><span><span class="g">Claude</span> Sessions</span></h1>
-      <div class="count" id="count"></div>
+        <g class="l-spin"><use href="#rays"/></g></svg><span>Sessions</span></h1>
+      <div class="count" id="count" aria-live="polite"></div>
     </div>
     <div class="searchbar">
       <label class="search">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-        <input id="search" placeholder="Suche nach Titel, Ordner, Inhalt …" autocomplete="off">
+        <input id="search" placeholder="Suche nach Titel, Ordner oder erster Frage …" autocomplete="off">
       </label>
       <button class="btn" onclick="doRefresh(this)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
-        Aktualisieren
+        Neu laden
       </button>
     </div>
 
     <div class="main">
       <div class="table">
         <div class="thead" id="thead"></div>
-        <div class="tbody" id="tbody"></div>
+        <div class="tbody" id="tbody" role="listbox" aria-label="Sessions" tabindex="0"><div class="empty"><div>Sessions werden geladen…</div></div></div>
       </div>
 
       <aside class="side">
@@ -6383,7 +6545,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <span class="hlogo" style="width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center">
           <img id="buddy-heading-preview" class="buddy-hp" alt="">
         </span>
-        <span><span class="g">Dein</span> Claude-Buddy</span>
+        <span>Buddy</span>
       </h1>
       <div class="count" id="buddy-status"></div>
     </div>
@@ -6424,7 +6586,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="shortcutbar" id="shortcutbar"></div>
 </div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="ctxmenu" id="ctxmenu" role="menu"></div>
 
 <!-- Onboarding (only at first start) -->
 <div class="onboard" id="onboard">
@@ -6432,58 +6595,29 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <svg class="ob-logo" viewBox="0 0 1024 1024"><g class="l-spin"><use href="#rays"/></g></svg>
 
     <div class="ob-step" data-step="0">
-      <h2 id="ob-title">Willkommen 👋</h2>
-      <p id="ob-intro">Dein Browser für alle lokalen Claude-Code-Sessions – durchsuchen, einfärben und per Klick wieder einsteigen. Lass uns kurz einrichten – dauert nur eine Minute.</p>
-    </div>
-
-    <div class="ob-step" data-step="1" hidden>
-      <h2>Wähle deine Farbe</h2>
-      <p>Die Akzentfarbe der Oberfläche. Du kannst sie später jederzeit in den Einstellungen ändern.</p>
+      <h2 id="ob-title">Willkommen</h2>
+      <p id="ob-intro">Hier findest du alle deine Claude-Code-Sessions. Doppelklick auf eine, und du bist wieder drin.</p>
+      <div class="ob-hint">Such dir eine Farbe aus – ändern kannst du sie später in den Einstellungen.</div>
       <div class="ob-swatches" id="ob-swatches"></div>
     </div>
 
+    <div class="ob-step" data-step="1" hidden>
+      <h2>Clawd auf deinem Desktop</h2>
+      <p>Ein kleiner Clawd zeigt auf dem Desktop, was Claude gerade macht – schreiben, nachdenken, auf dich warten. Einschalten kannst du ihn jederzeit im Tab „Buddy“.</p>
+      <!-- Offered right here, where it is explained, instead of sending
+           people to another tab later. -->
+      <div class="ob-line">
+        <div><div class="ob-lbl">Buddy jetzt einschalten</div>
+          <div class="ob-desc">Er taucht nur auf, solange Claude Code läuft.</div></div>
+        <div class="toggle" id="ob-buddy" onclick="obToggleBuddy(this)"></div>
+      </div>
+    </div>
+
     <div class="ob-step" data-step="2" hidden>
-      <h2>Die Spalten</h2>
-      <p>Das siehst du für jede Session. Alle Spalten kannst du in den Einstellungen ein-/ausblenden und die Reihenfolge ändern.</p>
-      <div class="ob-list">
-        <div class="row"><div class="k">Titel</div><div class="v">Automatisch erzeugte Kurzbeschreibung der Session – oder dein selbst vergebener Name.</div></div>
-        <div class="row"><div class="k">Ordner</div><div class="v">Das Arbeitsverzeichnis, in dem die Session gestartet wurde.</div></div>
-        <div class="row"><div class="k">Nachrichten</div><div class="v">Anzahl ausgetauschter Nachrichten – gute Anhaltszahl für den Umfang.</div></div>
-        <div class="row"><div class="k">Zuletzt aktiv</div><div class="v">Wann du zuletzt mit der Session gearbeitet hast (heute / gestern / Datum).</div></div>
-        <div class="row"><div class="k">Session-ID</div><div class="v">Interne ID (standardmäßig ausgeblendet). Praktisch zum Suchen.</div></div>
-        <div class="row"><div class="k">Erste Frage</div><div class="v">Deine allererste Nachricht der Session (standardmäßig ausgeblendet).</div></div>
-      </div>
-    </div>
-
-    <div class="ob-step" data-step="3" hidden>
-      <h2>So geht's schnell</h2>
-      <p>Die wichtigsten Handgriffe – der Rest ergibt sich beim Ausprobieren.</p>
-      <div class="ob-list">
-        <div class="row"><div class="k">Doppelklick</div><div class="v">Öffnet die Session direkt in Claude Code – der schnellste Weg zurück in ein Gespräch.</div></div>
-        <div class="row"><div class="k"><kbd>Enter</kbd></div><div class="v">Öffnet die aktuell markierte Session (wenn das Suchfeld nicht aktiv ist).</div></div>
-        <div class="row"><div class="k"><kbd>F2</kbd></div><div class="v">Session umbenennen – der Titel bleibt dauerhaft dein eigener.</div></div>
-        <div class="row"><div class="k">Rechtsklick</div><div class="v">Öffnet das Menü mit Farbe, Umbenennen und Ordner ausblenden.</div></div>
-        <div class="row"><div class="k">Suche</div><div class="v">Filtert live nach Titel, Ordner, ID oder erster Frage – auch mit mehreren Wörtern.</div></div>
-        <div class="row"><div class="k"><kbd>F11</kbd></div><div class="v">Vollbild an/aus.</div></div>
-      </div>
-    </div>
-
-    <div class="ob-step" data-step="4" hidden>
-      <h2>Neu: Dein Clawd-Buddy ✨</h2>
-      <p>Ein winziger animierter Clawd (20×20 Pixel) schwebt auf dem Desktop und zeigt, was gerade passiert – schreibt Claude gerade Code, denkt er nach, wurde ein Limit erreicht? Standardmäßig taucht er nur auf wenn Claude Code läuft, blendet sich weich rein und wieder aus.</p>
-      <div class="ob-list">
-        <div class="row"><div class="k">Aktivieren</div><div class="v">Tab „Buddy" → Toggle „An". Beim ersten Mal steht er in der Bildschirmmitte.</div></div>
-        <div class="row"><div class="k">Platzieren</div><div class="v">Ecken/Kanten per Schnellwahl (auf jedem Monitor) oder „Buddy platzieren…" für freies Ziehen mit Raster.</div></div>
-        <div class="row"><div class="k">Aussehen</div><div class="v">Größe 40–200 px, Deckkraft, optionaler Rahmen in deiner Wunschfarbe.</div></div>
-        <div class="row"><div class="k">Rechtsklick</div><div class="v">Rechtsklick oder Doppelklick auf den Buddy schickt ihn kurz weg – ausgeschaltet wird er dadurch nicht. Beim nächsten neuen Claude-Terminal ist er wieder da.</div></div>
-      </div>
-    </div>
-
-    <div class="ob-step" data-step="5" hidden>
       <h2>Fast geschafft</h2>
       <div class="ob-line">
         <div><div class="ob-lbl">Heimatordner ausblenden</div>
-          <div class="ob-desc">Sessions, die direkt in deinem Benutzerordner (<code>C:\Users\...</code>) laufen, verstecken. Standardmäßig aus – aktiviere es nur, wenn dich diese Sessions stören.</div></div>
+          <div class="ob-desc">Versteckt Sessions, die direkt in deinem Benutzerordner laufen statt in einem Projektordner. Standardmäßig aus – schalte es nur ein, wenn dich diese Sessions stören.</div></div>
         <div class="toggle" id="ob-home" onclick="obToggleHome(this)"></div>
       </div>
       <div class="ob-folder" id="ob-folder"></div>
@@ -6515,7 +6649,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       </div>
     </div>
     <div class="actions2">
-      <button class="btn" onclick="setColor('')">Keine</button>
+      <button class="btn reset" onclick="setColor('')">Keine</button>
       <button class="btn" onclick="closeOverlay('overlay-color')">Abbrechen</button>
       <button class="btn accent" onclick="setColor(cpHex())">Übernehmen</button>
     </div>
@@ -6527,7 +6661,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <h3>Titel ändern</h3>
     <input class="modal-input" id="rename-input" placeholder="Neuer Titel">
     <div class="actions2">
-      <button class="btn" onclick="resetTitle()" title="Umbenennung rückgängig – zeigt wieder den automatisch erzeugten Titel">Standard-Titel</button>
+      <button class="btn reset" onclick="resetTitle()" title="Umbenennung rückgängig – zeigt wieder den automatisch erzeugten Titel">Standard-Titel</button>
       <button class="btn" onclick="closeOverlay('overlay-rename')">Abbrechen</button>
       <button class="btn accent" onclick="saveRename()">Speichern</button>
     </div>
@@ -6646,8 +6780,9 @@ function translateDom(root){
   treffer.forEach(([n, kern])=>{
     n.nodeValue = n.nodeValue.replace(kern, I18N.table[kern]);
   });
-  root.querySelectorAll('[title],[placeholder]').forEach(el=>{
-    ['title','placeholder'].forEach(a=>{
+  root.querySelectorAll('[title],[placeholder],[aria-label]').forEach(el=>{
+    if(el.closest('[data-raw]')) return;    // session titles and paths stay as they are
+    ['title','placeholder','aria-label'].forEach(a=>{
       const v = el.getAttribute(a);
       if(v && I18N.table[v]) el.setAttribute(a, I18N.table[v]);
     });
@@ -6678,8 +6813,9 @@ function applyStaticT(){
     // icon in the markup suddenly stick to it.
     if(e.node){
       const kern = e.de.trim();
-      const uebersetzt = t(kern);
-      if(uebersetzt !== kern) e.node.nodeValue = e.de.replace(kern, uebersetzt);
+      // Always write: switching back to German has no table entry, and the
+      // English text would otherwise stay.
+      e.node.nodeValue = e.de.replace(kern, t(kern));
     }else if(e.el && e.de){
       e.el.setAttribute(e.attr, t(e.de));
     }
@@ -6745,7 +6881,9 @@ function colFr(grow){ const m=/([\d.]+fr)\)?$/.exec(grow||''); return m?m[1]:'1f
 function colTrack(c, filler){
   const min=COL_MIN[c.key]||60;
   const w=COLW_TEMP[c.key]||c.w;
-  if(c.key!==filler && w) return w+'px';
+  // The chosen width is a wish, not a must: in a narrower window the column
+  // gives way down to its minimum instead of pushing the last one out.
+  if(c.key!==filler && w) return `minmax(${min}px,${Math.max(min,w)}px)`;
   return `minmax(${min}px,${colFr(c.grow)})`;
 }
 function checkNarrow(){
@@ -6756,7 +6894,7 @@ function checkNarrow(){
     const belegt=cols.filter(c=>c.key!==f)
       .reduce((a,c)=>a+(COLW_TEMP[c.key]||c.w||COL_MIN[c.key]||60), 0);
     const room = f==='title' ? TITLE_ROOM : (COL_MIN[f]||60);
-    narrow = (tableW - 12 - belegt) < room;
+    narrow = (tableW - 33 - belegt) < room;
   }
   if(narrow===tableNarrow) return;
   tableNarrow=narrow;
@@ -6794,7 +6932,7 @@ function colDragStart(ev, key){
   const tg=colTarget(key); if(!tg) return;
   const th=document.querySelectorAll('#thead .th')[tg.idx]; if(!th) return;
   const tip=document.createElement('div'); tip.className='colw-tip'; document.body.appendChild(tip);
-  COLDRAG={...tg, x0:ev.clientX, w0:Math.round(th.getBoundingClientRect().width),
+  COLDRAG={...tg, x0:ev.clientX/zoomF(), w0:Math.round(th.getBoundingClientRect().width/zoomF()),
            w:0, moved:false, tip, grip:ev.currentTarget};
   COLDRAG.grip.classList.add('active');
   document.body.classList.add('col-resizing');
@@ -6803,14 +6941,14 @@ function colDragStart(ev, key){
 }
 function colDragMove(ev){
   const d=COLDRAG; if(!d) return;
-  const dx=ev.clientX-d.x0;
+  const dx=ev.clientX/zoomF()-d.x0;
   if(!d.moved && Math.abs(dx)<2) return;
   d.moved=true;
   d.w=Math.max(COL_MIN[d.key]||60, Math.round(d.w0 + d.sign*dx));
   COLW_TEMP={[d.key]: d.w};
   applyCols();
   d.tip.textContent=d.w+' px';
-  d.tip.style.left=(ev.clientX+14)+'px'; d.tip.style.top=(ev.clientY+16)+'px';
+  d.tip.style.left=(ev.clientX/zoomF()+14)+'px'; d.tip.style.top=(ev.clientY/zoomF()+16)+'px';
 }
 function colDragEnd(){
   const d=COLDRAG; COLDRAG=null;
@@ -6832,7 +6970,7 @@ function contentWidth(el, stopBefore){
   r.selectNodeContents(el);
   if(stopBefore) r.setEndBefore(stopBefore);
   const cs=getComputedStyle(el);
-  return r.getBoundingClientRect().width
+  return r.getBoundingClientRect().width/zoomF()
        + parseFloat(cs.paddingLeft||0) + parseFloat(cs.paddingRight||0);
 }
 function colFit(ev, key){
@@ -6855,14 +6993,40 @@ async function saveColWidth(key, w){
   checkNarrow();
   renderHead(); render();
 }
+// Search words, each one has to match (in any order). Shown marked in the
+// title, folder and first question, so it is clear why a row is there.
+function searchTerms(){
+  return document.getElementById('search').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+}
+function marked(text){
+  text=String(text==null?'':text);
+  const terms=searchTerms();
+  if(!terms.length) return esc(text);
+  // Find the matches in the plain text and escape the pieces between them,
+  // so a search word can never land inside an HTML entity.
+  const low=text.toLowerCase(), hits=[];
+  terms.forEach(w=>{ let i=0; while((i=low.indexOf(w,i))>=0){ hits.push([i,i+w.length]); i+=w.length; } });
+  if(!hits.length) return esc(text);
+  hits.sort((a,b)=>a[0]-b[0]);
+  let out='', pos=0;
+  for(const [a,b] of hits){
+    if(b<=pos) continue;
+    const start=Math.max(a,pos);
+    out+=esc(text.slice(pos,start))+'<mark>'+esc(text.slice(start,b))+'</mark>';
+    pos=b;
+  }
+  return out+esc(text.slice(pos));
+}
 function cellHtml(s,key){
   switch(key){
-    case 'title':   return `<div class="cell title">${esc(s.display_title)}</div>`;
-    case 'project': return `<div class="cell dim">${esc(s.cwd||s.project)}</div>`;
-    case 'msgs':    return `<div class="cell"><span class="ic">${SVG_MSG}${s.total_msgs} <span class="dim">(${s.user_msgs}/${s.assistant_msgs})</span></span></div>`;
-    case 'when':    return `<div class="cell"><span class="ic">${SVG_CAL}${esc(s.when)}</span></div>`;
+    // Full text on hover: titles and folders are cut off in a narrow column.
+    case 'title':   return `<div class="cell title" title="${esc(s.display_title)}">${marked(s.display_title)}</div>`;
+    case 'project': return `<div class="cell dim" title="${esc(s.cwd||s.project)}">${marked(s.cwd||s.project)}</div>`;
+    // "45 (14/31)" alone didn't say what the two numbers in brackets are.
+    case 'msgs':    return `<div class="cell" title="${esc(t('{du} von dir · {claude} von Claude', {du: s.user_msgs, claude: s.assistant_msgs}))}"><span class="ic">${SVG_MSG}${s.total_msgs} <span class="dim">(${s.user_msgs}/${s.assistant_msgs})</span></span></div>`;
+    case 'when':    return `<div class="cell" title="${esc(fmtWann(s.mtime))}"><span class="ic">${SVG_CAL}${esc(s.when)}</span></div>`;
     case 'id':      return `<div class="cell dim mono">${esc(s.id)}</div>`;
-    case 'first':   return `<div class="cell dim">${esc(s.first_user||'—')}</div>`;
+    case 'first':   return `<div class="cell dim" title="${esc(s.first_user||'')}">${s.first_user ? marked(s.first_user) : '—'}</div>`;
   }
   return '<div class="cell"></div>';
 }
@@ -6873,7 +7037,33 @@ let STATE = null, sessions = [], selected = null;
 let sortCol = "when", sortRev = true;
 let api = window.pywebview ? window.pywebview.api : null;
 
-function lum(hex){const h=hex.replace('#','');const r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);return .299*r+.587*g+.114*b;}
+// Text colour on a coloured background: whichever of white and near-black
+// has the higher WCAG contrast (a plain brightness cut put white on light blue).
+// "73 %" in German, "73%" in English (no-break space: never split).
+function pctText(n){ return n + (I18N.lang === 'en' ? '%' : '\u00a0%'); }
+// Text size: the whole page is zoomed, so spacing grows with the text. The
+// narrow session layout reacts to it through a container query.
+function zoomF(){ return parseFloat(document.documentElement.style.zoom) || 1; }
+function applyTextScale(v){
+  v = [100,115,130].includes(+v) ? +v : 100;
+  document.documentElement.style.zoom = v === 100 ? '' : String(v/100);
+}
+async function setTextScale(v){
+  applyTextScale(v);
+  ingest(await api.update_setting('text_scale', v));
+  renderSettings();
+}
+function rangeFill(el){
+  const p = (el.value - el.min) / (el.max - el.min) * 100;
+  el.style.setProperty('--p', p + '%');
+}
+function textOn(hex){
+  const h=(hex||'').replace('#','');
+  if(!/^[0-9a-f]{6}$/i.test(h)) return '#ffffff';
+  const l=x=>{x/=255; return x<=0.03928 ? x/12.92 : Math.pow((x+0.055)/1.055, 2.4);};
+  const L=0.2126*l(parseInt(h.substr(0,2),16))+0.7152*l(parseInt(h.substr(2,2),16))+0.0722*l(parseInt(h.substr(4,2),16));
+  return 1.05/(L+0.05) >= (L+0.05)/0.0565 ? '#ffffff' : '#10101a';
+}
 function esc(s){return (s||'').replace(/[&<>"'`]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[c]));}
 
 // Icons for the card headings. Deliberately inline and stroke-based: the app
@@ -6922,12 +7112,51 @@ const BG_TONES=[
   {key:'violet',name:'Violett', base:'#3f3556'},
   {key:'forest',name:'Wald',    base:'#324a3a'},
   {key:'black', name:'Schwarz', base:'#2a2a2a'},
+  {key:'light', name:'Hell',    base:'#efe9e3'},
+  {key:'system', name:'Wie Windows', base:'system'},
 ];
+// "Like Windows": light or dark with the Windows app mode, and along with it
+// when it changes.
+const DUNKEL_STANDARD='#4a3a30', HELL_STANDARD='#efe9e3';
+const SYSTEM_HELL = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+function resolveBg(base){
+  if(base!=='system') return base;
+  return SYSTEM_HELL && SYSTEM_HELL.matches ? HELL_STANDARD : DUNKEL_STANDARD;
+}
+if(SYSTEM_HELL) SYSTEM_HELL.addEventListener('change', ()=>{
+  if(STATE && STATE.settings.bg_base==='system') applyBg('system');
+});
+// A light base tone gets a light palette: the dark tones are derived by
+// darkening the base, which would turn a light one into mud.
+function isLightBase(base){const h=base.replace('#','');
+  const v=[0,2,4].map(i=>parseInt(h.substr(i,2),16)/255);
+  return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2] > 0.6;}
 function shade(base,f){const h=base.replace('#','');
   let r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);
   const z=x=>('0'+Math.max(0,Math.min(255,Math.round(x*f))).toString(16)).slice(-2);
   return '#'+z(r)+z(g)+z(b);}
 function applyBg(base){const S=document.documentElement.style;
+  base=resolveBg(base);
+  try{ api && api.set_titlebar_dark && api.set_titlebar_dark(!isLightBase(base)); }catch(e){}
+  if(isLightBase(base)){
+    S.setProperty('--bg',      shade(base,0.97));
+    S.setProperty('--row',     shade(base,1.03));
+    S.setProperty('--row-alt', shade(base,0.995));
+    S.setProperty('--surface', '#fbf9f7');
+    S.setProperty('--surface2',shade(base,0.92));
+    S.setProperty('--border',  shade(base,0.86));
+    S.setProperty('--select',  shade(base,0.88));
+    S.setProperty('--fg', '#231d19'); S.setProperty('--muted', '#6b625b');
+    S.setProperty('--ring', 'rgba(35,29,25,.55)'); S.setProperty('--ring-strong', '#231d19');
+    S.setProperty('--scheme', 'light');
+    S.setProperty('--ok-text', '#17804f'); S.setProperty('--err-text', '#c4303d');
+    S.setProperty('--warn-text', '#a8610a');
+    LIGHT_UI=true; updateAccentText();
+    return;
+  }
+  LIGHT_UI=false; updateAccentText();
+  ['--fg','--muted','--ring','--ring-strong','--scheme','--ok-text','--err-text','--warn-text']
+    .forEach(v=>S.removeProperty(v));
   S.setProperty('--bg',      shade(base,0.30));
   S.setProperty('--row',     shade(base,0.38));
   S.setProperty('--row-alt', shade(base,0.46));
@@ -6937,10 +7166,37 @@ function applyBg(base){const S=document.documentElement.style;
   S.setProperty('--select',  shade(base,0.92));}
 
 function applyAccent(c){document.documentElement.style.setProperty('--accent',c);
+  // Text on accent buttons: white on these accents was below readable
+  // contrast (coral 2.9:1, yellow 1.8:1; WCAG AA asks 4.5:1).
+  const lin=x=>{x/=255; return x<=0.03928 ? x/12.92 : Math.pow((x+0.055)/1.055, 2.4);};
+  const hx=c.replace('#','');
+  const L=0.2126*lin(parseInt(hx.substr(0,2),16))+0.7152*lin(parseInt(hx.substr(2,2),16))+0.0722*lin(parseInt(hx.substr(4,2),16));
+  // Whichever of white and dark brown reads better on the accent.
+  const weiss=1.05/(L+0.05), dunkel=(L+0.05)/(0.0118+0.05);
+  document.documentElement.style.setProperty('--on-accent', weiss >= dunkel ? '#fff' : '#1d1713');
   // light variant
   const h=c.replace('#','');let r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);
   r=Math.min(255,r+25);g=Math.min(255,g+25);b=Math.min(255,b+25);
-  document.documentElement.style.setProperty('--accent2',`rgb(${r},${g},${b})`);}
+  document.documentElement.style.setProperty('--accent2',`rgb(${r},${g},${b})`);
+  updateAccentText();}
+
+// Text in the accent colour (links, update bar). On a light background most
+// accents are too pale to read, so darken them until they reach 4.5:1
+// (icons: 3:1).
+let LIGHT_UI=false;
+function updateAccentText(){const S=document.documentElement.style;
+  if(!LIGHT_UI){ S.setProperty('--accent-text','var(--accent2)');
+    S.setProperty('--accent-icon','var(--accent)'); return; }
+  const rgb=v=>{const h=(v||'').trim().replace('#','');
+    return /^[0-9a-f]{6}$/i.test(h) ? [0,2,4].map(i=>parseInt(h.substr(i,2),16)) : null;};
+  const lum=c=>{const l=x=>{x/=255; return x<=0.03928 ? x/12.92 : Math.pow((x+0.055)/1.055, 2.4);};
+    return 0.2126*l(c[0])+0.7152*l(c[1])+0.0722*l(c[2]);};
+  let c=rgb(S.getPropertyValue('--accent')) || [236,116,86];
+  const bg=rgb(S.getPropertyValue('--bg')) || [240,235,229], bgL=lum(bg);
+  const darken=(c,ratio)=>{for(let i=0; i<20 && (bgL+0.05)/(lum(c)+0.05) < ratio; i++)
+    c=c.map(x=>Math.round(x*0.9)); return `rgb(${c[0]},${c[1]},${c[2]})`;};
+  S.setProperty('--accent-text', darken(c,4.5));
+  S.setProperty('--accent-icon', darken(c,3));}
 
 let BOOTED=false;
 async function boot(){
@@ -6951,6 +7207,7 @@ async function boot(){
     sortRev = STATE.settings.sort_rev !== false;
     applyAccent(STATE.settings.accent || "#ec7456");
     applyBg(STATE.settings.bg_base || "#4a3a30");
+    applyTextScale(STATE.settings.text_scale);
     ingest(STATE);
     // First collect, then translate - both before the first drawing, while the
     // table and panels are still empty.
@@ -6975,12 +7232,22 @@ async function boot(){
       obShow();
     }
     checkUpdate();   // in the background, blocks nothing
+    setTimeout(checkPluginUpdates, 20000);
+    setInterval(checkPluginUpdates, 15*60*1000);   // acts once every 6 hours
     if(STATE.settings.onboarded) maybeKeepNotice();
   }catch(e){
     BOOTED=false; bootTries=(bootTries||0)+1;
     const c=document.getElementById('count');
     if(bootTries<5){ if(c)c.textContent=t('Lädt erneut…'); setTimeout(()=>{ if(!BOOTED) boot(); }, 700); }
-    else if(c){ c.textContent=t('Fehler beim Laden: {grund}', {grund: e}); }
+    else {
+      // Gave up: say so where the sessions would be, with a way to try again
+      // (the list would otherwise keep saying "loading").
+      if(c) c.textContent='';
+      const tb=document.getElementById('tbody');
+      if(tb) tb.innerHTML=`<div class="empty"><div><div class="big">${esc(t('Die Sessions konnten nicht geladen werden'))}</div>`
+        + `<span title="${esc(String(e))}">${esc(t('Meist hilft es, die App neu zu starten.'))}</span>`
+        + `<div class="field" style="justify-content:center; margin-top:14px"><button class="btn" onclick="bootTries=0; boot()">${esc(t('Erneut versuchen'))}</button></div></div></div>`;
+    }
   }
 }
 let bootTries=0;
@@ -7000,23 +7267,53 @@ window.addEventListener('focus', async ()=>{
 
 function ingest(st){STATE=st; sessions=st.sessions||[];}
 
+// The list used to change only on "Reload" or when the window came back. A
+// quiet look every 15 s while the list is on screen; drawn again only when
+// something changed, and never under an open menu, dialog or rename.
+function sessionsSig(list){
+  return (list||[]).map(x=>x.id+':'+x.mtime+':'+x.when+':'+x.display_title+':'+x.color).join('|');
+}
+setInterval(async ()=>{
+  if(!BOOTED || document.hidden || FOCUS_REFRESH.busy || activeViewId()!=='sessions') return;
+  if(document.querySelector('.overlay.show') || document.getElementById('ctxmenu').classList.contains('show')) return;
+  let st=null;
+  try{ st=await api.refresh(); }catch(e){ return; }
+  if(!st || sessionsSig(st.sessions)===sessionsSig(sessions)) return;
+  if(document.querySelector('.overlay.show') || document.getElementById('ctxmenu').classList.contains('show')) return;
+  const fokusInListe = document.activeElement && document.activeElement.id==='tbody';
+  const scroll = document.getElementById('tbody').scrollTop;
+  ingest(st); render(); updateDetail();
+  document.getElementById('tbody').scrollTop = scroll;
+  if(fokusInListe) document.getElementById('tbody').focus({preventScroll:true});
+}, 15000);
+
 let _toastT=null;
-function toast(msg){
+// A toast may carry one action ("Undo"): then it stays a little longer and
+// takes clicks; without one it lets clicks through as before.
+function toast(msg, action){
   const el=document.getElementById('toast');
-  el.textContent=msg; el.classList.add('show');
-  clearTimeout(_toastT); _toastT=setTimeout(()=>el.classList.remove('show'), 2600);
+  el.textContent=msg;
+  el.classList.toggle('has-action', !!action);
+  if(action){
+    const b=document.createElement('button');
+    b.className='btn mini'; b.textContent=action.label;
+    b.onclick=()=>{ el.classList.remove('show'); action.run(); };
+    el.appendChild(b);
+  }
+  el.classList.add('show');
+  clearTimeout(_toastT); _toastT=setTimeout(()=>el.classList.remove('show'), action ? 6000 : 2600);
 }
 
 function visible(){
-  const q=document.getElementById('search').value.toLowerCase().trim();
+  const terms=searchTerms();
   const hideHome=STATE.settings.hide_home, home=(STATE.home||'').toLowerCase();
   const hidden=(STATE.settings.hidden_folders||[]).map(f=>(f||'').toLowerCase());
   let rows=sessions.filter(s=>{
     const cwd=(s.cwd||'').toLowerCase();
     if(hideHome && cwd===home) return false;
     if(hidden.some(h=>cwd===h)) return false;
-    if(q){const hay=((s.display_title||'')+' '+(s.project||'')+' '+(s.cwd||'')+' '+(s.first_user||'')+' '+(s.id||'')).toLowerCase();
-      if(!hay.includes(q)) return false;}
+    if(terms.length){const hay=((s.display_title||'')+' '+(s.project||'')+' '+(s.cwd||'')+' '+(s.first_user||'')+' '+(s.id||'')).toLowerCase();
+      if(!terms.every(w=>hay.includes(w))) return false;}
     return true;
   });
   const key={title:s=>s.display_title.toLowerCase(),project:s=>(s.cwd||s.project).toLowerCase(),
@@ -7036,16 +7333,25 @@ function renderHead(){
     const grip = (c.key===f && i===cols.length-1) ? '' :
       '<span class="colgrip" onmousedown="colDragStart(event,\'' + c.key + '\')"'
       + ' ondblclick="colFit(event,\'' + c.key + '\')" onclick="event.stopPropagation()"></span>';
-    return `<div class="th ${c.num?'num':''}" onclick="sortBy('${c.key}')">${t(c.label)}${arr}${grip}</div>`;
+    // Sortable by keyboard too: a button with its sort state for screen readers.
+    const sortAttr = c.key===sortCol ? ` aria-sort="${sortRev?'descending':'ascending'}"` : '';
+    return `<div class="th ${c.num?'num':''}" role="button" tabindex="0"${sortAttr}`
+         + ` title="${esc(t('Nach „{spalte}“ sortieren', {spalte: t(c.label)}))}"`
+         + ` onclick="sortBy('${c.key}')">${t(c.label)}${arr}${grip}</div>`;
   }).join('');
 }
 
+function clearSearch(){
+  const el = document.getElementById('search');
+  el.value = ''; el.dispatchEvent(new Event('input')); el.focus();
+}
 function render(){
   const rows=visible();
   const tb=document.getElementById('tbody');
   if(!STATE.found){
     tb.innerHTML=`<div class="empty"><div><div class="big">${t('Kein Sessions-Ordner gefunden')}</div>
-      ${t('Lege ihn unter „Einstellungen“ fest.')}</div></div>`;
+      ${t('Lege ihn unter „Einstellungen“ fest.')}
+      <div class="field" style="justify-content:center"><button class="btn" onclick="switchView('settings')">${esc(t('Einstellungen öffnen'))}</button></div></div></div>`;
     document.getElementById('count').textContent='';
     return;
   }
@@ -7053,23 +7359,35 @@ function render(){
   // search/filter)
   if(selected && !rows.some(s=>s.id===selected)) selected=null;
   if(rows.length===0){
-    tb.innerHTML=`<div class="empty"><div><div class="big">${t('Keine Sessions')}</div>${t('Nichts gefunden.')}</div></div>`;
+    // Two different situations, each with its next step: nothing matches
+    // the search, or there are no sessions at all yet.
+    const q = document.getElementById('search').value.trim();
+    tb.innerHTML = (q && sessions.length)
+      ? `<div class="empty"><div><div class="big">${esc(t('Keine Treffer für „{q}“', {q}))}</div>
+          ${esc(t('Gesucht wird in Titel, Ordner und erster Frage. Bei mehreren Wörtern muss jedes vorkommen.'))}
+          <div class="field" style="justify-content:center; margin-top:14px"><button class="btn" onclick="clearSearch()">${esc(t('Suche leeren'))}</button></div></div></div>`
+      : `<div class="empty"><div><div class="big">${t('Noch keine Sessions')}</div>
+          ${t('Sobald du Claude Code in einem Ordner startest, erscheint die Session hier.')}</div></div>`;
   } else {
     tb.innerHTML=rows.map(s=>{
       const col=s.color;
       let style='', cls='row';
-      if(col){const tc=lum(col)>150?'#10101a':'#ffffff';
+      if(col){const tc=textOn(col);
         style=`style="background:${col};color:${tc}"`; cls+=' colored';}
       if(selected===s.id) cls+=' sel';
       const cells=visCols().map(c=>cellHtml(s,c.key)).join('');
       // data-raw: the rows hold session titles and paths. A title that happens
       // to read like an interface text must not be translated along.
-      return `<div class="${cls}" ${style} data-id="${s.id}" data-raw
-        onclick="selectRow('${s.id}', event)" ondblclick="doResumeRow('${s.id}')">${cells}</div>`;
+      return `<div class="${cls}" ${style} data-id="${s.id}" data-raw role="option"
+        aria-selected="${selected===s.id}" onclick="selectRow('${s.id}', event)" ondblclick="doResumeRow('${s.id}')">${cells}</div>`;
     }).join('');
   }
   const total=sessions.length, q=document.getElementById('search').value.trim();
-  let txt = q ? t('{n} Treffer', {n: rows.length}) : t('{n} Sessions', {n: rows.length});
+  // One of each in the singular: "1 match", "1 session" (German: "1 Treffer",
+  // "1 Session").
+  const n = rows.length;
+  let txt = q ? (n===1 ? t('1 Treffer') : t('{n} Treffer', {n}))
+              : (n===1 ? t('1 Session') : t('{n} Sessions', {n}));
   document.getElementById('count').textContent=txt;
   updateDetail();   // always keep the panel/buttons in sync with the selection
 }
@@ -7110,7 +7428,9 @@ function updateDetail(){
      `<div class="dt-head" data-raw>${esc(s.display_title || t('(ohne Titel)'))}</div>`
    + `<div class="dt-rows">`
    +   `<div class="k">${t('Ordner')}</div>`
-   +   `<div class="v path" data-raw title="${esc(pfad)}">${esc(pfad)}</div>`
+   +   `<div class="v path" data-raw title="${esc(pfad)}">${esc(pfad).replace(/([\\/])/g, '$1<wbr>')}</div>`
+   +   `<div class="k">${t('Zuletzt aktiv')}</div>`
+   +   `<div class="v">${esc(fmtWann(s.mtime))}</div>`
    +   `<div class="k">${t('Verlauf')}</div>`
    +   `<div class="v">${t('{du} von dir · {claude} von Claude',
                           {du: s.user_msgs, claude: s.assistant_msgs})}</div>`
@@ -7129,6 +7449,32 @@ function sortBy(c){
   renderHead(); render();
 }
 
+// Readable names for the animations; the ids stay in tooltips and calls.
+const ANIM_LABELS = {
+  'idle breathe': ()=>t('Atmen'),
+  'idle blink': ()=>t('Blinzeln'),
+  'idle look around': ()=>t('Umschauen'),
+  'work coding': ()=>t('Programmiert'),
+  'work think': ()=>t('Grübelt'),
+  'expression surprise': ()=>t('Überrascht'),
+  'expression sleep': ()=>t('Schläft'),
+  'expression wink': ()=>t('Zwinkert'),
+  'dance bounce': ()=>t('Tanzt (hüpfend)'),
+  'dance sway': ()=>t('Tanzt (wiegend)'),
+  'done': ()=>t('Fertig'),
+  'think': ()=>t('Denkt nach'),
+  'write': ()=>t('Schreibt'),
+  'allow': ()=>t('Wartet auf dich'),
+  'limit': ()=>t('Limit erreicht'),
+  'compact': ()=>t('Fasst zusammen'),
+  'error': ()=>t('Fehler'),
+  'subagent': ()=>t('Subagent'),
+  'tool bash': ()=>t('Befehl'),
+  'tool read': ()=>t('Liest'),
+  'tool search': ()=>t('Sucht'),
+  'tool web': ()=>t('Im Web'),
+};
+function animLabel(id){ return ANIM_LABELS[id] ? ANIM_LABELS[id]() : id; }
 let BUDDY_STATUS_TIMER = null;
 // ---- The views ------------------------------------------------------------
 // Tab bar, switching, footer and the pass on a language change all read from
@@ -7153,8 +7499,25 @@ function renderTabs(aktiv){
   if(!bar) return;
   const an = aktiv || activeViewId() || (VIEWS[0] && VIEWS[0].id);
   bar.innerHTML = VIEWS.map(v=>
-    `<div class="tab ${v.id===an?'active':''}" data-view="${v.id}"`
-    + ` onclick="switchView('${v.id}')">${esc(t(v.label))}</div>`).join('');
+    `<div class="tab ${v.id===an?'active':''}" data-view="${v.id}" role="tab" tabindex="${v.id===an?0:-1}"`
+    + ` aria-selected="${v.id===an}" onclick="switchView('${v.id}')">${esc(t(v.label))}`
+    + (v.id==='store' && STORE_UPDATES ? `<span class="tabdot" title="${esc(t('Update verfügbar'))}"></span>` : '')
+    + `</div>`).join('');
+}
+// Plugin updates used to show only once the Store tab was opened. The
+// catalog is looked at shortly after start and every 6 hours (a small
+// file, cached for 10 minutes by the app); an installed plugin with a newer
+// version puts a dot on the tab. Installing still takes a click.
+let STORE_UPDATES = 0, STORE_CHECKED = 0;
+async function checkPluginUpdates(){
+  if(document.hidden) return;
+  if(Date.now() - STORE_CHECKED < 6*3600*1000) return;
+  STORE_CHECKED = Date.now();
+  try{ noteStoreUpdates(await api.plugin_store(false)); }catch(e){}
+}
+function noteStoreUpdates(store){
+  const n = ((store && store.plugins) || []).filter(p=>p.update).length;
+  if(n !== STORE_UPDATES){ STORE_UPDATES = n; renderTabs(); }
 }
 function switchView(v){
   const vorher = activeViewId();
@@ -7192,7 +7555,7 @@ function renderAll(){
 
 registerView({
   id:'sessions', label:'Sessions', el:'view-sessions',
-  shortcuts:[['Doppelklick','einsteigen'], ['Enter','einsteigen'],
+  shortcuts:[[['Doppelklick','Enter'],'einsteigen'], [['↑','↓'],'auswählen'],
              ['F2','umbenennen'], ['Rechtsklick','Menü'], ['F11','Vollbild']],
 });
 registerView({
@@ -7200,19 +7563,20 @@ registerView({
   onEnter:()=>{ renderBuddy();
     if(!BUDDY_STATUS_TIMER) BUDDY_STATUS_TIMER = setInterval(refreshBuddyStatus, 2500); },
   onLeave:()=>{ if(BUDDY_STATUS_TIMER){ clearInterval(BUDDY_STATUS_TIMER); BUDDY_STATUS_TIMER = null; } },
-  shortcuts:[['Rechtsklick','Buddy kurz wegschicken'],
-             ['Doppelklick','dasselbe'], ['Ziehen','verschieben'],
+  shortcuts:[[['Rechtsklick','Doppelklick'],'Buddy kurz wegschicken'], ['Ziehen','verschieben'],
              ['F11','Vollbild']],
 });
 registerView({
   id:'clawd', label:'Clawdmeter', el:'view-clawd',
   onEnter:()=>renderClawd(),
+  shortcuts:[[['Strg','1…9'],'Tab wechseln'], ['F11','Vollbild']],
 });
 registerView({
   id:'store', label:'Store', el:'view-store',
   // Draw on opening and fetch the catalogue: draw first so the tab isn't empty
   // while the request runs.
   onEnter:()=>{ renderStore(); storeLaden(false); },
+  shortcuts:[[['Strg','1…9'],'Tab wechseln'], ['F11','Vollbild']],
 });
 registerView({
   id:'settings', label:'Einstellungen', el:'view-settings',
@@ -7220,67 +7584,104 @@ registerView({
     const box = document.getElementById('settings');
     if(box && box._jumpMark) requestAnimationFrame(box._jumpMark);
   },
-  shortcuts:[['Esc','Dialog schließen'], ['F11','Vollbild']],
+  shortcuts:[[['Strg','1…9'],'Tab wechseln'], ['F11','Vollbild']],
 });
 
 // ---- Store ----------------------------------------------------------------
 // Shows the catalogue and what of it is installed. Installing only from the
 // catalogue: the checksum is there, and nothing goes without it.
-let STORE = {plugins: [], error: '', safe_mode: false};
+let STORE = {plugins: [], error: '', safe_mode: false, loading: true};
+// What a permission means for the user, in their words instead of the
+// manifest's ("native" told nobody anything).
+const PLUGIN_RECHTE = {
+  usage: ()=>t('deine Auslastung lesen'),
+  sessions: ()=>t('deine Sessionliste lesen'),
+  network: ()=>t('ins Internet gehen'),
+  native: ()=>t('eigenen Code auf deinem PC ausführen'),
+};
 function storeKarte(p){
-  const rechte = (p.permissions||[]).length
-    ? `<div class="desc">${esc(t('Braucht: {rechte}', {rechte: p.permissions.join(', ')}))}</div>` : '';
-  const stand = p.installed
-    ? `<span class="badge">${esc(t('Version {v} installiert', {v: p.installed}))}</span>`
-    : (p.latest ? `<span class="badge">${esc(t('Version {v} verfügbar', {v: p.latest}))}</span>` : '');
+  const rechte = (p.permissions||[]).map(r => PLUGIN_RECHTE[r] ? PLUGIN_RECHTE[r]() : r);
+  const meta = [];
+  if(p.author) meta.push(t('von {autor}', {autor: '@' + p.author}));
+  if(p.installed) meta.push(t('Version {v} installiert', {v: p.installed}));
+  else if(p.latest) meta.push(t('Version {v}', {v: p.latest}));
   const hinweis = p.error
     ? `<div class="warnnote">${ic('warn')}<span>${esc(t('Nicht geladen: {grund}', {grund: p.error}))}</span></div>`
     : (!p.latest && p.installed ? `<div class="desc">${esc(t('Von Hand abgelegt'))}</div>` : '');
   const knopf = [];
-  if(p.update) knopf.push(`<button class="btn accent" onclick="storeInstall('${esc(p.id)}')">${esc(t('Aktualisieren'))}</button>`);
+  if(p.update) knopf.push(`<button class="btn accent" onclick="storeInstall('${esc(p.id)}')">${esc(t('Auf {v} aktualisieren', {v: p.latest}))}</button>`);
   else if(!p.installed && p.installable) knopf.push(`<button class="btn accent" onclick="storeInstall('${esc(p.id)}')">${esc(t('Installieren'))}</button>`);
-  if(p.installed) knopf.push(`<button class="btn" onclick="storeRemove('${esc(p.id)}')">${esc(t('Entfernen'))}</button>`);
+  if(p.installed) knopf.push(`<button class="btn" onclick="storeRemove('${esc(p.id)}', this)">${esc(t('Entfernen'))}</button>`);
   const schalter = p.installed
-    ? `<div class="toggle ${p.enabled?'on':''}" onclick="storeToggle('${esc(p.id)}', this)"></div>` : '';
-  return `<div class="card">
-      <h2>${esc(p.name)}</h2>
-      <div class="sub">${esc(p.description||'')}</div>
-      <div class="row2">
-        <div><div class="lbl">${esc(p.author ? '@'+p.author : '')}</div>${rechte}${hinweis}
-          <div class="field">${knopf.join('')}</div></div>
-        <div>${stand}${schalter}</div>
+    ? `<div class="toggle ${p.enabled?'on':''}" title="${esc(t('Plugin ein- oder ausschalten'))}" aria-label="${esc(p.name)}" onclick="storeToggle('${esc(p.id)}', this)"></div>` : '';
+  // Name, what it does and who made it on the left; what you can do with it
+  // on the right, next to each other - the action used to sit under the
+  // author and the version at the far other end.
+  return `<div class="card store-card">
+      <div class="store-row">
+        <div class="store-text">
+          <h2>${esc(p.name)}</h2>
+          <div class="sub">${esc(p.description||'')}</div>
+          <div class="desc">${esc(meta.join(' · '))}</div>
+          ${rechte.length ? `<div class="desc">${esc(t('Darf: {rechte}', {rechte: rechte.join(', ')}))}</div>` : ''}
+          ${hinweis}
+        </div>
+        <div class="store-act">${knopf.join('')}${schalter}</div>
       </div>
     </div>`;
 }
 function renderStore(){
   const box = document.getElementById('store-panel');
   if(!box) return;
-  const kopf = `<div class="card">
-      <div class="sub">${esc(t('Mini-Werkzeuge für den Session Browser. Nur geprüfte Plugins aus unserem Katalog.'))}</div>
-      <div class="field"><button class="btn" onclick="storeLaden(true)">${esc(t('Katalog neu laden'))}</button></div>
+  // The catalog is fetched on opening; reloading it by hand is rarely
+  // needed, so it is a quiet link next to the intro instead of a button.
+  const kopf = `<div class="store-intro">
+      <span>${esc(t('Mini-Werkzeuge für den Session Browser. Nur geprüfte Plugins aus unserem Katalog.'))}</span>
+      <button class="linkbtn" onclick="storeLaden(true)">${esc(t('Katalog neu laden'))}</button>
     </div>`;
   const meldung = STORE.safe_mode
     ? `<div class="card"><div class="warnnote">${ic('warn')}<span>${esc(t('Plugins sind aus: die App wurde mit gedrückter Shift-Taste gestartet.'))}</span></div></div>`
-    : (STORE.error ? `<div class="card"><div class="warnnote">${ic('warn')}<span>${esc(t('Der Katalog ist nicht erreichbar: {grund}', {grund: STORE.error}))}</span></div></div>` : '');
+    // Say what to do; the technical reason stays in the tooltip.
+    : (STORE.error ? `<div class="card"><div class="warnnote" title="${esc(STORE.error)}">${ic('warn')}<span>${esc(t('Der Katalog ist gerade nicht erreichbar. Prüfe die Internetverbindung und lade ihn neu.'))}</span></div></div>` : '');
+  // Before the first answer the list is empty because it is still loading,
+  // not because the catalogue is empty.
   const liste = (STORE.plugins||[]).map(storeKarte).join('')
-    || `<div class="card"><div class="sub">${esc(t('Noch keine Plugins im Katalog.'))}</div></div>`;
+    || `<div class="card"><div class="sub">${esc(STORE.loading ? t('Katalog wird geladen…') : t('Noch keine Plugins im Katalog.'))}</div></div>`;
   box.innerHTML = kopf + meldung + liste;
   const zahl = (STORE.plugins||[]).filter(p=>p.installed).length;
   document.getElementById('store-count').textContent = zahl ? t('{n} installiert', {n: zahl}) : '';
 }
 async function storeLaden(erzwingen){
   try{ STORE = await api.plugin_store(!!erzwingen) || STORE; }catch(e){}
+  STORE.loading = false;
+  noteStoreUpdates(STORE);
   renderStore();
+}
+// Toasts name the plugin as the store shows it, not by its id.
+function storeName(id){
+  const p=(STORE.plugins||[]).find(x=>x.id===id);
+  return (p && p.name) || id;
 }
 async function storeInstall(id){
   const r = await api.plugin_install(id, '');
-  if(r && r.ok){ toast(t('{name} installiert ✓', {name: id})); await pluginsNeuLaden(); }
+  if(r && r.ok){ toast(t('{name} installiert ✓', {name: storeName(id)})); await pluginsNeuLaden(); }
   else toast(t('Hat nicht geklappt: {grund}', {grund: (r&&r.error)||'?'}));
   await storeLaden(false);
 }
-async function storeRemove(id){
+// Removing deletes the plugin and what it stored. The first click only asks,
+// in the button itself; a second click within a few seconds removes.
+async function storeRemove(id, btn){
+  if(btn && !btn.dataset.sure){
+    btn.dataset.sure='1'; btn.classList.add('danger');
+    btn.textContent=t('Wirklich entfernen?');
+    setTimeout(()=>{ if(btn.isConnected){ delete btn.dataset.sure; btn.classList.remove('danger'); btn.textContent=t('Entfernen'); } }, 4000);
+    return;
+  }
+  return storeRemoveNow(id);
+}
+async function storeRemoveNow(id){
   const r = await api.plugin_remove(id);
-  if(r && r.ok){ toast(t('{name} entfernt', {name: id})); await pluginsNeuLaden(); }
+  if(r && r.ok){ toast(t('{name} entfernt', {name: storeName(id)})); await pluginsNeuLaden(); }
   await storeLaden(false);
 }
 async function storeToggle(id, el){
@@ -7402,8 +7803,9 @@ function renderShortcutBar(v){
   const list = (viewById(v) || {}).shortcuts || [];
   // Translate both halves: „Doppelklick" is just as much a word as what
   // follows - translating only „resume" looked half finished.
+  // A key may be a list: several ways to do the same thing share one entry.
   bar.innerHTML = list.map(([k, was])=>
-    `<span><kbd>${esc(t(k))}</kbd>${esc(t(was))}</span>`).join('');
+    `<span>${(Array.isArray(k) ? k : [k]).map(x=>`<kbd>${esc(t(x))}</kbd>`).join('')}${esc(t(was))}</span>`).join('');
 }
 async function refreshBuddyStatus(){
   if(document.hidden) return;
@@ -7423,8 +7825,91 @@ async function refreshBuddyStatus(){
 }
 
 async function doRefresh(btn){if(btn)btn.disabled=true; ingest(await api.refresh()); render(); updateDetail(); if(btn)btn.disabled=false;}
-async function doResume(){const s=getSel(); if(!s)return; await api.resume(s.id,s.cwd,s.project||'');}
-async function doResumeRow(id){clearTimeout(DESELECT_T); const s=sessions.find(x=>x.id===id); if(!s)return; selected=id; render(); await api.resume(s.id,s.cwd,s.project||'');}
+// The result of resuming used to be dropped: when the terminal could not be
+// started, nothing happened and nothing said why.
+async function resumeWithFeedback(s){
+  let r=null;
+  try{ r=await api.resume(s.id,s.cwd,s.project||''); }catch(e){ r={ok:false, error:String(e)}; }
+  if(r && r.ok===false) toast(t('Konnte die Session nicht öffnen: {grund}', {grund: r.error||'?'}));
+  else toast(t('Session wird geöffnet…'));
+}
+async function doResume(){const s=getSel(); if(!s)return; await resumeWithFeedback(s);}
+async function doResumeRow(id){clearTimeout(DESELECT_T); const s=sessions.find(x=>x.id===id); if(!s)return; selected=id; render(); await resumeWithFeedback(s);}
+
+// ---- Right-click menu on a row -----------------------------------------------
+// The footer and the onboarding promised it, but right-click did nothing.
+// Everything in it is also reachable from the panel or a shortcut.
+let MENU_VORHER = null;
+function openRowMenu(e){
+  const row=e.target.closest('[data-id]');
+  if(!row) return;
+  e.preventDefault();
+  openRowMenuAt(row.dataset.id, e.clientX, e.clientY);
+}
+function openRowMenuAt(id, x, y){
+  clearTimeout(DESELECT_T);
+  MENU_VORHER = document.activeElement;
+  selected=id; render();
+  const m=document.getElementById('ctxmenu');
+  m.innerHTML=[
+    ['resume', t('Fortsetzen'), 'Enter'],
+    ['rename', t('Umbenennen'), 'F2'],
+    ['color', t('Farbe'), ''],
+    ['copy', t('Session-ID kopieren'), ''],
+    null,
+    ['hide', t('Ordner ausblenden'), ''],
+  ].map(i=> i ? `<button role="menuitem" tabindex="-1" data-act="${i[0]}">${esc(i[1])}${i[2]?`<kbd>${esc(i[2])}</kbd>`:''}</button>` : '<hr role="separator">').join('');
+  m.classList.add('show');
+  const w=m.offsetWidth, h=m.offsetHeight;
+  // Pointer and box coordinates are in screen pixels; with a larger text
+  // size the page is zoomed, so convert to the page's own pixels.
+  const z=zoomF(); x/=z; y/=z;
+  m.style.left=Math.max(8, Math.min(x, innerWidth/z-w-8))+'px';
+  m.style.top=Math.max(8, Math.min(y, innerHeight/z-h-8))+'px';
+  m.querySelector('button').focus();
+}
+function closeRowMenu(){
+  const m=document.getElementById('ctxmenu');
+  if(!m.classList.contains('show')) return;
+  m.classList.remove('show');
+  const z=MENU_VORHER; MENU_VORHER=null;
+  if(m.contains(document.activeElement)){
+    const tb=document.getElementById('tbody');
+    (z && z.isConnected && z!==document.body ? z : tb).focus({preventScroll:true});
+  }
+}
+// Keyboard: the context-menu key or Shift+F10 opens the menu for the selected
+// row; inside it the arrows, Home and End move, Tab closes it.
+document.addEventListener('keydown', e=>{
+  const m=document.getElementById('ctxmenu');
+  if(m.classList.contains('show')){
+    const items=[...m.querySelectorAll('button')], i=items.indexOf(document.activeElement);
+    let n=-1;
+    if(e.key==='ArrowDown') n=(i+1)%items.length;
+    else if(e.key==='ArrowUp') n=(i-1+items.length)%items.length;
+    else if(e.key==='Home') n=0;
+    else if(e.key==='End') n=items.length-1;
+    else if(e.key==='Tab'){ e.preventDefault(); closeRowMenu(); return; }
+    if(n>=0){ e.preventDefault(); e.stopImmediatePropagation(); items[n].focus(); }
+    return;
+  }
+  if((e.key==='ContextMenu' || (e.shiftKey && e.key==='F10')) && activeViewId()==='sessions'
+     && selected && !document.querySelector('.overlay.show')){
+    const row=document.querySelector(`.tbody [data-id="${selected}"]`);
+    if(!row) return;
+    e.preventDefault();
+    const r=row.getBoundingClientRect();
+    openRowMenuAt(selected, r.left+40, r.bottom-4);
+  }
+}, true);
+document.addEventListener('click', e=>{
+  const b=e.target.closest('#ctxmenu button');
+  closeRowMenu();
+  if(!b) return;
+  ({resume:doResume, rename:openRename, color:openColor, copy:doCopy, hide:hideCurrent})[b.dataset.act]();
+});
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeRowMenu(); });
+window.addEventListener('blur', closeRowMenu);
 async function doCopy(){const s=getSel(); if(!s)return; await api.copy(s.id); toast(t('Session-ID kopiert ✓'));}
 
 /* ---- Colour ---- */
@@ -7481,6 +7966,58 @@ async function resetTitle(){
   toast(t('Standard-Titel wiederhergestellt'));
 }
 function closeOverlay(id){document.getElementById(id).classList.remove('show');}
+// Dialogs for keyboard and screen readers: on opening the focus moves into
+// the dialog (its input, else the dialog itself - not a button, so a stray
+// Enter can't answer a dialog that opened on its own), Tab stays inside, and
+// on closing it returns to where it was.
+let OVERLAY_VORHER = null;
+function overlayFocusables(o){
+  return [...o.querySelectorAll('input,select,textarea,button,[tabindex]:not([tabindex="-1"])')]
+    .filter(el=>!el.disabled && el.offsetParent !== null);
+}
+new MutationObserver(list=>{
+  list.forEach(m=>{
+    const o = m.target;
+    if(!o.classList || !o.classList.contains('overlay')) return;
+    const pop = o.querySelector('.pop');
+    if(pop && !pop.hasAttribute('role')){
+      pop.setAttribute('role','dialog'); pop.setAttribute('aria-modal','true');
+      pop.tabIndex = -1;
+      const h = pop.querySelector('h3');
+      if(h){ if(!h.id) h.id = o.id + '-title'; pop.setAttribute('aria-labelledby', h.id); }
+    }
+    const offen = o.classList.contains('show');
+    if(offen && !o.contains(document.activeElement)){
+      OVERLAY_VORHER = document.activeElement;
+      setTimeout(()=>{
+        if(o.contains(document.activeElement)) return;
+        const ziel = overlayFocusables(o).find(el=>el.matches('input[type=text],input:not([type]),textarea'))
+                  || pop;
+        if(ziel) ziel.focus({preventScroll:true});
+      }, 0);
+    } else if(!offen && OVERLAY_VORHER && !document.querySelector('.overlay.show')){
+      const z = OVERLAY_VORHER; OVERLAY_VORHER = null;
+      if(z && z.isConnected && z.focus) z.focus();
+    }
+  });
+}).observe(document.body, {subtree:true, attributes:true, attributeFilter:['class']});
+document.addEventListener('keydown', e=>{
+  if(e.key !== 'Tab') return;
+  const o = document.querySelector('.overlay.show');
+  if(!o) return;
+  const f = overlayFocusables(o);
+  if(!f.length){ e.preventDefault(); return; }
+  const i = f.indexOf(document.activeElement);
+  if(e.shiftKey && i <= 0){ e.preventDefault(); f[f.length-1].focus(); }
+  else if(!e.shiftKey && (i === -1 || i === f.length-1)){ e.preventDefault(); f[0].focus(); }
+});
+// A click on the dark area around a dialog closes it, like Esc - for the
+// same dialogs that only ask for input.
+const OVERLAYS_LEICHT = ['overlay-color','overlay-rename','overlay-buddy-win','overlay-update'];
+document.addEventListener('mousedown', e=>{
+  const o = e.target;
+  if(o.classList && o.classList.contains('overlay') && OVERLAYS_LEICHT.includes(o.id)) closeOverlay(o.id);
+});
 
 /* ---- Buddy ---- */
 let BUDDY=null;   // loaded on first opening
@@ -7516,9 +8053,9 @@ async function renderBuddy(){
   const previewList = anims.map(a=>{
     const cached = BUDDY_PREVIEWS[a.name] || '';
     const srcAttr = cached ? `src="${cached}"` : '';
-    return `<div class="ba-cell" title="${esc(t('{name} · {n} Frames · Klick zum Vorspielen', {name: a.name, n: a.frames}))}" onclick="buddyPickAnim('${esc(a.name)}', this)">
-      <img data-anim="${esc(a.name)}" ${srcAttr} alt="${esc(a.name)}">
-      <div class="ba-name">${esc(a.name)}</div>
+    return `<div class="ba-cell" title="${esc(t('{name} · {n} Frames · Klick zum Vorspielen', {name: animLabel(a.name), n: a.frames}))}" onclick="buddyPickAnim('${esc(a.name)}', this)">
+      <img data-anim="${esc(a.name)}" ${srcAttr} alt="${esc(animLabel(a.name))}">
+      <div class="ba-name">${esc(animLabel(a.name))}</div>
     </div>`;
   }).join('');
 
@@ -7527,47 +8064,50 @@ async function renderBuddy(){
       <div class="ba-headline">
         <div>
           <h2>${ic('buddy')}Dein kleiner Buddy auf dem Desktop</h2>
-          <div class="sub">Ein winziger animierter Clawd (20×20 Pixel) schwebt auf dem Desktop – frameless, immer im Vordergrund. Zieh ihn mit der Maus wohin du magst. Rechts- oder Doppelklick schickt ihn kurz weg – er kommt beim nächsten neuen Claude-Terminal von selbst zurück.</div>
+          <div class="sub">Ein kleiner animierter Clawd sitzt auf deinem Desktop, immer im Vordergrund. Zieh ihn mit der Maus, wohin du magst. Rechts- oder Doppelklick schickt ihn kurz weg; beim nächsten neuen Claude-Terminal kommt er von selbst zurück.</div>
         </div>
         <div class="ba-toggle">
           <div class="toggle ${b.enabled?'on':''}" onclick="buddyToggle()"></div>
-          <div class="ba-toggle-lbl">${b.enabled?'An':'Aus'}</div>
         </div>
       </div>
     </div>
 
     <div class="ba-off-hint ${b.enabled?'':'show'}">
-      ${ic('info')}<span>Der Buddy ist ausgeschaltet. Die Einstellungen darunter wirken erst, wenn du ihn oben einschaltest.</span>
+      ${ic('info')}<span>Der Buddy ist aus. Schalte ihn oben ein, dann kannst du festlegen, wann und wo er erscheint.</span>
     </div>
 
     <div class="ba-sub ${b.enabled?'':'off'}">
     <div class="card">
       <h2>${ic('clock')}Wann sichtbar</h2>
-      <div class="sub">Der Buddy kann immer da sein oder nur wenn ein bestimmtes Programm gerade im Vordergrund ist – z.B. nur wenn Claude Code im Terminal läuft.</div>
+      <div class="sub">Wann der Buddy auf dem Desktop erscheint.</div>
       <div class="ba-vis">
         <label class="ba-radio"><input type="radio" name="ba-vis" ${vis==='when_claude'?'checked':''} onchange="buddySet('visibility','when_claude')"> <span>Nur wenn Claude Code läuft <em class="ba-dim">(erkennt Terminal + <code>claude.exe</code>)</em></span></label>
         <label class="ba-radio"><input type="radio" name="ba-vis" ${vis==='always'?'checked':''} onchange="buddySet('visibility','always')"> <span>Immer sichtbar</span></label>
-        <label class="ba-radio"><input type="radio" name="ba-vis" ${vis==='when_window'?'checked':''} onchange="buddySet('visibility','when_window')"> <span>Nur wenn dieses Fenster vorne ist:</span></label>
+        <label class="ba-radio"><input type="radio" name="ba-vis" ${vis==='when_window'?'checked':''} onchange="buddySet('visibility','when_window')"> <span>Nur wenn ein bestimmtes Fenster vorne ist</span></label>
       </div>
-      <div class="ba-window ${vis==='when_window'?'':'disabled'}">
-        <input type="text" id="ba-target" placeholder="z.B. „claude" oder Titel-Ausschnitt" value="${esc(target)}"
+      <!-- Only shown for the option it belongs to; greyed out it read like a
+           broken field. -->
+      <div class="ba-window-box" ${vis==='when_window'?'':'hidden'}>
+      <div class="ba-window">
+        <input type="text" id="ba-target" placeholder="z. B. „claude“ oder ein Teil des Fenstertitels" value="${esc(target)}"
                onchange="buddySet('target_window', this.value)">
         <button class="btn" onclick="buddyPickWindow()">Aus offenen Fenstern wählen…</button>
       </div>
       <div class="ba-hint">Passt zu jedem Fenster, dessen Titel den eingegebenen Text enthält (Groß-/Kleinschreibung egal).</div>
+      </div>
     </div>
 
     <div class="card">
       <h2>${ic('wand')}Aussehen &amp; Position</h2>
-      <div class="sub">Größe und Deckkraft ändern sich sofort. Für die Position wähle eine Ecke oder Kante – oder ziehe den Buddy per „Platzieren" frei hin (Bewegung rastet aufs Raster und schnappt am Bildschirmrand).</div>
+      <div class="sub">Größe und Deckkraft ändern sich sofort. Für die Position wähle eine Ecke oder Kante – oder ziehe den Buddy per „Platzieren“ frei hin (Bewegung rastet aufs Raster und schnappt am Bildschirmrand).</div>
 
       <div class="ba-slider">
         <label>Größe <span class="ba-val" id="ba-size-val">${size*20} px</span></label>
-        <input type="range" min="2" max="10" step="1" value="${size}" oninput="buddyLive('size', +this.value)" onchange="buddySet('size', +this.value)">
+        <input type="range" min="2" max="10" step="1" value="${size}" style="--p:${(size-2)/8*100}%" oninput="rangeFill(this); buddyLive('size', +this.value)" onchange="buddySet('size', +this.value)">
       </div>
       <div class="ba-slider">
-        <label>Deckkraft <span class="ba-val" id="ba-op-val">${opacity} %</span></label>
-        <input type="range" min="20" max="100" step="5" value="${opacity}" oninput="buddyLive('opacity', +this.value)" onchange="buddySet('opacity', +this.value)">
+        <label>Deckkraft <span class="ba-val" id="ba-op-val">${pctText(opacity)}</span></label>
+        <input type="range" min="20" max="100" step="5" value="${opacity}" style="--p:${(opacity-20)/80*100}%" oninput="rangeFill(this); buddyLive('opacity', +this.value)" onchange="buddySet('opacity', +this.value)">
       </div>
 
       <div class="ba-frame-row">
@@ -7575,56 +8115,53 @@ async function renderBuddy(){
           <span class="ba-frame-lbl">Rahmen</span>
           ${[
             ['off','Aus'],
-            ['classic','Cam'],
+            ['classic','Webcam'],
           ].map(([v,l])=>{
             const cur = (b.frame_style==='webcam'?'classic':(b.frame_style||'off'));
             const active = (cur===v)?'active':'';
             return `<button class="ba-style ${active}" onclick="buddySet('frame_style','${v}')">${l}</button>`;
           }).join('')}
         </div>
-        <div class="ba-frame-colors ${(!b.frame_style || b.frame_style==='off')?'dim':''}">
+        <div class="ba-frame-colors" ${(!b.frame_style || b.frame_style==='off')?'hidden':''}>
           ${['#ec7456','#6c6cff','#3ecf8e','#4aa3ff','#ffb454','#ff6b6b','#c08cff','#34d6c8','#ffffff']
-             .map(c=>`<div class="ba-fc ${b.frame_color===c?'active':''}" style="background:${c}" onclick="buddySet('frame_color','${c}')"></div>`).join('')}
+             .map(c=>`<div class="ba-fc ${b.frame_color===c?'active':''}" role="button" title="Rahmenfarbe" aria-label="Rahmenfarbe" style="background:${c}" onclick="buddySet('frame_color','${c}')"></div>`).join('')}
         </div>
       </div>
       <div class="ba-frame-label ${(b.frame_style==='classic'||b.frame_style==='webcam')?'':'hidden'}">
-        <label>Cam-Name <input type="text" maxlength="7" value="${esc(b.frame_label||'CLAWD')}" onchange="buddySet('frame_label', this.value)"></label>
+        <label>Name im Webcam-Rahmen <input type="text" maxlength="7" value="${esc(b.frame_label||'CLAWD')}" onchange="buddySet('frame_label', this.value)"></label>
       </div>
 
       <div class="ba-anchor-row">
-        <div class="ba-anchor-lbl">Schnellwahl</div>
+        <div class="ba-anchor-lbl">Schnell platzieren</div>
         <div class="ba-monitor-tabs" id="ba-mon-tabs"></div>
         <div class="ba-anchor-grid">
-          <button class="ba-anchor" title="Oben links"   onclick="buddyAnchor('tl')"></button>
-          <button class="ba-anchor" title="Oben Mitte"   onclick="buddyAnchor('tc')"></button>
-          <button class="ba-anchor" title="Oben rechts"  onclick="buddyAnchor('tr')"></button>
-          <button class="ba-anchor" title="Mitte links"  onclick="buddyAnchor('ml')"></button>
-          <button class="ba-anchor" title="Mitte"        onclick="buddyAnchor('c')"></button>
-          <button class="ba-anchor" title="Mitte rechts" onclick="buddyAnchor('mr')"></button>
-          <button class="ba-anchor" title="Unten links"  onclick="buddyAnchor('bl')"></button>
-          <button class="ba-anchor" title="Unten Mitte"  onclick="buddyAnchor('bc')"></button>
-          <button class="ba-anchor" title="Unten rechts" onclick="buddyAnchor('br')"></button>
+          <button class="ba-anchor" title="Oben links" aria-label="Oben links"   onclick="buddyAnchor('tl')"></button>
+          <button class="ba-anchor" title="Oben Mitte" aria-label="Oben Mitte"   onclick="buddyAnchor('tc')"></button>
+          <button class="ba-anchor" title="Oben rechts" aria-label="Oben rechts"  onclick="buddyAnchor('tr')"></button>
+          <button class="ba-anchor" title="Mitte links" aria-label="Mitte links"  onclick="buddyAnchor('ml')"></button>
+          <button class="ba-anchor" title="Mitte" aria-label="Mitte"        onclick="buddyAnchor('c')"></button>
+          <button class="ba-anchor" title="Mitte rechts" aria-label="Mitte rechts" onclick="buddyAnchor('mr')"></button>
+          <button class="ba-anchor" title="Unten links" aria-label="Unten links"  onclick="buddyAnchor('bl')"></button>
+          <button class="ba-anchor" title="Unten Mitte" aria-label="Unten Mitte"  onclick="buddyAnchor('bc')"></button>
+          <button class="ba-anchor" title="Unten rechts" aria-label="Unten rechts" onclick="buddyAnchor('br')"></button>
         </div>
       </div>
 
       <div class="ba-actions">
-        <div class="ba-pos-hint">Aktuell bei <code>${b.x||200}, ${b.y||200}</code></div>
         <button class="btn accent" onclick="buddyPlace()">Buddy platzieren…</button>
       </div>
+    </div>
     </div>
 
     <div class="card">
       <h2>${ic('play')}Animationen ausprobieren</h2>
       <div class="sub">Normalerweise wählt der Buddy die Animation automatisch nach dem, was in deinen Sessions passiert. Klick eine Animation an, um sie kurz auf dem echten Buddy vorzuspielen.</div>
       <div class="ba-grid">${previewList}</div>
-      <div class="ba-actions">
-        <button class="btn accent" onclick="buddySurprise()">Kurz „Überraschung" zeigen</button>
-        <div class="ba-party">
-          <span>Party-Modus (nur Tanz)</span>
-          <div class="toggle ${b.party?'on':''}" onclick="buddySetToggle('party')"></div>
-        </div>
+      <div class="row2 ba-party-row">
+        <div><div class="lbl">Party-Modus</div>
+          <div class="desc">Der Buddy tanzt nur noch, statt zu zeigen, was Claude gerade macht.</div></div>
+        <div class="toggle ${b.party?'on':''}" onclick="buddySetToggle('party')"></div>
       </div>
-    </div>
     </div>
   `;
   translateDom(document.getElementById('buddy-panel'));
@@ -7674,16 +8211,19 @@ async function buddySetToggle(key){
 }
 function buddyLive(key, value){
   const v = document.getElementById(key==='size'?'ba-size-val':'ba-op-val');
-  if(v) v.textContent = (key==='size') ? (value*20)+' px' : value+' %';
-}
-async function buddySurprise(){
-  await api.buddy_surprise();
-  toast(t('Buddy: Überraschung!'));
+  if(v) v.textContent = (key==='size') ? (value*20)+' px' : pctText(value);
 }
 async function buddyPlace(){
   await api.buddy_place();
 }
 async function buddyPickAnim(name, cell){
+  // With the buddy off there is nothing on the desktop to play it on. (The
+  // app used to switch the buddy on for good here, while the switch above
+  // still said off.)
+  if(BUDDY && BUDDY.config && !BUDDY.config.enabled){
+    toast(t('Schalte den Buddy oben ein, dann spielt er die Animation auf dem Desktop.'));
+    return;
+  }
   // Short feedback in the grid + the buddy plays the anim for 3.5 s on the
   // desktop
   document.querySelectorAll('#buddy-panel .ba-cell').forEach(el=>el.classList.remove('active'));
@@ -7692,7 +8232,7 @@ async function buddyPickAnim(name, cell){
   const hp = document.getElementById('buddy-heading-preview');
   if(hp){ hp.src = await api.buddy_icon(name); }
   await api.buddy_preview_anim(name);
-  toast(t('Buddy zeigt: {name}', {name: name}));
+  toast(t('Buddy zeigt: {name}', {name: animLabel(name)}));
 }
 let BUDDY_MON_IDX = null;   // Selection in the monitor picker (null = current one under the buddy)
 async function buddyAnchor(pos){
@@ -7732,11 +8272,12 @@ async function buddyChoseWindow(title){
 function renderSettings(){
   const st=STATE.settings, found=STATE.found, pdir=STATE.projects_dir||t('(nicht gesetzt)');
   const hidden=st.hidden_folders||[];
-  const hl = hidden.length ? hidden.map((f,i)=>`<li>${esc(f)}<span class="x" onclick="unhideIdx(${i})">✕</span></li>`).join('')
+  const hl = hidden.length ? hidden.map((f,i)=>`<li><span class="pfad" data-raw title="${esc(f)}">${esc(f)}</span><button class="btn mini" onclick="unhideIdx(${i})">${esc(t('Einblenden'))}</button></li>`).join('')
     : '<li class="none">Keine</li>';
-  const ACCENTS = ['#ec7456','#6c6cff','#3ecf8e','#4aa3ff','#ffb454','#ff6b6b','#c08cff','#34d6c8'];
-  const swl = ACCENTS.map(c=>`<div class="sw ${st.accent===c?'active':''}" style="background:${c}" onclick="setAccent('${c}')"></div>`).join('');
-  const bgl = BG_TONES.map(tone=>`<div class="sw ${st.bg_base===tone.base?'active':''}" style="background:${shade(tone.base,0.42)}" title="${t(tone.name)}" onclick="setBg('${tone.base}')"></div>`).join('');
+  // The same choice as in the onboarding (settings had 8 colours, the
+  // onboarding 10).
+  const swl = OB_ACCENTS.map(c=>`<div class="sw ${st.accent===c?'active':''}" style="background:${c}" onclick="setAccent('${c}')"></div>`).join('');
+  const bgl = BG_TONES.map(tone=>`<div class="sw ${st.bg_base===tone.base?'active':''}" style="background:${tone.base==='system' ? `linear-gradient(135deg, ${HELL_STANDARD} 50%, ${shade(DUNKEL_STANDARD,0.42)} 50%)` : isLightBase(tone.base)?tone.base:shade(tone.base,0.42)}" title="${t(tone.name)}" onclick="setBg('${tone.base}')"></div>`).join('');
   document.getElementById('settings').innerHTML=`
     <div class="secthead" id="sect-datenquelle">Datenquelle</div>
 
@@ -7752,46 +8293,48 @@ function renderSettings(){
     </div>
 
     <div class="card">
-      <h2>${ic('hidden')}Weitere ausgeblendete Ordner</h2>
-      <div class="sub">Sessions in diesen Ordnern werden komplett ausgeblendet.</div>
-      <ul class="hiddenlist">${hl}</ul>
+      <h2>${ic('hidden')}Ausgeblendete Ordner</h2>
+      <div class="row2">
+        <div><div class="lbl">Heimatordner ausblenden</div>
+          <div class="desc">${t('Sessions direkt in {ordner} verstecken (Unterordner bleiben sichtbar).', {ordner: esc(STATE.home)})}</div></div>
+        <div class="toggle ${st.hide_home?'on':''}" onclick="toggleHome(this)"></div>
+      </div>
+      <div class="sub abstand-klein">Sessions in diesen Ordnern werden komplett ausgeblendet.</div>
+      ${hidden.length ? `<ul class="hiddenlist">${hl}</ul>` : ''}
       <button class="btn abstand-klein" onclick="hideCurrent()">+ Ordner der gewählten Session ausblenden</button>
     </div>
 
     <div class="secthead" id="sect-darstellung">${t('Darstellung')}</div>
 
     <div class="card">
-      <h2>${ic('globe')}${t('Sprache')}</h2>
+      <h2>${ic('globe')}${t('Sprache und Text')}</h2>
       <div class="row2">
         <div><div class="lbl">${t('Sprache der Oberfläche')}</div>
-          <div class="desc">${t('„Automatisch" richtet sich nach Windows: deutsche Oberfläche auf deutschen Systemen, sonst Englisch.')}</div></div>
+          <div class="desc">${t('„Automatisch“ richtet sich nach Windows: deutsche Oberfläche auf deutschen Systemen, sonst Englisch.')}</div></div>
         <select class="sel-input" onchange="setLanguage(this.value)">
           <option value="auto" ${(st.language||'auto')==='auto'?'selected':''}>${t('Automatisch')}</option>
           <option value="de" ${st.language==='de'?'selected':''}>Deutsch</option>
           <option value="en" ${st.language==='en'?'selected':''}>English</option>
         </select>
       </div>
+      <div class="row2">
+        <div><div class="lbl">${t('Textgröße')}</div>
+          <div class="desc">${t('Vergrößert die ganze Oberfläche.')}</div></div>
+        <select class="sel-input" onchange="setTextScale(+this.value)">
+          ${[[100,t('Normal')],[115,t('Groß')],[130,t('Sehr groß')]].map(([v,l])=>
+            `<option value="${v}" ${(+st.text_scale||100)===v?'selected':''}>${l}</option>`).join('')}
+        </select>
+      </div>
     </div>
 
     <div class="card">
-      <h2>${ic('palette')}Akzentfarbe</h2>
+      <h2>${ic('palette')}Farben</h2>
+      <div class="lbl">Akzentfarbe</div>
       <div class="sub">Farbe für Buttons, Auswahl und Hervorhebungen.</div>
       <div class="swatches">${swl}</div>
-    </div>
-
-    <div class="card">
-      <h2>${ic('contrast')}Hintergrund</h2>
+      <div class="lbl abstand">Hintergrund</div>
       <div class="sub">Grundton der Oberfläche – Flächen, Zeilen und Ränder werden daraus abgeleitet.</div>
       <div class="swatches">${bgl}</div>
-    </div>
-
-    <div class="card">
-      <h2>${ic('eye')}Anzeige</h2>
-      <div class="row2">
-        <div><div class="lbl">Heimatordner ausblenden</div>
-          <div class="desc">${t('Sessions direkt in {ordner} verstecken (Unterordner bleiben sichtbar).', {ordner: esc(STATE.home)})}</div></div>
-        <div class="toggle ${st.hide_home?'on':''}" onclick="toggleHome(this)"></div>
-      </div>
     </div>
 
     <div class="card">
@@ -7801,8 +8344,8 @@ function renderSettings(){
         <div class="row2">
           <div class="lbl">${ALL_COLS[c.key].label}</div>
           <div class="inline-row">
-            <button class="btn mini" onclick="moveCol(${i},-1)" ${i===0?'disabled':''}>▲</button>
-            <button class="btn mini" onclick="moveCol(${i},1)" ${i===arr.length-1?'disabled':''}>▼</button>
+            <button class="btn mini colmove" title="${t('Nach oben')}" aria-label="${esc(t('„{spalte}“ nach oben', {spalte: t(ALL_COLS[c.key].label)}))}" onclick="moveCol(${i},-1)" ${i===0?'disabled':''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 15l6-6 6 6"/></svg></button>
+            <button class="btn mini colmove" title="${t('Nach unten')}" aria-label="${esc(t('„{spalte}“ nach unten', {spalte: t(ALL_COLS[c.key].label)}))}" onclick="moveCol(${i},1)" ${i===arr.length-1?'disabled':''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
             <div class="toggle ${c.on?'on':''}" onclick="toggleCol('${c.key}')"></div>
           </div>
         </div>`).join('')}
@@ -7811,21 +8354,16 @@ function renderSettings(){
     <div class="secthead" id="sect-verhalten">Verhalten</div>
 
     <div class="card">
-      <h2>${ic('window')}Fenster schließen</h2>
+      <h2>${ic('window')}Starten und Schließen</h2>
       <div class="row2">
         <div><div class="lbl">Im Hintergrund weiterlaufen</div>
           <div class="desc">Wenn aktiv, versteckt der X-Button die App nur (Icon im System-Tray unten rechts, Klick öffnet sie wieder).</div>
           ${st.close_to_tray===false ? `<div class="warnnote">${ic('warn')}<span>Das X beendet die App jetzt wirklich – Buddy, Clawdmeter und Benachrichtigungen laufen dann nicht mehr.</span></div>` : ''}</div>
         <div class="toggle ${st.close_to_tray!==false?'on':''}" onclick="toggleTray(this)"></div>
       </div>
-      <button class="btn danger abstand" onclick="reallyQuit()">App jetzt komplett beenden</button>
-    </div>
-
-    <div class="card">
-      <h2>${ic('power')}Start und Desktop</h2>
       <div class="row2">
         <div><div class="lbl">Mit Windows starten</div>
-          <div class="desc">Die App startet automatisch nach dem Anmelden – praktisch damit der Buddy und der Tray-Modus sofort verfügbar sind. Registry-Eintrag unter HKCU\\Run.</div></div>
+          <div class="desc">Die App startet automatisch nach dem Anmelden – praktisch, damit der Buddy und der Tray-Modus sofort verfügbar sind.</div></div>
         <div class="toggle ${st.autostart!==false?'on':''}" onclick="toggleAutostart(this)"></div>
       </div>
       <div class="row2">
@@ -7833,6 +8371,9 @@ function renderSettings(){
           <div class="desc">Legt die App als Symbol auf den Desktop oder nimmt es wieder weg. Im Startmenü bleibt sie so oder so.</div></div>
         <div class="toggle ${STATE.desktop_shortcut?'on':''}" onclick="toggleDesktopShortcut(this)"></div>
       </div>
+      <!-- Quitting loses nothing, so no red warning colour: the text says
+           what it does. -->
+      <button class="btn abstand" onclick="reallyQuit()">App jetzt komplett beenden</button>
     </div>
 
     <div class="secthead" id="sect-benachrichtigungen">Benachrichtigungen</div>
@@ -7841,11 +8382,11 @@ function renderSettings(){
       <h2>${ic('bell')}Benachrichtigungen</h2>
       <div class="row2">
         <div><div class="lbl">Bei Limit-Reset benachrichtigen</div>
-          <div class="desc">Windows-Systembenachrichtigung wenn dein Claude-Limit sich zurückgesetzt hat und du wieder loslegen kannst. Braucht den System-Tray aktiv.</div></div>
+          <div class="desc">Windows-Systembenachrichtigung, wenn dein Claude-Limit sich zurückgesetzt hat und du wieder loslegen kannst. Braucht den System-Tray aktiv.</div></div>
         <div class="toggle ${st.notify_limit_reset!==false?'on':''}" onclick="toggleLimitNotif(this)"></div>
       </div>
       <div class="row2">
-        <div><div class="lbl">Vorwarnen bevor das Limit voll ist</div>
+        <div><div class="lbl">Vorwarnen, bevor das Limit voll ist</div>
           <div class="desc">Meldet sich einmal pro Limit-Fenster, sobald die Auslastung die Schwelle erreicht – zusammen mit der Angabe, wann es wieder freigeht: Uhrzeit beim 5-Stunden-Limit, verbleibende Zeit beim Wochenlimit.</div>
           ${st.notify_limit_near===false ? `<div class="warnnote">${ic('warn')}<span>Ohne Vorwarnung merkst du es erst bei 100 % – dann ist es zum Reagieren zu spät.</span></div>` : ''}</div>
         <div class="toggle ${st.notify_limit_near!==false?'on':''}" onclick="toggleLimitNear(this)"></div>
@@ -7857,13 +8398,9 @@ function renderSettings(){
              value="${st.limit_warn_pct||90}" onchange="setWarnPct(this)"
              class="num-input"> %</div>
       </div>
-    </div>
-
-    <div class="card">
-      <h2>${ic('bell')}Clawdmeter-Akku</h2>
-      <div class="sub">Gilt nur, wenn ein Clawdmeter verbunden ist.</div>
+      <div class="cardsub">${t('Clawdmeter-Akku')} · ${t('Gilt nur, wenn ein Clawdmeter verbunden ist.')}</div>
       <div class="row2">
-        <div><div class="lbl">Warnen wenn der Akku zur Neige geht</div>
+        <div><div class="lbl">Warnen, wenn der Akku zur Neige geht</div>
           <div class="desc">Meldet sich einmal, sobald der Akku des Geräts unter die Schwelle fällt. Erst nach dem Laden wieder.</div></div>
         <div class="toggle ${st.notify_clawd_battery!==false?'on':''}" onclick="toggleClawdBattery(this)"></div>
       </div>
@@ -7881,15 +8418,15 @@ function renderSettings(){
     <div class="card">
       <h2>${ic('terminal')}Terminal &amp; Claude</h2>
       <div class="row2">
-        <div><div class="lbl">Womit öffnen?</div><div class="desc">Wie eine Session gestartet wird.</div></div>
+        <div><div class="lbl">Sessions öffnen in</div><div class="desc">Wo eine Session startet, wenn du sie fortsetzt.</div></div>
         <select class="sel-input" onchange="api.update_setting('terminal',this.value)">
           <option value="auto" ${st.terminal==='auto'?'selected':''}>Automatisch</option>
           <option value="wt" ${st.terminal==='wt'?'selected':''}>Windows Terminal</option>
-          <option value="cmd" ${st.terminal==='cmd'?'selected':''}>Eingabeaufforderung (cmd)</option>
+          <option value="cmd" ${st.terminal==='cmd'?'selected':''}>Eingabeaufforderung</option>
         </select>
       </div>
       <div class="row2">
-        <div><div class="lbl">Claude-Befehl</div><div class="desc">Pfad/Name der Claude-CLI (Standard: claude).</div></div>
+        <div><div class="lbl">Claude-Befehl</div><div class="desc">Womit Claude Code gestartet wird. Normalerweise einfach „claude“.</div></div>
         <input type="text" class="cmd-input" value="${esc(st.claude_cmd||'claude')}"
           onchange="api.update_setting('claude_cmd',this.value)">
       </div>
@@ -7897,7 +8434,7 @@ function renderSettings(){
         <div><div class="lbl">Rückfragen zuverlässig erkennen</div>
           <div class="desc">Claude Code meldet dem Buddy selbst, wenn es auf deine Antwort wartet.</div>
           <details class="mehr"><summary>Was das genau tut</summary>
-            <div class="desc">Ohne das muss die App raten – und rät falsch, sobald mehrere Terminals offen sind: eines arbeitet, das andere fragt. Trägt Hooks in <code>~/.claude/settings.json</code> ein, die Claude Code an diese App melden lassen; deine übrigen Hooks bleiben unangetastet. Gemeldet wird nur auf deinem eigenen Rechner, nichts verlässt ihn.</div>
+            <div class="desc">Ohne das muss die App raten – und rät falsch, sobald mehrere Terminals offen sind: eines arbeitet, das andere fragt. Trägt dafür Hooks in ~/.claude/settings.json ein, über die Claude Code dieser App Bescheid gibt; deine übrigen Hooks bleiben unangetastet. Gemeldet wird nur auf deinem eigenen Rechner, nichts verlässt ihn.</div>
           </details>
           <div class="desc" id="hook-hint"></div></div>
         <div class="toggle" id="hook-toggle" onclick="toggleHooks(this)"></div>
@@ -7912,7 +8449,7 @@ function renderSettings(){
         <div><div class="lbl">Auslastung von Claude Code übernehmen</div>
           <div class="desc">Für Clawdmeter und Limit-Warnungen. Claude Code reicht die Werte selbst an die App weiter.</div>
           <details class="mehr"><summary>Was das genau tut</summary>
-            <div class="desc">Trägt in <code>~/.claude/settings.json</code> eine Statuszeile ein. Claude Code übergibt ihr nach jeder Antwort die Auslastung von 5-Stunden- und Wochenlimit; sie legt die Zahlen für die App ab und zeigt sie unten im Terminal an. Die App liest dafür keine Zugangsdaten und schickt keine eigenen Anfragen. Die Werte bewegen sich nur, solange du Claude Code benutzt; was du in der Zwischenzeit woanders verbrauchst, kommt mit der nächsten Antwort an.</div>
+            <div class="desc">Trägt in ~/.claude/settings.json eine Statuszeile ein. Claude Code übergibt ihr nach jeder Antwort die Auslastung von 5-Stunden- und Wochenlimit; sie legt die Zahlen für die App ab und zeigt sie unten im Terminal an. Die App liest dafür keine Zugangsdaten und schickt keine eigenen Anfragen. Die Werte bewegen sich nur, solange du Claude Code benutzt; was du in der Zwischenzeit woanders verbrauchst, kommt mit der nächsten Antwort an.</div>
           </details>
           <div class="desc" id="usage-hint"></div></div>
         <div class="toggle" id="usage-toggle" onclick="toggleUsage(this)"></div>
@@ -7923,7 +8460,7 @@ function renderSettings(){
 
     <div class="card">
       <h2>${ic('update')}Updates</h2>
-      <div class="sub">${t('Aktuelle Version: v{v} — beim Start wird automatisch nach Updates gesucht (ohne Internet wird das übersprungen).', {v: esc(STATE.version||'?')})}</div>
+      <div class="sub">${t('Aktuelle Version: v{v} – beim Start wird automatisch nach Updates gesucht (ohne Internet wird das übersprungen).', {v: esc(STATE.version||'?')})}</div>
       <div class="field">
         <button class="btn" onclick="manualCheck(this)">Nach Updates suchen</button>
         <span id="upd-status" class="badge"></span>
@@ -7945,12 +8482,12 @@ function renderSettings(){
       </div>
       <div class="row2">
         <div><div class="lbl">Clawdmeter</div>
-          <div class="desc">Das Gerät und seine Firmware stammen von Hermann Björgvin. Für Verbrauch und Akku reicht seine Firmware — der Session Browser bringt nur die Anbindung für Windows mit.</div></div>
+          <div class="desc">Das Gerät und seine Firmware stammen von Hermann Björgvin. Für Verbrauch und Akku reicht seine Firmware – der Session Browser bringt nur die Anbindung für Windows mit.</div></div>
         <button class="btn" onclick="api.open_url('https://github.com/HermannBjorgvin/Clawdmeter')">Öffnen</button>
       </div>
       <div class="row2">
-        <div><div class="lbl">Clawdmeter-Firmware, Fork</div>
-          <div class="desc">Hermanns Firmware sucht sich die Animation nach Verbrauchsgeschwindigkeit aus. Damit das Gerät zeigt, was Claude gerade macht, muss dieser Fork darauf laufen — Branch csb-buddy-eigen.</div></div>
+        <div><div class="lbl">Clawdmeter-Firmware für diese App</div>
+          <div class="desc">Hermanns Firmware wählt die Animation nach dem Verbrauch. Damit das Gerät zeigt, was Claude gerade macht, braucht es diese angepasste Fassung (Zweig „csb-buddy-eigen“).</div></div>
         <button class="btn" onclick="api.open_url('https://github.com/juppeee/Clawdmeter/tree/csb-buddy-eigen')">Öffnen</button>
       </div>
     </div>
@@ -7976,21 +8513,45 @@ function fmtDauer(sek){
   const tage = Math.floor(sek/86400), h = Math.floor(sek/3600), m = Math.floor((sek%3600)/60);
   // From one day on, count in days - "101 h 58 min" has to be converted before
   // you know whether that's a lot.
-  if(tage > 0) return tage + ' d ' + (h - tage*24) + ' h';
+  if(tage > 0){
+    const rest = h - tage*24;
+    return t(tage === 1 ? '{n} Tag' : '{n} Tagen', {n: tage}) + (rest ? ' ' + rest + ' h' : '');
+  }
   if(h > 0) return h + ' h ' + String(m).padStart(2,'0') + ' min';
   if(m > 0) return m + ' min ' + String(sek%60).padStart(2,'0') + ' s';
   return sek + ' s';
 }
 // One tile: big number, bar, time left - like on the Clawdmeter.
+// Date and time in the interface language: the table says "3 days ago",
+// the panel adds when exactly.
+function fmtWann(sec){
+  if(!sec) return '';
+  const d = new Date(sec*1000);
+  // The year only when it isn't this one - otherwise last year's sessions
+  // read as if they were from this year.
+  const opt = {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'};
+  if(d.getFullYear() !== new Date().getFullYear()) opt.year = 'numeric';
+  return d.toLocaleString(I18N.lang === 'en' ? 'en-GB' : 'de-DE', opt);
+}
+function fmtUhr(sec){
+  return new Date(sec*1000).toLocaleTimeString(I18N.lang === 'en' ? 'en-GB' : 'de-DE',
+    {hour:'2-digit', minute:'2-digit'});
+}
 function limitCard(pct, resetAt, tag, voll){
   const rest = resetAt ? (resetAt*1000 - Date.now())/1000 : 0;
   const stufe = voll || pct >= 90 ? 'hot' : (pct >= 60 ? 'mid' : '');
+  // The moment is added: the clock time under a day ("in 1 h 29 min (15:30)"),
+  // weekday and time beyond ("in 3 days (Sat 10:20)").
+  const wann = !resetAt ? '' : (rest < 86400 ? fmtUhr(resetAt)
+    : new Date(resetAt*1000).toLocaleString(I18N.lang === 'en' ? 'en-GB' : 'de-DE',
+        {weekday:'short', hour:'2-digit', minute:'2-digit'}));
+  const dauer = resetAt ? fmtDauer(rest) + ' (' + wann + ')' : '';
   const sub = voll
-    ? (resetAt ? t('voll – zurückgesetzt in {dauer}', {dauer: fmtDauer(rest)}) : t('voll'))
-    : (resetAt ? t('zurückgesetzt in {dauer}', {dauer: fmtDauer(rest)})
+    ? (resetAt ? t('voll – zurückgesetzt in {dauer}', {dauer}) : t('voll'))
+    : (resetAt ? t('zurückgesetzt in {dauer}', {dauer})
                : t('Reset-Zeit noch unbekannt'));
   return `<div class="lcard ${stufe}${voll?' full':''}">`
-    + `<div class="top"><span class="num">${pct}%</span>`
+    + `<div class="top"><span class="num">${pctText(pct)}</span>`
     +   `<span class="tag">${esc(tag)}</span></div>`
     + `<div class="bar"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></div>`
     + `<div class="sub">${esc(sub)}</div></div>`;
@@ -8000,9 +8561,17 @@ function paintLimit(){
   if(!box) return;
   const d = LIMIT;
   if(!d || !d.known){
-    box.innerHTML = '<div class="lempty">'
-      + t('Noch keine Auslastung – kommt mit der nächsten Antwort von Claude Code.')
-      + '</div>';
+    // Empty: say what brings the numbers. Without the status line they never
+    // come, so offer to set it up right here.
+    if(STATE && STATE.statusline !== 'ours'){
+      box.innerHTML = '<div class="lempty">'
+        + esc(t('Die Auslastung kommt über die Statuszeile von Claude Code. Die ist noch nicht eingerichtet.'))
+        + ' <button class="btn" style="margin-left:10px" onclick="setupStatuslineHere(this)">' + esc(t('Einrichten')) + '</button></div>';
+    } else {
+      box.innerHTML = '<div class="lempty">'
+        + esc(t('Noch keine Auslastung – kommt mit der nächsten Antwort von Claude Code.'))
+        + '</div>';
+    }
     return;
   }
   if(d.reset_at && d.reset_at*1000 <= Date.now()){ refreshLimit(); return; }
@@ -8017,6 +8586,16 @@ function paintLimit(){
   if(fenster.includes('w') && (nurWoche || d.wpct > 0 || d.wreset_at))
     html += limitCard(nurWoche && d.hit ? 100 : d.wpct, d.wreset_at, t('Woche'), nurWoche && d.hit);
   box.innerHTML = html;
+}
+async function setupStatuslineHere(btn){
+  if(btn) btn.disabled = true;
+  let r = null;
+  try{ r = await api.statusline_toggle(true); }catch(e){}
+  if(r && r.state === 'foreign') toast(t('Es gibt schon eine eigene Statuszeile – sie bleibt, wie sie ist'));
+  else toast(r && r.ok ? t('Auslastung kommt jetzt von Claude Code ✓')
+                       : t('Statuszeile konnte nicht gesetzt werden'));
+  ingest(await api.get_state());
+  refreshLimit();
 }
 async function refreshLimit(){
   if(!document.getElementById('limitbox')) return;
@@ -8086,7 +8665,8 @@ function jumpSettings(id){
     b.classList.toggle('active', b.dataset.target === id));
   JUMP_LOCK = Date.now() + 900;
   const el = document.getElementById(id);
-  if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+  const ruhig = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(el) el.scrollIntoView({behavior: ruhig ? 'auto' : 'smooth', block:'start'});
 }
 
 async function loadClawdDevices(rescan){
@@ -8121,8 +8701,8 @@ async function pickClawd(addr){
 // whether the connection is up, like the "Up to date ✓" of the updates.
 function clawdInfo(r){
   if(!r) return {dot:'off', text:''};
-  if(!r.available) return {dot:'err', text:t('Bluetooth-Modul nicht verfügbar (bleak fehlt).')};
-  if(!r.enabled)   return {dot:'off', text:t('Aus.')};
+  if(!r.available) return {dot:'err', text:t('Bluetooth ist in dieser Installation nicht verfügbar.')};
+  if(!r.enabled)   return {dot:'off', text:t('Aus')};
   const s = r.status || {};
   if(s.connected){
     const ago = s.last_send ? Math.round(Date.now()/1000 - s.last_send) : null;
@@ -8130,8 +8710,8 @@ function clawdInfo(r){
     // then there is simply nothing instead of "unknown".
     const akku = (typeof s.battery === 'number') ? s.battery : null;
     return {dot:'ok', akku, laedt: s.charging, kabel: s.usb,
-            text: ago===null ? t('Verbunden.')
-                             : t('Verbunden — zuletzt gesendet vor {sek}s.', {sek: ago})};
+            text: ago===null ? t('Verbunden')
+                             : t('Verbunden – zuletzt gesendet vor {sek} s', {sek: ago})};
   }
   // Count the attempts while connecting. A silent "Connecting…" for over a
   // minute looks like a hang, although it keeps knocking in the background.
@@ -8144,8 +8724,8 @@ function battHtml(pct, laedt, kabel){
   // Charging and cable come from newer firmware only (null = not reported).
   const stufe = laedt ? 'chg' : (pct <= 15 ? 'low' : (pct <= 40 ? 'mid' : 'ok'));
   const zusatz = laedt ? t('lädt') : (kabel ? t('am Kabel') : '');
-  const titel = zusatz ? t('Akku des Clawdmeter: {pct} % – {zustand}', {pct: pct, zustand: zusatz})
-                       : t('Akku des Clawdmeter: {pct} %', {pct: pct});
+  const titel = zusatz ? t('Akku des Clawdmeter: {pct} – {zustand}', {pct: pctText(pct), zustand: zusatz})
+                       : t('Akku des Clawdmeter: {pct}', {pct: pctText(pct)});
   // Never fill all the way down to 0, otherwise the battery looks broken
   // rather than empty.
   const breite = Math.max(2, Math.round(pct * 0.18));   // 18px interior
@@ -8154,12 +8734,17 @@ function battHtml(pct, laedt, kabel){
   return `<span class="batt ${stufe}" title="${esc(titel)}">`
        +   `<span class="cell"><span class="fill" style="width:${breite}px"></span></span>`
        +   blitz
-       +   `<span class="pct">${pct} %${zusatz ? ' · ' + esc(zusatz) : ''}</span></span>`;
+       +   `<span class="pct">${pctText(pct)}${zusatz ? ' · ' + esc(zusatz) : ''}</span></span>`;
 }
-function setClawdStatus(el, r){
+// kurz: the page header only says the state; the details (seconds since the
+// last send, the error) are in the card below.
+function setClawdStatus(el, r, kurz){
   if(!el) return;
   const i = clawdInfo(r);
-  el.innerHTML = `<span class="dot ${i.dot}"></span>${esc(i.text)}` + battHtml(i.akku, i.laedt, i.kabel);
+  const text = kurz ? ({ok:t('Verbunden'), err: r && r.available ? t('Nicht verbunden') : t('Kein Bluetooth'),
+                        wait:t('Verbinde…')}[i.dot] || i.text) : i.text;
+  el.innerHTML = `<span class="dot ${i.dot}"></span>${esc(text)}` + battHtml(i.akku, i.laedt, i.kabel);
+  if(kurz) el.title = i.text;
 }
 // Own tab since 1.5.0 - the block was the largest on the settings page and
 // more a device view than a setting. While the link is off, only the switch
@@ -8194,11 +8779,11 @@ function renderClawd(){
         </select>
       </div>
       <div class="row2">
-        <div><div class="lbl">Clawd-Buddy spiegeln</div><div class="desc">Das Gerät zeigt dieselbe Animation wie dein Clawd-Buddy auf dem Desktop — statt selbst eine nach Auslastung zu wählen. Braucht einen eingeschalteten Buddy.</div></div>
+        <div><div class="lbl">Clawd-Buddy spiegeln</div><div class="desc">Das Gerät zeigt dieselbe Animation wie dein Clawd-Buddy auf dem Desktop – statt selbst eine nach Auslastung zu wählen. Braucht einen eingeschalteten Buddy.</div></div>
         <div class="toggle ${st.clawdmeter_buddy!==false?'on':''}" onclick="toggleClawdBuddy(this)"></div>
       </div>
-      <div class="field">
-        <button class="btn accent" onclick="clawdReconnect(this)">Jetzt verbinden</button>
+      <div class="field abstand-oben">
+        <button class="btn" onclick="clawdReconnect(this)">Jetzt verbinden</button>
         <button class="btn" onclick="loadClawdDevices(true)">Geräte neu suchen</button>
       </div>
 ` : '';
@@ -8210,7 +8795,7 @@ function renderClawd(){
     <div class="card">
       <h2>${ic('gauge')}Dein Limit</h2>
       <div class="sub">Wie viel von deinen Limits verbraucht ist. Aktualisiert sich von selbst.</div>
-      <div class="limitbox" id="limitbox"><span class="dot off"></span><span class="ltext">…</span></div>
+      <div class="limitbox" id="limitbox"></div>
     </div>
 
     <div class="secthead">Gerät</div>
@@ -8225,6 +8810,8 @@ function renderClawd(){
     </div>`;
   translateDom(box);
   refreshClawd();
+  // Without this the usage card said "…" until the 20 s timer came round.
+  refreshLimit();
   if(on) loadClawdDevices(false);
 }
 async function refreshClawd(){
@@ -8233,7 +8820,7 @@ async function refreshClawd(){
   try{
     const r = await api.clawdmeter_state();
     setClawdStatus(el, r);
-    setClawdStatus(document.getElementById('clawd-head-status'), r);
+    setClawdStatus(document.getElementById('clawd-head-status'), r, true);
   }catch(e){}
 }
 async function toggleClawd(el){
@@ -8242,7 +8829,7 @@ async function toggleClawd(el){
   STATE.settings.clawdmeter = on;
   renderClawd();
   setClawdStatus(document.getElementById('clawd-status'), r);
-  setClawdStatus(document.getElementById('clawd-head-status'), r);
+  setClawdStatus(document.getElementById('clawd-head-status'), r, true);
   toast(on?t('Clawdmeter an ✓'):t('Clawdmeter aus'));
 }
 async function clawdReconnect(btn){
@@ -8334,8 +8921,15 @@ async function toggleHome(el){const on=!el.classList.contains('on');
 async function unhideIdx(i){const f=(STATE.settings.hidden_folders||[])[i]; if(f===undefined)return;
   ingest(await api.remove_hidden_folder(f)); render(); renderSettings();}
 async function hideCurrent(){const s=getSel();
-  if(!s||!s.cwd){toast(t('Erst im Tab „Sessions" eine Session auswählen.'));return;}
-  ingest(await api.add_hidden_folder(s.cwd)); render(); renderSettings(); }
+  if(!s||!s.cwd){toast(t('Erst im Tab „Sessions“ eine Session auswählen.'));return;}
+  const ordner=s.cwd;
+  ingest(await api.add_hidden_folder(ordner)); render(); renderSettings();
+  // Hiding a folder takes all its sessions out of the list at once; one
+  // click brings them back.
+  toast(t('Ordner ausgeblendet'), {label: t('Rückgängig'), run: async ()=>{
+    ingest(await api.remove_hidden_folder(ordner)); render(); renderSettings();
+  }});
+}
 // ---- Hook for detecting prompts ----
 // Once: sessions are kept by default now - say so and offer the way back.
 // The usage notice, if due, follows after it.
@@ -8466,8 +9060,13 @@ async function persistCols(arr){ ingest(await api.update_setting('columns',arr))
 function toggleCol(key){ const cols=normCols(); const col=cols.find(c=>c.key===key);
   if(col.on && cols.filter(c=>c.on).length<=1) return;  // keep at least one column visible
   col.on=!col.on; persistCols(cols); }
-function moveCol(i,dir){ const cols=normCols(); const j=i+dir; if(j<0||j>=cols.length) return;
-  const tmp=cols[i]; cols[i]=cols[j]; cols[j]=tmp; persistCols(cols); }
+async function moveCol(i,dir){ const cols=normCols(); const j=i+dir; if(j<0||j>=cols.length) return;
+  const tmp=cols[i]; cols[i]=cols[j]; cols[j]=tmp; await persistCols(cols);
+  // The settings are redrawn: keep the focus on the moved column's button so
+  // it can be moved again by keyboard.
+  const btns=document.querySelectorAll('.colmove'), b=btns[j*2 + (dir<0?0:1)];
+  if(b && !b.disabled) b.focus({preventScroll:true});
+  else if(btns[j*2 + (dir<0?1:0)]) btns[j*2 + (dir<0?1:0)].focus({preventScroll:true}); }
 
 /* ---- Update ---- */
 let UPD=null;
@@ -8517,7 +9116,7 @@ function buildConfetti(){
 function setProgress(p){
   p=Math.max(0,Math.min(100, p|0));
   document.getElementById('bar-fill').style.width=p+'%';
-  document.getElementById('inst-pct').textContent=p+'%';
+  document.getElementById('inst-pct').textContent=pctText(p);
 }
 function startInstallUI(){
   const pop=document.getElementById('upd-pop');
@@ -8543,6 +9142,9 @@ async function doInstall(){
   }
   startInstallUI();
   let r=null; try{ r=await api.install_update(); }catch(_){}
+  if(r && r.opened){   // no installer for this version: the download page opened instead
+    closeOverlay('overlay-update'); toast(t('Download-Seite im Browser geöffnet')); return;
+  }
   if(r && !r.ok){   // error -> back to the info view
     const pop=document.getElementById('upd-pop');
     pop.classList.remove('installing','ready');
@@ -8555,34 +9157,40 @@ async function manualCheck(btn){
   btn.disabled=true; const s=document.getElementById('upd-status');
   s.className='badge'; s.textContent=t('Prüfe…');
   let u=null; try{ u=await api.check_update(); }catch(_){}
-  if(u && u.available){ showUpdateBar(u); s.className='badge no';
+  // A failed check said "up to date" before - without internet that was
+  // simply not true.
+  if(u && u.available){ showUpdateBar(u); s.className='badge';
     s.textContent=t('v{v} verfügbar', {v: u.latest});
     openUpdateDialog(); }
-  else { s.className='badge ok'; s.textContent=t('Aktuell ✓'); }
+  else if(!u || u.error){ s.className='badge no'; s.textContent=t('Prüfen fehlgeschlagen – keine Verbindung?');
+    if(u && u.error) s.title=u.error; }
+  else { s.className='badge ok'; s.textContent=t('Aktuell ✓'); s.removeAttribute('title'); }
   btn.disabled=false;
 }
 
 /* ---- Onboarding (first start) ---- */
 const OB_ACCENTS=['#ec7456','#6c6cff','#3ecf8e','#4aa3ff','#ffb454','#ff6b6b','#c08cff','#34d6c8','#ffe066','#ff8fcf'];
-const OB_STEPS=6;
+// Three steps: welcome with the accent colour, the buddy, the sessions
+// folder. The columns and shortcuts had a step each; the table and the
+// footer on every tab show them where they are used.
+const OB_STEPS=3;
 let obStep=0;
 function obShow(){
   const returning = !!STATE.settings.onboarded;
   if(returning){
-    document.getElementById('ob-title').textContent = t('Neu in dieser Version ✨');
-    document.getElementById('ob-intro').innerHTML =
-      t('Kurzer Rundgang – deine Einstellungen bleiben unberührt.') + '<br><br>' +
-      '<b>' + t('Neu:') + '</b> ' +
-      t('Ein animierter Clawd-Buddy für deinen Desktop, der zeigt was Claude gerade macht. Neuer Tab „Buddy" mit allen Einstellungen – Position, Größe, Rahmen, Sichtbarkeit nur wenn Claude Code läuft.');
+    document.getElementById('ob-title').textContent = t('Willkommen zurück');
+    document.getElementById('ob-intro').textContent =
+      t('Ein kurzer Rundgang – deine Einstellungen bleiben, wie sie sind.');
   }
   const cur=STATE.settings.accent;
   document.getElementById('ob-swatches').innerHTML=OB_ACCENTS.map(c=>
     `<div class="ob-sw ${c===cur?'active':''}" style="background:${c}" onclick="obPickAccent('${c}',this)"></div>`).join('');
   document.getElementById('ob-home').classList.toggle('on', STATE.settings.hide_home!==false);
+  document.getElementById('ob-buddy').classList.toggle('on', !!(STATE.settings.buddy||{}).enabled);
   const f=document.getElementById('ob-folder');
   f.innerHTML = STATE.found
-    ? ('📁 ' + t('Sessions-Ordner gefunden:') + '<br>' + esc(STATE.projects_dir))
-    : '⚠️ ' + t('Kein Sessions-Ordner gefunden – du kannst ihn später in den Einstellungen festlegen.');
+    ? (esc(t('Sessions-Ordner gefunden:')) + '<br>' + esc(STATE.projects_dir))
+    : esc(t('Kein Sessions-Ordner gefunden – du kannst ihn später in den Einstellungen festlegen.'));
   obStep=0; obRender();
   document.getElementById('onboard').classList.add('show');
 }
@@ -8590,6 +9198,10 @@ function obPickAccent(c,el){
   applyAccent(c); api.update_setting('accent',c);
   document.querySelectorAll('.ob-sw').forEach(s=>s.classList.remove('active'));
   el.classList.add('active');
+}
+async function obToggleBuddy(el){
+  const on=!el.classList.contains('on'); el.classList.toggle('on',on);
+  try{ await api.buddy_set('enabled', on); }catch(e){}
 }
 function obToggleHome(el){
   const on=!el.classList.contains('on'); el.classList.toggle('on',on);
@@ -8600,7 +9212,7 @@ function obRender(){
   let dots=''; for(let i=0;i<OB_STEPS;i++) dots+=`<i class="${i===obStep?'on':''}"></i>`;
   document.getElementById('ob-dots').innerHTML=dots;
   document.getElementById('ob-back').style.visibility = obStep===0?'hidden':'visible';
-  document.getElementById('ob-next').textContent = obStep===OB_STEPS-1 ? t("Los geht's! 🎉") : t('Weiter');
+  document.getElementById('ob-next').textContent = obStep===OB_STEPS-1 ? t("Los geht's") : t('Weiter');
 }
 function obNext(){ if(obStep<OB_STEPS-1){ obStep++; obRender(); } else obFinish(); }
 function obPrev(){ if(obStep>0){ obStep--; obRender(); } }
@@ -8615,15 +9227,118 @@ async function obFinish(){
 
 /* ---- Keyboard ---- */
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){closeOverlay('overlay-color');closeOverlay('overlay-rename');}
+  // Esc closes the dialogs that only ask for input; the one-time notices
+  // keep waiting for an answer.
+  if(e.key==='Escape'){OVERLAYS_LEICHT.forEach(closeOverlay);}
   if(e.key==='F11'){ e.preventDefault(); try{api.toggle_fullscreen();}catch(_){}}
-  if(e.key==='F2' && getSel()) openRename();
+  // Session shortcuts only on the Sessions tab and only when the focus is not
+  // on a control of its own: Enter on a focused switch or menu entry also
+  // resumed the selected session.
+  const ae=document.activeElement;
+  const imFeld = ae && ae!==document.body && ae.id!=='search' && ae.id!=='tbody' && ae.matches('input,select,textarea,button,[role=switch],[tabindex]');
+  const sessionsTab = activeViewId()==='sessions';
+  if(e.key==='F2' && sessionsTab && getSel()) openRename();
   if(e.key==='Enter'){
     if(document.getElementById('overlay-rename').classList.contains('show')) saveRename();
-    else if(getSel() && document.activeElement.id!=='search') doResume();
+    else if(sessionsTab && !imFeld && getSel() && ae.id!=='search') doResume();
+  }
+  // Up/Down move the selection through the list (also from the search).
+  if((e.key==='ArrowDown' || e.key==='ArrowUp') && sessionsTab && !imFeld
+     && !document.querySelector('.overlay.show') && !document.getElementById('ctxmenu').classList.contains('show')){
+    const rows=[...document.querySelectorAll('#tbody [data-id]')];
+    if(!rows.length) return;
+    e.preventDefault();
+    let i=rows.findIndex(r=>r.dataset.id===selected);
+    i = i<0 ? 0 : Math.max(0, Math.min(rows.length-1, i + (e.key==='ArrowDown'?1:-1)));
+    clearTimeout(DESELECT_T);
+    selected=rows[i].dataset.id; render();
+    const sel=document.querySelector('#tbody [data-id="'+selected+'"]');
+    if(sel) sel.scrollIntoView({block:'nearest'});
   }
 });
 document.getElementById('search').addEventListener('input',render);
+document.getElementById('tbody').addEventListener('contextmenu', openRowMenu);
+// Ctrl+F goes to the search, Esc in the search empties it; Ctrl+1 ... Ctrl+9
+// open the tabs in their order.
+document.addEventListener('keydown', e=>{
+  if((e.ctrlKey||e.metaKey) && /^[1-9]$/.test(e.key) && VIEWS[+e.key-1]){
+    e.preventDefault(); switchView(VIEWS[+e.key-1].id); return;
+  }
+  const s=document.getElementById('search');
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='f' && activeViewId()==='sessions'){
+    e.preventDefault(); s.focus(); s.select();
+  } else if(e.key==='Escape' && document.activeElement===s && s.value){
+    clearSearch();
+  }
+});
+// ---- Switches for keyboard and screen readers -----------------------------
+// The switches are drawn as divs: a screen reader announced nothing and Tab
+// skipped them. Every .toggle - also the ones built later - becomes a
+// focusable switch named after the label in its row, its state follows the
+// "on" class, and Enter or Space flips it like a click.
+function a11ySwitch(el){
+  if(!el.hasAttribute('role')){
+    el.setAttribute('role', 'switch');
+    el.tabIndex = 0;
+    const row = el.closest('.row2, .ob-line');
+    const lbl = row && row.querySelector('.lbl, .ob-lbl, span');
+    if(lbl && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', lbl.textContent.trim());
+  }
+  el.setAttribute('aria-checked', el.classList.contains('on') ? 'true' : 'false');
+}
+new MutationObserver(muts=>{
+  for(const m of muts){
+    if(m.type === 'attributes'){ if(m.target.classList.contains('toggle')) a11ySwitch(m.target); continue; }
+    m.addedNodes.forEach(n=>{
+      if(n.nodeType !== 1) return;
+      if(n.classList.contains('toggle')) a11ySwitch(n);
+      n.querySelectorAll && n.querySelectorAll('.toggle').forEach(a11ySwitch);
+    });
+  }
+}).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['class']});
+document.querySelectorAll('.toggle').forEach(a11ySwitch);
+document.addEventListener('keydown', e=>{
+  const el = e.target;
+  if(el && el.classList && (el.classList.contains('toggle') || el.classList.contains('tab')
+                             || el.classList.contains('th'))
+     && (e.key === 'Enter' || e.key === ' ')){
+    e.preventDefault();
+    // Sorting redraws the header; keep the focus on the same column.
+    const th = el.classList.contains('th') ? [...el.parentNode.children].indexOf(el) : -1;
+    el.click();
+    if(th >= 0){ const neu = document.querySelectorAll('#thead .th')[th]; if(neu) neu.focus(); }
+  }
+  // Tab bar as one stop (WAI-ARIA tabs): arrows, Home and End switch and keep
+  // the focus on the new tab.
+  if(el && el.classList && el.classList.contains('tab')
+     && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+    e.preventDefault();
+    const ids = VIEWS.map(v=>v.id), i = ids.indexOf(el.dataset.view);
+    const n = e.key === 'Home' ? 0 : e.key === 'End' ? ids.length-1
+            : (i + (e.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length;
+    switchView(ids[n]);
+    const neu = document.querySelector(`.tab[data-view="${ids[n]}"]`);
+    if(neu) neu.focus();
+  }
+});
+// Settings, Buddy and Clawdmeter redraw their page after a change. Used by
+// keyboard, the focus then fell back to the start of the page. Remember what
+// was pressed and put the focus back on the same control once redrawn.
+document.addEventListener('keydown', e=>{
+  if(e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target, box = el && el.closest && el.closest('#settings, #buddy-panel, #clawd-panel, #store-panel');
+  if(!box || !el.matches('button, .toggle, [role=button], input[type=radio]')) return;
+  const sig = n => (n.getAttribute('aria-label') || n.textContent || '').trim();
+  const merk = sig(el), alle = [...box.querySelectorAll('button, .toggle, [role=button], input[type=radio]')];
+  const nr = alle.filter(n=>sig(n)===merk).indexOf(el);
+  [60, 300, 800].forEach(ms=>setTimeout(()=>{
+    const ae = document.activeElement;
+    if(ae && ae !== document.body && ae.isConnected) return;
+    const neu = [...box.querySelectorAll('button, .toggle, [role=button], input[type=radio]')]
+      .filter(n=>sig(n)===merk)[nr];
+    if(neu) neu.focus({preventScroll:true});
+  }, ms));
+});
 document.addEventListener('pointermove',e=>{ if(CPdrag) cpPick(e); });
 document.addEventListener('pointerup',()=>{ CPdrag=false; });
 document.addEventListener('pointercancel',()=>{ CPdrag=false; });

@@ -132,8 +132,8 @@ TRANSLATIONS = {
         # ---- Starting a session ------------------------------------------
         "Ungültige Session-ID.": "Invalid session ID.",
         "Unsicherer claude_cmd-Wert.": "Unsafe value for claude_cmd.",
-        "Windows Terminal (wt) nicht gefunden.":
-            "Windows Terminal (wt) not found.",
+        "Windows Terminal ist nicht installiert. Stell unter Einstellungen → Verbindungen „Eingabeaufforderung“ ein.":
+            "Windows Terminal isn't installed. Choose “Command Prompt” under Settings → Connections.",
 
         # ---- Tray and notifications ------------------------------------
         "Öffnen": "Open",
@@ -142,15 +142,15 @@ TRANSLATIONS = {
             "Your Claude limit is back – carry on!",
         "Dein Claude-Limit ist zurückgesetzt": "Your Claude limit has reset",
         "Du kannst weitermachen": "You're good to go",
-        "Clawdmeter hat nur noch {pct}% Akku":
+        "Clawdmeter hat nur noch {pct} % Akku":
             "Clawdmeter is down to {pct}% battery",
-        "{pct}% deines Wochenlimits verbraucht. "
+        "{pct} % deines Wochenlimits verbraucht. "
         "Zurückgesetzt in {dauer}.":
             "{pct}% of your weekly limit used. Resets in {dauer}.",
-        "{pct}% deines 5-Stunden-Limits verbraucht. "
-        "Zurückgesetzt um {when} – in {mins} Minuten.":
+        "{pct} % deines 5-Stunden-Limits verbraucht. "
+        "Zurückgesetzt um {when} – in {dauer}.":
             "{pct}% of your 5-hour limit used. "
-            "Resets at {when} – in {mins} minutes.",
+            "Resets at {when} – in {dauer}.",
 
         # ---- Update ------------------------------------------------------
         "Update läuft bereits.": "An update is already running.",
@@ -164,12 +164,12 @@ TRANSLATIONS = {
             "Invalid SHA-256 in the server manifest.",
         "Integritäts-Prüfung fehlgeschlagen "
         "(SHA-256). Update abgebrochen.":
-            "Integrity check failed (SHA-256). Update cancelled.",
+            "Integrity check failed (SHA-256). Update canceled.",
         "Integritäts-Prüfung fehlgeschlagen "
         "(SHA-256 stimmt nicht). Update abgebrochen.":
-            "Integrity check failed (SHA-256 mismatch). Update cancelled.",
-        "Kein Internet / Repo nicht erreichbar.":
-            "No connection, or the repository is unreachable.",
+            "Integrity check failed (SHA-256 mismatch). Update canceled.",
+        "Keine Verbindung zum Update-Server. Prüfe die Internetverbindung.":
+            "Can't reach the update server. Check your internet connection.",
         "Download unvollständig – bitte erneut versuchen.":
             "The download is incomplete – please try again.",
 
@@ -180,10 +180,8 @@ TRANSLATIONS = {
             "(untitled)",
         "(unbekannt)":
             "(unknown)",
-        ") laufen, verstecken. Standardmäßig aus – aktiviere es nur, wenn dich diese Sessions stören.":
-            ") running, hide them. Off by default – only turn it on if these sessions bother you.",
         "+ Ordner der gewählten Session ausblenden":
-            "+ hide the folder of the selected session",
+            "+ Hide the folder of the selected session",
         "0%":
             "0%",
         "Ab wie viel Prozent des Limits gewarnt wird.":
@@ -194,28 +192,16 @@ TRANSLATIONS = {
             "Cancel",
         "Akku-Warnung ab {v}%":
             "Battery warning below {v}%",
-        "Aktivieren":
-            "Enable",
-        "Aktualisieren":
-            "Refresh",
-        "Aktuell bei":
-            "Currently at",
         "Anbindung aktiv":
             "Connection active",
-        "Anzahl ausgetauschter Nachrichten – gute Anhaltszahl für den Umfang.":
-            "Number of messages exchanged – a good indicator of the session's size.",
         "App jetzt komplett beenden":
             "Quit the app completely now",
         "Aus offenen Fenstern wählen…":
             "Choose from open windows…",
         "Auslastung":
             "Usage",
-        "Aussehen":
-            "Appearance",
         "Auto":
             "Auto",
-        "Automatisch erzeugte Kurzbeschreibung der Session – oder dein selbst vergebener Name.":
-            "Automatically generated short description of the session – or the name you gave it yourself.",
         "Autostart an ✓":
             "Start with Windows on ✓",
         "Autostart aus":
@@ -234,20 +220,10 @@ TRANSLATIONS = {
             "Place Buddy…",
         "Buddy zeigt: {name}":
             "Buddy is showing: {name}",
-        "Buddy: Überraschung!":
-            "Buddy: surprise!",
-        "C:\\Users\\...":
-            "C:\\Users\\...",
-        "Cam-Name":
-            "Camera name",
-        "Claude":
-            "Claude",
         "Claude Session Browser":
             "Claude Session Browser",
         "Claude-Befehl":
             "Claude command",
-        "Claude-Buddy":
-            "Claude Buddy",
         "Clawd-Buddy spiegeln":
             "Mirror Clawd Buddy",
         "Clawdmeter":
@@ -256,40 +232,26 @@ TRANSLATIONS = {
             "Clawdmeter on ✓",
         "Clawdmeter aus":
             "Clawdmeter off",
-        "Das Arbeitsverzeichnis, in dem die Session gestartet wurde.":
-            "The working directory the session was started in.",
-        "Das Gerät und seine Firmware stammen von Hermann Björgvin. Für Verbrauch und Akku reicht seine Firmware — der Session Browser bringt nur die Anbindung für Windows mit.":
+        "Das Gerät und seine Firmware stammen von Hermann Björgvin. Für Verbrauch und Akku reicht seine Firmware – der Session Browser bringt nur die Anbindung für Windows mit.":
             "The device and its firmware come from Hermann Björgvin. For usage and battery his firmware is all you need — the Session Browser only adds the Windows connection.",
-        "Clawdmeter-Firmware, Fork":
-            "Clawdmeter firmware, fork",
-        "Hermanns Firmware sucht sich die Animation nach Verbrauchsgeschwindigkeit aus. Damit das Gerät zeigt, was Claude gerade macht, muss dieser Fork darauf laufen — Branch csb-buddy-eigen.":
-            "Hermann's firmware picks its animation from how fast your quota is burning. For the device to show what Claude is doing, it needs this fork on it — branch csb-buddy-eigen.",
-        "Das Gerät zeigt dieselbe Animation wie dein Clawd-Buddy auf dem Desktop — statt selbst eine nach Auslastung zu wählen. Braucht einen eingeschalteten Buddy.":
+        "Clawdmeter-Firmware für diese App":
+            "Clawdmeter firmware for this app",
+        "Hermanns Firmware wählt die Animation nach dem Verbrauch. Damit das Gerät zeigt, was Claude gerade macht, braucht es diese angepasste Fassung (Zweig „csb-buddy-eigen“).":
+            "Hermann's firmware picks the animation by usage. For the device to show what Claude is doing, it needs this adapted version (branch “csb-buddy-eigen”).",
+        "Das Gerät zeigt dieselbe Animation wie dein Clawd-Buddy auf dem Desktop – statt selbst eine nach Auslastung zu wählen. Braucht einen eingeschalteten Buddy.":
             "The device shows the same animation as your Clawd Buddy on the desktop — instead of picking one based on usage itself. Needs Buddy to be turned on.",
-        "Das siehst du für jede Session. Alle Spalten kannst du in den Einstellungen ein-/ausblenden und die Reihenfolge ändern.":
-            "You'll see this for every session. You can show/hide any column and change the order in the settings.",
         "Deckkraft":
             "Opacity",
-        "Dein":
-            "Your",
-        "Dein Browser für alle lokalen Claude-Code-Sessions – durchsuchen, einfärben und per Klick wieder einsteigen. Lass uns kurz einrichten – dauert nur eine Minute.":
-            "Your browser for all your local Claude Code sessions – search, color-code, and jump back in with a click. Let's set things up – it only takes a minute.",
         "Deine Einstellungen, Farben und Titel bleiben dabei vollständig erhalten.":
             "Your settings, colors, and titles stay fully intact.",
-        "Deine allererste Nachricht der Session (standardmäßig ausgeblendet).":
-            "The very first message of the session (hidden by default).",
         "Der Buddy erscheint nur, wenn das gewählte Fenster gerade im Vordergrund ist.":
             "Buddy only shows up when the selected window is in the foreground.",
-        "Der Buddy ist ausgeschaltet. Die Einstellungen darunter wirken erst, wenn du ihn oben einschaltest.":
-            "Buddy is turned off. The settings below only kick in once you turn it on above.",
-        "Der Buddy kann immer da sein oder nur wenn ein bestimmtes Programm gerade im Vordergrund ist – z.B. nur wenn Claude Code im Terminal läuft.":
-            "Buddy can always be around, or only show up when a specific program is in the foreground – for example, only while Claude Code is running in the terminal.",
+        "Der Buddy ist aus. Schalte ihn oben ein, dann kannst du festlegen, wann und wo er erscheint.":
+            "Buddy is off. Turn him on above to choose when and where he shows up.",
         "Details ansehen":
             "View details",
         "Deutsch":
             "German",
-        "Die Akzentfarbe der Oberfläche. Du kannst sie später jederzeit in den Einstellungen ändern.":
-            "The accent color of the interface. You can change it anytime later in settings.",
         "wartet auf Claude": "waiting for Claude",
         "wartet auf Fenster": "waiting for window",
         "Das X beendet die App jetzt wirklich – Buddy, Clawdmeter und Benachrichtigungen laufen dann nicht mehr.":
@@ -298,33 +260,22 @@ TRANSLATIONS = {
         "Ohne Vorwarnung merkst du es erst bei 100 % – dann ist es zum Reagieren zu spät.":
             "With no early warning you only notice at 100%, and by then it is too "
             "late to do anything about it.",
-        "Die App startet automatisch nach dem Anmelden – praktisch damit der Buddy und der Tray-Modus sofort verfügbar sind. Registry-Eintrag unter HKCU\\Run.":
-            "The app starts automatically when you log in – handy so Buddy and tray mode are ready right away. Registry entry under HKCU\\Run.",
-        "Die Spalten":
-            "The columns",
-        "Die wichtigsten Handgriffe – der Rest ergibt sich beim Ausprobieren.":
-            "The essentials – you'll figure out the rest as you go.",
         "Diese App – Quelltext und Releases auf GitHub.":
             "This app – source code and releases on GitHub.",
         "Doppelklick":
             "Double-click",
         "Durchsuchen…":
             "Browse…",
-        "Ecken/Kanten per Schnellwahl (auf jedem Monitor) oder „Buddy platzieren…\" für freies Ziehen mit Raster.":
-            "Corners/edges via quick-select (on any monitor), or \"Place Buddy…\" for free dragging with grid snapping.",
-        "Ein winziger animierter Clawd (20×20 Pixel) schwebt auf dem Desktop und zeigt, was gerade passiert – schreibt Claude gerade Code, denkt er nach, wurde ein Limit erreicht? Standardmäßig taucht er nur auf wenn Claude Code läuft, blendet sich weich rein und wieder aus.":
-            "A tiny animated Clawd (20×20 pixels) floats on your desktop and shows what's happening right now – is Claude writing code, thinking, or did it hit a limit? By default it only shows up while Claude Code is running, fading smoothly in and out.",
-        "Ein winziger animierter Clawd (20×20 Pixel) schwebt auf dem Desktop – frameless, immer im Vordergrund. Zieh ihn mit der Maus wohin du magst. Rechts- oder Doppelklick schickt ihn kurz weg – er kommt beim nächsten neuen Claude-Terminal von selbst zurück.":
-            "A tiny animated Clawd (20×20 pixels) floats on your desktop – frameless, always on top. Drag it with your mouse wherever you like. Right-click or double-click sends it away for a bit – it comes back on its own with the next new Claude terminal.",
-        "Eingabeaufforderung (cmd)":
-            "Command Prompt (cmd)",
+        "Ein kleiner animierter Clawd sitzt auf deinem Desktop, immer im Vordergrund. Zieh ihn mit der Maus, wohin du magst. Rechts- oder Doppelklick schickt ihn kurz weg; beim nächsten neuen Claude-Terminal kommt er von selbst zurück.":
+            "A small animated Clawd sits on your desktop, always on top. Drag him wherever you like. Right-click or double-click sends him away for a while; he comes back on his own with the next new Claude terminal.",
+        "Eingabeaufforderung": "Command Prompt",
         "Einstellungen":
             "Settings",
         "English":
             "English",
         "Enter":
             "Enter",
-        "Erst im Tab „Sessions\" eine Session auswählen.":
+        "Erst im Tab „Sessions“ eine Session auswählen.":
             "First select a session in the \"Sessions\" tab.",
         "Erste Frage":
             "First question",
@@ -344,8 +295,6 @@ TRANSLATIONS = {
             "Almost there",
         "Fenster auswählen":
             "Select window",
-        "Filtert live nach Titel, Ordner, ID oder erster Frage – auch mit mehreren Wörtern.":
-            "Filters live by title, folder, ID, or first question – works with multiple words too.",
         "Gerät":
             "Device",
         "Gerät gewählt ✓":
@@ -362,9 +311,7 @@ TRANSLATIONS = {
             "Base tone of the interface – surfaces, rows, and borders are derived from it.",
         "Größe":
             "Size",
-        "Größe 40–200 px, Deckkraft, optionaler Rahmen in deiner Wunschfarbe.":
-            "Size 40–200 px, opacity, optional border in the color of your choice.",
-        "Größe und Deckkraft ändern sich sofort. Für die Position wähle eine Ecke oder Kante – oder ziehe den Buddy per „Platzieren\" frei hin (Bewegung rastet aufs Raster und schnappt am Bildschirmrand).":
+        "Größe und Deckkraft ändern sich sofort. Für die Position wähle eine Ecke oder Kante – oder ziehe den Buddy per „Platzieren“ frei hin (Bewegung rastet aufs Raster und schnappt am Bildschirmrand).":
             "Size and opacity change instantly. For position, pick a corner or edge – or drag Buddy freely with \"Place\" (movement snaps to the grid and to the screen edge).",
         "Heimatordner ausblenden":
             "Hide home folder",
@@ -376,8 +323,6 @@ TRANSLATIONS = {
             "Always visible",
         "In Session einsteigen":
             "Jump into session",
-        "Interne ID (standardmäßig ausgeblendet). Praktisch zum Suchen.":
-            "Internal ID (hidden by default). Handy for searching.",
         "Jetzt installieren":
             "Install now",
         "Jetzt verbinden":
@@ -388,10 +333,6 @@ TRANSLATIONS = {
             "None",
         "Keine Fenster gefunden.":
             "No windows found.",
-        "Keine Sessions":
-            "No sessions",
-        "Kurz „Überraschung\" zeigen":
-            "Show \"surprise\" briefly",
         "Lege ihn unter „Einstellungen“ fest.":
             "Set it under \"Settings\".",
         "Limit-Benachrichtigung an ✓":
@@ -410,46 +351,30 @@ TRANSLATIONS = {
             "Check for updates",
         "Nachrichten":
             "Messages",
-        "Neu: Dein Clawd-Buddy ✨":
-            "New: Your Clawd Buddy ✨",
         "Neuer Titel":
             "New title",
-        "Nichts gefunden.":
-            "Nothing found.",
         "Normalerweise wählt der Buddy die Animation automatisch nach dem, was in deinen Sessions passiert. Klick eine Animation an, um sie kurz auf dem echten Buddy vorzuspielen.":
             "Normally Buddy picks the animation automatically based on what's happening in your sessions. Click an animation to preview it briefly on the real Buddy.",
         "Nur wenn Claude Code läuft":
             "Only while Claude Code is running",
-        "Nur wenn dieses Fenster vorne ist:":
-            "Only when this window is in front:",
         "Ordner":
             "Folder",
-        "Party-Modus (nur Tanz)":
-            "Party mode (dance only)",
         "Passt zu jedem Fenster, dessen Titel den eingegebenen Text enthält (Groß-/Kleinschreibung egal).":
             "Matches any window whose title contains the text you enter (case doesn't matter).",
-        "Pfad/Name der Claude-CLI (Standard: claude).":
-            "Path/name of the Claude CLI (default: claude).",
-        "Platzieren":
-            "Place",
+        "Womit Claude Code gestartet wird. Normalerweise einfach „claude“.":
+            "How Claude Code is started. Usually just “claude”.",
         "Quelltext, Fehler melden, Änderungen nachlesen.":
             "Source code, report bugs, check out what's changed.",
         "Rahmen":
             "Frame",
         "Rechtsklick":
             "Right-click",
-        "Rechtsklick oder Doppelklick auf den Buddy schickt ihn kurz weg – ausgeschaltet wird er dadurch nicht. Beim nächsten neuen Claude-Terminal ist er wieder da.":
-            "Right-click or double-click on Buddy sends him away for a bit – that doesn't turn him off. He'll be back with the next new Claude terminal.",
         "Schickt deine Claude-Auslastung per Bluetooth an ein Clawdmeter-Gerät. Das Gerät muss einmalig in den Windows-Bluetooth-Einstellungen gekoppelt werden.":
             "Sends your Claude usage over Bluetooth to a Clawdmeter device. The device needs to be paired once in Windows Bluetooth settings.",
-        "Schnellwahl":
-            "Quick pick",
         "Schwelle für die Akku-Warnung":
             "Threshold for the battery warning",
         "Schwelle für die Vorwarnung":
             "Threshold for the early warning",
-        "Session umbenennen – der Titel bleibt dauerhaft dein eigener.":
-            "Rename session – the title stays yours for good.",
         "Session-ID":
             "Session ID",
         "Session-ID in die Zwischenablage kopieren":
@@ -460,10 +385,6 @@ TRANSLATIONS = {
             "Sessions",
         "Sessions in diesen Ordnern werden komplett ausgeblendet.":
             "Sessions in these folders are hidden completely.",
-        "Sessions, die direkt in deinem Benutzerordner (":
-            "Sessions located directly in your user folder (",
-        "So geht's schnell":
-            "Here's the fast way",
         "Speichern":
             "Save",
         "Später":
@@ -472,12 +393,8 @@ TRANSLATIONS = {
             "Default title",
         "Standard-Titel wiederhergestellt":
             "Default title restored",
-        "Suche":
-            "Search",
-        "Suche nach Titel, Ordner, Inhalt …":
-            "Search by title, folder, content…",
-        "Tab „Buddy\" → Toggle „An\". Beim ersten Mal steht er in der Bildschirmmitte.":
-            "\"Buddy\" tab → toggle \"On\". The first time, he'll appear in the center of the screen.",
+        "Suche nach Titel, Ordner oder erster Frage …":
+            "Search by title, folder or first question…",
         "Titel":
             "Title",
         "Titel ändern":
@@ -498,20 +415,26 @@ TRANSLATIONS = {
             "Behavior",
         "Verlauf":
             "History",
-        "Vollbild an/aus.":
-            "Toggle fullscreen.",
-        "Vorwarnen bevor das Limit voll ist":
+        "Vorwarnen, bevor das Limit voll ist":
             "Give a heads-up before the limit is reached",
         "Vorwarnung an ✓":
             "Early warning on ✓",
         "Vorwarnung aus":
             "Early warning off",
-        "Wann du zuletzt mit der Session gearbeitet hast (heute / gestern / Datum).":
-            "When you last worked on the session (today / yesterday / date).",
-        "Warnen wenn der Akku zur Neige geht":
+        "Warnen, wenn der Akku zur Neige geht":
             "Warn when the battery is running low",
         "Warnschwelle: {v}%":
             "Warning threshold: {v}%",
+        "Willkommen": "Welcome",
+        "Willkommen zurück": "Welcome back",
+        "Hier findest du alle deine Claude-Code-Sessions. Doppelklick auf eine, und du bist wieder drin.":
+            "All your Claude Code sessions in one place. Double-click one and you're back in.",
+        "Clawd auf deinem Desktop": "Clawd on your desktop",
+        "Ein kleiner Clawd zeigt auf dem Desktop, was Claude gerade macht – schreiben, nachdenken, auf dich warten. Einschalten kannst du ihn jederzeit im Tab „Buddy“.":
+            "A small Clawd on your desktop shows what Claude is doing – writing, thinking, waiting for you. Turn him on any time in the Buddy tab.",
+        "Ein kurzer Rundgang – deine Einstellungen bleiben, wie sie sind.":
+            "A short tour – your settings stay as they are.",
+        "Los geht's": "Let's go",
         "Weiter":
             "Next",
         "Welche Spalten in der Tabelle erscheinen und in welcher Reihenfolge.":
@@ -520,24 +443,16 @@ TRANSLATIONS = {
             "Which paired device is used.",
         "Wenn aktiv, versteckt der X-Button die App nur (Icon im System-Tray unten rechts, Klick öffnet sie wieder).":
             "When enabled, the X button just hides the app (icon in the system tray at the bottom right, click it to bring it back).",
-        "Wie eine Session gestartet wird.":
-            "How a session gets started.",
         "Wie viel von deinen Limits verbraucht ist. Aktualisiert sich von selbst.":
             "How much of your limits you've used up. Updates on its own.",
-        "Willkommen 👋":
-            "Welcome 👋",
         "Windows Terminal":
             "Windows Terminal",
-        "Windows-Systembenachrichtigung wenn dein Claude-Limit sich zurückgesetzt hat und du wieder loslegen kannst. Braucht den System-Tray aktiv.":
+        "Windows-Systembenachrichtigung, wenn dein Claude-Limit sich zurückgesetzt hat und du wieder loslegen kannst. Braucht den System-Tray aktiv.":
             "Windows system notification when your Claude limit has reset and you can get going again. Needs the system tray enabled.",
         "Wird geladen…":
             "Loading…",
         "Wo Claude die Session-Dateien speichert. Wird automatisch gesucht, lässt sich aber überschreiben.":
             "Where Claude stores the session files. Found automatically, but you can override it.",
-        "Womit öffnen?":
-            "Open with?",
-        "Wähle deine Farbe":
-            "Choose your color",
         "Wähle eine Session aus, um Details zu sehen.":
             "Select a session to see its details.",
         "Zuletzt aktiv":
@@ -556,24 +471,16 @@ TRANSLATIONS = {
             "{n} sessions",
         "{n} Treffer":
             "{n} matches",
-        "Öffnet das Menü mit Farbe, Umbenennen und Ordner ausblenden.":
-            "Opens the menu with color, rename, and hide folder.",
-        "Öffnet die Session direkt in Claude Code – der schnellste Weg zurück in ein Gespräch.":
-            "Opens the session directly in Claude Code – the fastest way back into a conversation.",
-        "Öffnet die aktuell markierte Session (wenn das Suchfeld nicht aktiv ist).":
-            "Opens the currently selected session (when the search field isn't active).",
         "Übernehmen":
             "Apply",
         # ---- Status texts with values filled in -------------------------
         " ({nr}. Versuch)": " (attempt {nr})",
         "5 Stunden": "5 hours",
         "Aktuell ✓": "Up to date ✓",
-        "Aus.": "Off.",
-        "Bluetooth-Modul nicht verfügbar (bleak fehlt).":
-            "Bluetooth module unavailable (bleak is missing).",
-        "Fehler beim Laden: {grund}": "Couldn't load: {grund}",
         "Lädt erneut…": "Trying again…",
         "Nicht verbunden: {grund}": "Not connected: {grund}",
+        "Die Auslastung kommt über die Statuszeile von Claude Code. Die ist noch nicht eingerichtet.":
+            "Usage comes through Claude Code's status line, which isn't set up yet.",
         "Noch keine Auslastung – kommt mit der nächsten Antwort von Claude Code.":
             "No usage yet – it arrives with Claude Code's next response.",
         "Prüfe…": "Checking…",
@@ -598,9 +505,6 @@ TRANSLATIONS = {
         "Wieder Standard von Claude Code: 30 Tage": "Back to Claude Code's default: 30 days",
         "Für Clawdmeter und Limit-Warnungen. Claude Code reicht die Werte selbst an die App weiter.":
             "For the Clawdmeter and limit warnings. Claude Code passes the numbers to the app itself.",
-        "Trägt in": "Adds a status line to",
-        "eine Statuszeile ein. Claude Code übergibt ihr nach jeder Antwort die Auslastung von 5-Stunden- und Wochenlimit; sie legt die Zahlen für die App ab und zeigt sie unten im Terminal an. Die App liest dafür keine Zugangsdaten und schickt keine eigenen Anfragen. Die Werte bewegen sich nur, solange du Claude Code benutzt; was du in der Zwischenzeit woanders verbrauchst, kommt mit der nächsten Antwort an.":
-            ". After each response Claude Code hands it the usage of the 5-hour and weekly limits; it stores the numbers for the app and shows them at the bottom of the terminal. The app reads no credentials and sends no requests of its own. The numbers only move while you use Claude Code; what you use elsewhere in the meantime arrives with the next response.",
         "Du hast schon eine eigene Statuszeile in Claude Code. Claude Code erlaubt nur eine – die App lässt deine stehen. Ohne eigene Statuszeile lässt sich das hier einschalten.":
             "You already have your own status line in Claude Code. Claude Code allows only one, and the app leaves yours in place. Without your own status line this can be turned on here.",
         "Eingerichtet. Die ersten Werte kommen mit der nächsten Antwort von Claude Code.":
@@ -633,9 +537,8 @@ TRANSLATIONS = {
         "Update verfügbar: v{v}": "Update available: v{v}",
         "v{v} verfügbar": "v{v} available",
         "Verbinde…": "Connecting…",
-        "Verbunden.": "Connected.",
-        "Verbunden — zuletzt gesendet vor {sek}s.":
-            "Connected — last sent {sek}s ago.",
+        "Verbunden – zuletzt gesendet vor {sek} s":
+            "Connected – last sent {sek} s ago",
         "voll": "full",
         "voll – zurückgesetzt in {dauer}": "full – resets in {dauer}",
         "zurückgesetzt in {dauer}": "resets in {dauer}",
@@ -665,32 +568,38 @@ TRANSLATIONS = {
         "Unzulässiger Dateiname im Manifest":
             "Invalid file name in the manifest",
         "Die Datei {datei} fehlt": "The file {datei} is missing",
-        "Python-Teil ohne die Berechtigung \"native\"":
+        "Python-Teil ohne die Berechtigung „native“":
             "Python part without the \"native\" permission",
         "Plugin nicht geladen": "Plugin is not loaded",
-        "Steht nicht im Katalog": "Not in the catalogue",
+        "Steht nicht im Katalog": "Not in the catalog",
         "Keine passende Version für diese App":
             "No version that fits this app",
-        "Prüfsumme passt nicht - nichts installiert":
-            "Checksum does not match - nothing installed",
+        "Prüfsumme passt nicht – nichts installiert":
+            "Checksum does not match – nothing installed",
         "Store": "Store",
         "Mini-Werkzeuge für den Session Browser. Nur geprüfte Plugins aus unserem Katalog.":
-            "Mini-tools for the Session Browser. Only reviewed plugins from our catalogue.",
-        "Katalog neu laden": "Reload the catalogue",
+            "Mini-tools for the Session Browser. Only reviewed plugins from our catalog.",
+        "Katalog neu laden": "Reload the catalog",
         "Installieren": "Install",
-        "Aktualisieren": "Update",
+        "Neu laden": "Reload",
         "Entfernen": "Remove",
         "{n} installiert": "{n} installed",
         "Version {v} installiert": "Version {v} installed",
-        "Version {v} verfügbar": "Version {v} available",
+        "Version {v}": "Version {v}",
+        "Auf {v} aktualisieren": "Update to {v}",
+        "von {autor}": "by {autor}",
+        "Darf: {rechte}": "Allowed to: {rechte}",
+        "deine Auslastung lesen": "read your usage",
+        "deine Sessionliste lesen": "read your session list",
+        "ins Internet gehen": "go online",
+        "eigenen Code auf deinem PC ausführen": "run its own code on your PC",
         "Von Hand abgelegt": "Dropped in by hand",
         "Nicht geladen: {grund}": "Not loaded: {grund}",
-        "Der Katalog ist nicht erreichbar: {grund}":
-            "The catalogue cannot be reached: {grund}",
-        "Noch keine Plugins im Katalog.": "No plugins in the catalogue yet.",
+        "Der Katalog ist gerade nicht erreichbar. Prüfe die Internetverbindung und lade ihn neu.":
+            "The catalog can't be reached right now. Check your internet connection and reload it.",
+        "Noch keine Plugins im Katalog.": "No plugins in the catalog yet.",
         "Plugins sind aus: die App wurde mit gedrückter Shift-Taste gestartet.":
             "Plugins are off: the app was started with Shift held down.",
-        "Braucht: {rechte}": "Needs: {rechte}",
         "{name} installiert ✓": "{name} installed ✓",
         "{name} entfernt": "{name} removed",
         "Hat nicht geklappt: {grund}": "Did not work: {grund}",
@@ -728,12 +637,13 @@ TRANSLATIONS = {
         # Shortcut footer
         "einsteigen": "resume",
         "umbenennen": "rename",
+        "auswählen": "select",
+        "Tab wechseln": "switch tab",
+        "Strg": "Ctrl",
         "Menü": "menu",
         "Vollbild": "full screen",
         "Buddy kurz wegschicken": "send the buddy away",
-        "dasselbe": "same thing",
         "verschieben": "move him",
-        "Dialog schließen": "close the dialog",
 
         # ---- Missed before: text as a function argument -----------------
         "Woche": "Week",
@@ -759,14 +669,10 @@ TRANSLATIONS = {
         # tied to a value filled in and left it out - in the tree, icon and text
         # are separate.
         "Sessions-Ordner": "Sessions folder",
-        "Anzeige": "Display",
-        "Weitere ausgeblendete Ordner": "More hidden folders",
         "Spalten": "Columns",
         "Dein Limit": "Your limit",
-        "Akzentfarbe": "Accent colour",
+        "Akzentfarbe": "Accent color",
         "Hintergrund": "Background",
-        "Fenster schließen": "Closing the window",
-        "Start und Desktop": "Startup and desktop",
         "Verknüpfung auf dem Desktop": "Desktop shortcut",
         "Legt die App als Symbol auf den Desktop oder nimmt es wieder weg. Im Startmenü bleibt sie so oder so.":
             "Puts the app on your desktop as an icon, or takes it off again. It stays in the Start menu either way.",
@@ -781,7 +687,7 @@ TRANSLATIONS = {
         "Wann sichtbar": "When to show him",
         "Aussehen & Position": "Looks & position",
         "Animationen ausprobieren": "Try the animations",
-        "Aktuelle Version: v{v} — beim Start wird automatisch nach Updates "
+        "Aktuelle Version: v{v} – beim Start wird automatisch nach Updates "
         "gesucht (ohne Internet wird das übersprungen).":
             "You have v{v} — the app checks for updates on start, and skips "
             "the check when you're offline.",
@@ -794,7 +700,6 @@ TRANSLATIONS = {
         # These sit as 'a' : 'b' in the middle of an expression. In the finished
         # tree they are plain text and get replaced there, but no search of the
         # source can tell they need translating.
-        "An": "On",
         "Aus": "Off",
         "Gefunden": "Found",
         "Nicht gefunden": "Not found",
@@ -808,46 +713,125 @@ TRANSLATIONS = {
             "Hide sessions directly in {ordner} (subfolders stay visible).",
         "Sprite-Daten fehlen – bitte neu installieren.":
             "Sprite data is missing – please reinstall.",
-        "Los geht's! 🎉": "Let's go! 🎉",
-        "Cam": "Cam",
         "Ziehen": "Drag",
-        "z.B. „claude": "e.g. \"claude",
-        "Akku des Clawdmeter: {pct} %": "Clawdmeter battery: {pct}%",
-        "Akku des Clawdmeter: {pct} % – {zustand}": "Clawdmeter battery: {pct}% – {zustand}",
+        "z. B. „claude“ oder ein Teil des Fenstertitels": "e.g. “claude” or part of the window title",
+        "Akku des Clawdmeter: {pct}": "Clawdmeter battery: {pct}",
+        "{n} Tag": "{n} day",
+        "Download-Seite im Browser geöffnet": "Download page opened in your browser",
+        "Erneut versuchen": "Try again",
+        "Meist hilft es, die App neu zu starten.": "Restarting the app usually helps.",
+        "Die Sessions konnten nicht geladen werden": "The sessions couldn't be loaded",
+        "Sprache und Text": "Language and text",
+        "Sehr groß": "Extra large",
+        "Groß": "Large",
+        "Normal": "Normal",
+        "Vergrößert die ganze Oberfläche.": "Makes the whole interface larger.",
+        "Textgröße": "Text size",
+        "Sessions werden geladen…": "Loading sessions…",
+        "„{spalte}“ nach oben": "Move “{spalte}” up",
+        "„{spalte}“ nach unten": "Move “{spalte}” down",
+        "Nach „{spalte}“ sortieren": "Sort by “{spalte}”",
+        "Katalog wird geladen…": "Loading the catalog…",
+        "Prüfen fehlgeschlagen – keine Verbindung?": "Check failed – no connection?",
+        "Nicht verbunden": "Not connected",
+        "Kein Bluetooth": "No Bluetooth",
+        "Plugin ein- oder ausschalten": "Turn the plugin on or off",
+        "Einblenden": "Show again",
+        "Wann der Buddy auf dem Desktop erscheint.": "When the buddy shows up on your desktop.",
+        "Nur wenn ein bestimmtes Fenster vorne ist": "Only while a certain window is in front",
+        "Party-Modus": "Party mode",
+        "Der Buddy tanzt nur noch, statt zu zeigen, was Claude gerade macht.":
+            "The buddy only dances instead of showing what Claude is doing.",
+        "Versteckt Sessions, die direkt in deinem Benutzerordner laufen statt in einem Projektordner. Standardmäßig aus – schalte es nur ein, wenn dich diese Sessions stören.":
+            "Hides sessions that run directly in your user folder instead of a project folder. Off by default – only turn it on if these sessions bother you.",
+        "Such dir eine Farbe aus – ändern kannst du sie später in den Einstellungen.":
+            "Pick a color – you can change it later in the settings.",
+        "Gesucht wird in Titel, Ordner und erster Frage. Bei mehreren Wörtern muss jedes vorkommen.": "Searches title, folder and first question. With several words, each one has to appear.",
+        "{n} Tagen": "{n} days",
+        "Akku des Clawdmeter: {pct} – {zustand}": "Clawdmeter battery: {pct} – {zustand}",
         "lädt": "charging",
         "am Kabel": "on the cable",
 
         # Quick choice of corners and edges
         "Oben links": "Top left",
-        "Oben Mitte": "Top centre",
+        "Webcam": "Webcam",
+        "Name im Webcam-Rahmen": "Name in the webcam frame",
+        "Schnell platzieren": "Quick position",
+        "Ausgeblendete Ordner": "Hidden folders",
+        "Farben": "Colors",
+        "Buddy jetzt einschalten": "Turn Buddy on now",
+        "Er taucht nur auf, solange Claude Code läuft.": "He only shows up while Claude Code is running.",
+        "Schalte den Buddy oben ein, dann spielt er die Animation auf dem Desktop.":
+            "Turn Buddy on above, then he plays the animation on your desktop.",
+        "Nach oben": "Move up",
+        "Nach unten": "Move down",
+        "Atmen": "Breathing",
+        "Blinzeln": "Blinking",
+        "Umschauen": "Looking around",
+        "Programmiert": "Coding",
+        "Grübelt": "Pondering",
+        "Überrascht": "Surprised",
+        "Schläft": "Sleeping",
+        "Zwinkert": "Winking",
+        "Tanzt (hüpfend)": "Dancing (bounce)",
+        "Tanzt (wiegend)": "Dancing (sway)",
+        "Fertig": "Done",
+        "Denkt nach": "Thinking",
+        "Schreibt": "Writing",
+        "Wartet auf dich": "Waiting for you",
+        "Limit erreicht": "Limit reached",
+        "Fasst zusammen": "Compacting",
+        "Fehler": "Error",
+        "Subagent": "Subagent",
+        "Befehl": "Command",
+        "Liest": "Reading",
+        "Sucht": "Searching",
+        "Im Web": "On the web",
+        "Wirklich entfernen?": "Really remove?",
+        "1 Treffer": "1 match",
+        "1 Session": "1 session",
+        "Bluetooth ist in dieser Installation nicht verfügbar.": "Bluetooth isn't available in this installation.",
+        "Verbunden": "Connected",
+        "Fortsetzen": "Resume",
+        "Konnte die Session nicht öffnen: {grund}": "Couldn't open the session: {grund}",
+        "Ordner ausblenden": "Hide folder",
+        "Ordner ausgeblendet": "Folder hidden",
+        "Rückgängig": "Undo",
+        "Session wird geöffnet…": "Opening the session…",
+        "Session-ID kopieren": "Copy session ID",
+        "Umbenennen": "Rename",
+        "Sessions öffnen in": "Open sessions in",
+        "Wo eine Session startet, wenn du sie fortsetzt.": "Where a session starts when you resume it.",
+        "Einstellungen öffnen": "Open settings",
+        "Keine Treffer für „{q}“": "No matches for “{q}”",
+        "Noch keine Sessions": "No sessions yet",
+        "Sobald du Claude Code in einem Ordner startest, erscheint die Session hier.":
+            "As soon as you start Claude Code in a folder, the session shows up here.",
+        "Suche leeren": "Clear search",
+        "Hell": "Light",
+        "Wie Windows": "Like Windows",
+        "Starten und Schließen": "Starting and closing",
+        "Die App startet automatisch nach dem Anmelden – praktisch, damit der Buddy und der Tray-Modus sofort verfügbar sind.":
+            "The app starts automatically when you sign in – handy so Buddy and tray mode are ready right away.",
+        "Rahmenfarbe": "Frame color",
+        "Oben Mitte": "Top center",
         "Oben rechts": "Top right",
         "Mitte links": "Middle left",
-        "Mitte": "Centre",
+        "Mitte": "Center",
         "Mitte rechts": "Middle right",
         "Unten links": "Bottom left",
-        "Unten Mitte": "Bottom centre",
+        "Unten Mitte": "Bottom center",
         "Unten rechts": "Bottom right",
 
         # ---- Permission-prompt detection through hooks ------------------
         "Rückfragen zuverlässig erkennen": "Spot permission prompts reliably",
-        # The sentence is interrupted by a <code> in the markup, hence two
-        # fragments - the order stays the same in English.
         "Claude Code meldet dem Buddy selbst, wenn es auf deine Antwort wartet.":
             "Claude Code tells the buddy itself when it's waiting on you.",
         "Was das genau tut": "What it actually does",
-        "Ohne das muss die App raten – und rät falsch, sobald mehrere "
-        "Terminals offen sind: eines arbeitet, das andere fragt. Trägt Hooks "
-        "in":
-            "Without it the app has to guess – and guesses wrong as soon as "
-            "you have several terminals open: one is working, the other is "
-            "asking. Adds hooks to",
-        "ein, die Claude Code an diese App melden lassen; deine übrigen Hooks "
-        "bleiben unangetastet. Gemeldet wird nur auf deinem eigenen Rechner, "
-        "nichts verlässt ihn.":
-            " that let Claude Code report to this app; your other hooks stay "
-            "untouched. Reporting happens on your own machine; nothing leaves "
-            "it.",
-        "~/.claude/settings.json": "~/.claude/settings.json",
+        "Ohne das muss die App raten – und rät falsch, sobald mehrere Terminals offen sind: eines arbeitet, das andere fragt. Trägt dafür Hooks in ~/.claude/settings.json ein, über die Claude Code dieser App Bescheid gibt; deine übrigen Hooks bleiben unangetastet. Gemeldet wird nur auf deinem eigenen Rechner, nichts verlässt ihn.":
+            "Without it the app has to guess – and guesses wrong as soon as you have several terminals open: one is working, the other is asking. Adds hooks to ~/.claude/settings.json that let Claude Code report to this app; your other hooks stay untouched. Reporting happens on your own machine; nothing leaves it.",
+        "Trägt in ~/.claude/settings.json eine Statuszeile ein. Claude Code übergibt ihr nach jeder Antwort die Auslastung von 5-Stunden- und Wochenlimit; sie legt die Zahlen für die App ab und zeigt sie unten im Terminal an. Die App liest dafür keine Zugangsdaten und schickt keine eigenen Anfragen. Die Werte bewegen sich nur, solange du Claude Code benutzt; was du in der Zwischenzeit woanders verbrauchst, kommt mit der nächsten Antwort an.":
+            "Adds a status line to ~/.claude/settings.json. After each response Claude Code hands it the usage of the 5-hour and weekly limits; it stores the numbers for the app and shows them at the bottom of the terminal. The app reads no credentials and sends no requests of its own. The numbers only move while you use Claude Code; what you use elsewhere in the meantime arrives with the next response.",
         "Eingerichtet. Claude Code meldet sich ab sofort, auch aus "
         "Sitzungen, die schon laufen.":
             "Set up. Claude Code reports in from now on, including from "
@@ -857,23 +841,12 @@ TRANSLATIONS = {
         "Hook konnte nicht gesetzt werden": "Couldn't set the hook",
 
         # ---- Tour after an update ---------------------------------------
-        "Neu in dieser Version ✨": "New in this version ✨",
-        "Neu:": "New:",
-        "Kurzer Rundgang – deine Einstellungen bleiben unberührt.":
-            "A quick tour – your settings stay untouched.",
-        "Ein animierter Clawd-Buddy für deinen Desktop, der zeigt was Claude "
-        "gerade macht. Neuer Tab „Buddy\" mit allen Einstellungen – Position, "
-        "Größe, Rahmen, Sichtbarkeit nur wenn Claude Code läuft.":
-            "An animated Clawd buddy for your desktop that shows what Claude "
-            "is doing. A new \"Buddy\" tab holds every setting – position, "
-            "size, frame, and showing up only while Claude Code is running.",
 
         # ---- Settings: language -----------------------------------------
         "Darstellung": "Appearance",
-        "Sprache": "Language",
         "Sprache der Oberfläche": "Interface language",
         "Automatisch": "Automatic",
-        "„Automatisch\" richtet sich nach Windows: deutsche Oberfläche auf "
+        "„Automatisch“ richtet sich nach Windows: deutsche Oberfläche auf "
         "deutschen Systemen, sonst Englisch.":
             "\"Automatic\" follows Windows: German on German systems, "
             "English everywhere else.",
