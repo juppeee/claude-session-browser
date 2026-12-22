@@ -5882,7 +5882,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border:1px solid var(--border); border-radius:var(--r-l); overflow:hidden;
   }
   .thead{
-    display:grid; grid-template-columns:var(--cols); gap:0; padding:0 6px;
+    /* Same inner width as the rows: list padding 5 + row padding 6 on both
+       sides, plus the 11 px scrollbar on the right. */
+    display:grid; grid-template-columns:var(--cols); gap:0; padding:0 22px 0 11px;
     background:var(--bg); border-bottom:1px solid var(--border); flex:none;
   }
   .th{
@@ -5904,7 +5906,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   body.col-resizing, body.col-resizing *{cursor:col-resize !important; user-select:none}
   .th.num{justify-content:flex-start}
   .th .arr{font-size:var(--text-s); opacity:.9}
-  .tbody{flex:1; overflow-y:auto; padding:5px}
+  .tbody{flex:1; overflow-y:auto; scrollbar-gutter:stable; padding:5px}
   .row{
     display:grid; grid-template-columns:var(--cols); align-items:center;
     padding:0 6px; border-radius:var(--r-m); cursor:default; position:relative;
@@ -6892,7 +6894,7 @@ function checkNarrow(){
     const belegt=cols.filter(c=>c.key!==f)
       .reduce((a,c)=>a+(COLW_TEMP[c.key]||c.w||COL_MIN[c.key]||60), 0);
     const room = f==='title' ? TITLE_ROOM : (COL_MIN[f]||60);
-    narrow = (tableW - 12 - belegt) < room;
+    narrow = (tableW - 33 - belegt) < room;
   }
   if(narrow===tableNarrow) return;
   tableNarrow=narrow;
