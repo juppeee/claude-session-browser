@@ -1,9 +1,9 @@
 {
-  "version": "1.8.3",
-  "notes": "Small fixes: the settings jump bar marks the group you are in, 'Last active' is no longer cut off, a clearer note for fresh installs, and far fewer Clawdmeter lines in the log.",
+  "version": "1.8.4",
+  "notes": "Opening the app from the taskbar or desktop icon no longer brings back an empty window, and a maximised window stays maximised.",
   "url": "https://github.com/juppeee/claude-session-browser/releases/latest",
   "exe_url": "https://github.com/juppeee/claude-session-browser/releases/latest/download/ClaudeSessionBrowser.exe",
   "installer_url": "https://github.com/juppeee/claude-session-browser/releases/latest/download/ClaudeSessionBrowser-Setup.exe",
-  "installer_sha256": "9f696d50c652e98d62852537affacb34106421d8ea4c0cda3f033181f8870069",
-  "sha256": "5175ea7e59e2f71fcf998cf3bb557acf0a3f2d265fc8d21c371b562725be93d3"
+  "installer_sha256": "edf2cb6cc6b0ef63735937723b27c5826585f4cf1fc20689bc4db2edd3c7b5b3",
+  "sha256": "d5f8c3d9bca1d9d99c9a951862005e7b72c1f2d3fbf9332ae4857c87a5f371ee"
 }
