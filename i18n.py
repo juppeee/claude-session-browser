@@ -181,7 +181,7 @@ TRANSLATIONS = {
         "(unbekannt)":
             "(unknown)",
         "+ Ordner der gewählten Session ausblenden":
-            "+ hide the folder of the selected session",
+            "+ Hide the folder of the selected session",
         "0%":
             "0%",
         "Ab wie viel Prozent des Limits gewarnt wird.":

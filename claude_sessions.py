@@ -5712,7 +5712,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     background:var(--bg); overflow:hidden; user-select:none;
     font-size:var(--text-m); color-scheme:var(--scheme);   /* native controls (dropdown etc.) follow the palette */
   }
-  .app{display:flex; flex-direction:column; height:100%}
+  .app{display:flex; flex-direction:column; height:100%; container:app / size}
 
   /* ---- Titelleiste ---- */
   .titlebar{
@@ -5949,7 +5949,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   @container (max-width:760px){
     .main.show-side{flex-direction:column; gap:10px}
     .main.show-side .side{width:auto; animation:none}
-    .main.show-side .table{flex:1 1 0; min-height:120px}
+    .main.show-side .table{flex:1 1 0; min-height:80px}
     .main .side .detail{display:none}
     .main .side .actions{flex-direction:row; align-items:stretch}
     .main .side .actions .btn{width:auto; flex:1; height:auto}
@@ -6015,6 +6015,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .shortcutbar{display:flex; gap:16px; flex-wrap:wrap; align-items:center;
     padding:8px 18px 10px; border-top:1px solid var(--border);
     color:var(--muted); font-size:var(--text-s)}
+  /* Smallest window with large text: the shortcuts make room, otherwise they
+     covered the button that opens the session. */
+  @container app (max-height:400px){ .shortcutbar{display:none} }
   .shortcutbar b{color:var(--fg); font-weight:600}
   .shortcutbar kbd{background:var(--surface2); border:1px solid var(--border);
     border-bottom-width:2px; border-radius:var(--r-s); padding:1px 5px; margin-right:5px;
@@ -6199,7 +6202,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   /* Scrollbar */
   ::-webkit-scrollbar{width:11px; height:11px}
-  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner{background:transparent}
   ::-webkit-scrollbar-thumb{background:var(--surface2); border-radius:var(--r-m); border:3px solid var(--bg)}
   ::-webkit-scrollbar-thumb:hover{background:#2c3450}
 
@@ -6876,7 +6879,9 @@ function colFr(grow){ const m=/([\d.]+fr)\)?$/.exec(grow||''); return m?m[1]:'1f
 function colTrack(c, filler){
   const min=COL_MIN[c.key]||60;
   const w=COLW_TEMP[c.key]||c.w;
-  if(c.key!==filler && w) return w+'px';
+  // The chosen width is a wish, not a must: in a narrower window the column
+  // gives way down to its minimum instead of pushing the last one out.
+  if(c.key!==filler && w) return `minmax(${min}px,${Math.max(min,w)}px)`;
   return `minmax(${min}px,${colFr(c.grow)})`;
 }
 function checkNarrow(){
